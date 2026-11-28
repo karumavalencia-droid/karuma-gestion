@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { asignarMesa } from "../lib/reservas/disponibilidad";
+import { asignarMesa, mesasOcupadasParaWalkIn } from "../lib/reservas/disponibilidad";
 import type { Mesa, Reserva, ReservasConfig } from "../lib/reservas/types";
 
 const config: ReservasConfig = {
@@ -93,4 +93,24 @@ test("a conflict anywhere in the requested interval rejects the whole combinatio
     asignarMesa(mesas, [conflicto], "2026-08-01", "13:00", 150, 6, config),
     null,
   );
+});
+
+for (const estado of ["Sentado", "WalkIn"] as const) {
+  test(`unfinished lunch ${estado} does not block dinner seating`, () => {
+    const lunch = { ...reserva([1]), estado };
+    assert.deepEqual([...mesasOcupadasParaWalkIn([lunch], lunch.fecha, "cena", "19:00", 90)], []);
+    assert.deepEqual([...mesasOcupadasParaWalkIn([lunch], lunch.fecha, "comida", "16:00", 90)], [1]);
+  });
+}
+
+test("dinner seating keeps current occupants and overlapping blocks, ignores finished and other dates", () => {
+  const dinner = { ...reserva([2], "19:00"), servicio: "cena" as const, estado: "Sentado" as const };
+  const block = { ...dinner, mesa_ids: [3], estado: "Confirmada" as const, notas: "[BLOQUEO_MESA] Reparación" };
+  const futureBlock = { ...block, mesa_ids: [4], hora_inicio: "22:00" };
+  const finished = { ...dinner, mesa_ids: [5], estado: "Finalizada" as const };
+  const previousDay = { ...dinner, mesa_ids: [6], fecha: "2026-07-31" };
+  const confirmed = { ...dinner, mesa_ids: [7], estado: "Confirmada" as const };
+  assert.deepEqual([...mesasOcupadasParaWalkIn(
+    [dinner, block, futureBlock, finished, previousDay, confirmed], dinner.fecha, "cena", "19:00", 90,
+  )].sort(), [2, 3]);
 });

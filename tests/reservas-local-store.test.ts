@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 import {
   getMesasConEstado,
+  sentarReserva,
   saveReservas,
   createTableBlock,
   createReserva,
@@ -180,4 +181,19 @@ test("historical occupancy does not round a later arrival back into an earlier s
   saveReservas(loadReservas().map(r => ({ ...r, seatedAt: "2026-08-26T17:37:00Z" })));
   assert.equal(getMesasConEstado("2026-08-26", "cena", "19:30").find(m => m.id === "T1")?.status, "available");
   assert.equal(getMesasConEstado("2026-08-26", "cena", "19:45").find(m => m.id === "T1")?.status, "occupied");
+});
+
+test("an unfinished lunch allows dinner booking, table display and seating on the same table", () => {
+  const fecha = futureDate();
+  const lunch = createReserva(reservaInput({ fecha }));
+  assert.equal(lunch.ok, true);
+  if (!lunch.ok) return;
+  assert.equal(sentarReserva(lunch.reserva.id).ok, true);
+  assert.equal(getMesasConEstado(fecha, "cena", "19:00").find(m => m.id === "T1")?.status, "available");
+  const dinner = createReserva(reservaInput({ fecha, servicio: "cena", hora: "19:00" }));
+  assert.equal(dinner.ok, true);
+  if (!dinner.ok) return;
+  assert.equal(sentarReserva(dinner.reserva.id, ["T1"]).ok, true);
+  assert.equal(getMesasConEstado(fecha, "cena", "19:00").find(m => m.id === "T1")?.reserva?.id, dinner.reserva.id);
+  assert.equal(loadReservas().find(r => r.id === lunch.reserva.id)?.estado, "sentada");
 });
