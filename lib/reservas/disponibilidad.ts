@@ -1,5 +1,5 @@
 import type { Mesa, Reserva, ReservasConfig, SlotDisponible } from "./types";
-import { isActiveReservation } from "./helpers";
+import { isActiveReservation, isTableBlockReservation, normalizeReservationStatus } from "./helpers";
 import { reservaDentroDeHorario } from "./horario-publico";
 
 /** Genera lista de horas en intervalos desde inicio hasta fin (último pase) */
@@ -81,6 +81,23 @@ export function mesasOcupadasEnSlot(
     if (r.fecha !== fecha) continue;
     if (!isActiveReservation(r.estado)) continue;
     if (solapan(hora, duracionMin, r.hora_inicio, r.duracion_min, turnoGapMin)) {
+      r.mesa_ids.forEach((id) => ocupadas.add(id));
+    }
+  }
+  return ocupadas;
+}
+
+/** Un servicio cerrado nunca mantiene mesas ocupadas en el siguiente servicio. */
+export function mesasOcupadasParaWalkIn(
+  reservas: Reserva[], fecha: string, servicio: string, hora: string, duracionMin: number,
+): Set<number> {
+  const delServicio = reservas.filter((r) => r.fecha === fecha && r.servicio === servicio);
+  const ocupadas = mesasOcupadasEnSlot(
+    delServicio.filter(isTableBlockReservation), fecha, hora, duracionMin, 0,
+  );
+  for (const r of delServicio) {
+    const estado = normalizeReservationStatus(r.estado);
+    if (estado === "sentado" || estado === "walkin") {
       r.mesa_ids.forEach((id) => ocupadas.add(id));
     }
   }
