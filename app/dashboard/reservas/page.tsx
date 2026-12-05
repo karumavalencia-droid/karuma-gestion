@@ -572,7 +572,7 @@ export default function ReservasPage() {
   async function submitDesplazar() {
     if (!desplazarR || !despHora) return;
     const current = desplazarR;
-    const ok = await mutateLocal(() => desplazarReserva(current.id, despHora, despFecha !== current.fecha ? despFecha : undefined), current.origen ? () => fetchStaffReservation("/api/reservas/actualizar", {
+    const ok = await mutateLocal(() => desplazarReserva(current.id, despHora, despFecha !== current.fecha ? despFecha : undefined, Boolean(current.origen)), current.origen ? () => fetchStaffReservation("/api/reservas/actualizar", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "editar",

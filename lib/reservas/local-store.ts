@@ -868,7 +868,7 @@ export function deleteReserva(id: string) {
 }
 
 export function desplazarReserva(
-  id: string, nuevaHora: string, nuevaFecha?: string,
+  id: string, nuevaHora: string, nuevaFecha?: string, allowServerConflictPrompt = false,
 ): { ok: true } | { ok: false; error: string } {
   const list = loadReservas();
   const idx = list.findIndex((r) => r.id === id);
@@ -885,6 +885,8 @@ export function desplazarReserva(
       next.servicio,
       next.personas,
       id,
+      undefined,
+      allowServerConflictPrompt,
     );
     if (!validacion.ok) return { ok: false, error: validacion.error };
     next.mesaIds = validacion.mesaIds;
@@ -896,7 +898,7 @@ export function desplazarReserva(
 
 // Edita datos básicos de una reserva (personas, hora y/o mesa) sin cambiar su estado.
 export function editReserva(
-  id: string, cambios: { personas?: number; hora?: string; mesaIds?: string[] },
+  id: string, cambios: { personas?: number; hora?: string; mesaIds?: string[] }, allowServerConflictPrompt = false,
 ): { ok: true } | { ok: false; error: string } {
   const list = loadReservas();
   const idx = list.findIndex((r) => r.id === id);
@@ -926,7 +928,7 @@ export function editReserva(
       next.personas,
       id,
       undefined,
-      mesaCambiada,
+      mesaCambiada || allowServerConflictPrompt,
     );
     if (!validacion.ok) return { ok: false, error: validacion.error };
     next.mesaIds = validacion.mesaIds;

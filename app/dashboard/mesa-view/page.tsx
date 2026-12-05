@@ -38,6 +38,7 @@ import {
   servicioActual,
   duracionReserva,
   loadReservas,
+  saveReservas,
   storeCreatedReservation,
   asignarMesa,
   MESAS_SEED,
@@ -571,25 +572,33 @@ export default function MesaViewPage() {
     setEditError("");
     setEditing(true);
   }
-  function submitEdit(r: ReservaLocal) {
+  async function submitEdit(r: ReservaLocal) {
     setEditError("");
     const mesaCambiada = editMesaIds.length > 0 &&
       (editMesaIds.length !== r.mesaIds.length || editMesaIds.some((id) => !r.mesaIds.includes(id)));
+    const snapshot = loadReservas();
     const res = editReserva(r.id, {
       personas: editPersonas,
       hora: editHora,
       ...(mesaCambiada ? { mesaIds: editMesaIds } : {}),
-    });
+    }, Boolean(r.origen));
     if (!res.ok) { setEditError(res.error); return; }
     refreshLocal();
     if (r.origen) {
-      void fetchStaffReservation("/api/reservas/actualizar", {
+      const response = await fetchStaffReservation("/api/reservas/actualizar", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "editar", id: r.id, personas: editPersonas, hora: editHora,
           ...(mesaCambiada ? { mesaIds: editMesaIds.map((id) => Number(id.replace("T", ""))) } : {}),
         }),
-      }).then(() => reload());
+      }).catch(() => null);
+      const data = await response?.json().catch(() => null) as { ok?: boolean; error?: string } | null | undefined;
+      if (!response?.ok || !data?.ok) {
+        saveReservas(snapshot); refreshLocal(); void reload();
+        setEditError(data?.error ?? "No se pudo guardar el cambio.");
+        return;
+      }
+      void reload();
     }
     setEditing(false); setSel(null); showToast("Reserva actualizada");
   }
@@ -598,16 +607,24 @@ export default function MesaViewPage() {
   function openSeat(r: ReservaLocal) {
     setSeatReserva(r); setSeatMesaIds(r.mesaIds.length ? r.mesaIds : []); setSeatError("");
   }
-  function submitSeat() {
+  async function submitSeat() {
     if (!seatReserva) return;
+    const snapshot = loadReservas();
     const res = sentarReserva(seatReserva.id, seatMesaIds.length ? seatMesaIds : undefined, Boolean(seatReserva.origen));
     if (!res.ok) { setSeatError(res.error); return; }
     refreshLocal();
     if (seatReserva.origen) {
-      void fetchStaffReservation("/api/reservas/actualizar-estado", {
+      const response = await fetchStaffReservation("/api/reservas/actualizar-estado", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id: seatReserva.id, estado: "sentada", mesaIds: loadReservas().find((r) => r.id === seatReserva.id)?.mesaIds.map((id) => Number(id.slice(1))) }),
-      }).then(() => reload());
+      }).catch(() => null);
+      const data = await response?.json().catch(() => null) as { ok?: boolean; error?: string } | null | undefined;
+      if (!response?.ok || !data?.ok) {
+        saveReservas(snapshot); refreshLocal(); void reload();
+        setSeatError(data?.error ?? "No se pudo guardar el cambio.");
+        return;
+      }
+      void reload();
     }
     setSeatReserva(null); setSel(null); showToast("Mesa ocupada");
   }
@@ -618,13 +635,14 @@ export default function MesaViewPage() {
     setMoveMesaIds([]);
     setMoveError("");
   }
-  function submitMove() {
+  async function submitMove() {
     if (!moveReserva) return;
+    const snapshot = loadReservas();
     const res = cambiarMesas(moveReserva.id, moveMesaIds);
     if (!res.ok) { setMoveError(res.error); return; }
     refreshLocal();
     if (moveReserva.origen) {
-      void fetchStaffReservation("/api/reservas/actualizar", {
+      const response = await fetchStaffReservation("/api/reservas/actualizar", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -632,7 +650,14 @@ export default function MesaViewPage() {
           id: moveReserva.id,
           mesaIds: moveMesaIds.map((id) => Number(id.replace("T", ""))),
         }),
-      }).then(() => reload());
+      }).catch(() => null);
+      const data = await response?.json().catch(() => null) as { ok?: boolean; error?: string } | null | undefined;
+      if (!response?.ok || !data?.ok) {
+        saveReservas(snapshot); refreshLocal(); void reload();
+        setMoveError(data?.error ?? "No se pudo guardar el cambio.");
+        return;
+      }
+      void reload();
     }
     const destino = mesaLabel(moveMesaIds);
     setMoveReserva(null); setSel(null); showToast(`Cliente trasladado a ${destino}`);
