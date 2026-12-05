@@ -61,6 +61,7 @@ function mapSbRow(r: SbRow): ReservaLocal {
     reviewEmailSentAt: (r.review_email_sent_at as string | null) ?? null,
     // La duración en mesa siempre parte del momento real en que se sentó.
     // `created_at` es la creación de la reserva y puede ser horas o días anterior.
+    finishedAt: r.estado === "Finalizada" ? (r.finished_at as string | undefined) : undefined,
     seatedAt: r.estado === "Sentado" || r.estado === "WalkIn"
       ? (r.seated_at as string | undefined)
       : undefined,

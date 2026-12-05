@@ -194,6 +194,7 @@ export type DbReserva = {
   nombre_reserva: string | null;
   estado: "Confirmada" | "EnEspera" | "Sentado" | "Finalizada" | "Cancelada" | "NoShow" | "WalkIn";
   seated_at: string | null;
+  finished_at: string | null;
   notas: string | null;
   origen: "online" | "telefono" | "walkin" | "manual";
   confirmation_email_sent_at: string | null;
@@ -905,7 +906,7 @@ export type Database = {
         Row: DbReserva;
         Insert: Omit<
           DbReserva,
-          "id" | "created_at" | "updated_at" | "confirmation_email_sent_at" | "review_email_sent_at" | "nombre_reserva" | "attendance_confirmed_at" | "attendance_slot_version"
+          "id" | "created_at" | "updated_at" | "confirmation_email_sent_at" | "review_email_sent_at" | "nombre_reserva" | "attendance_confirmed_at" | "attendance_slot_version" | "finished_at"
         > & {
           id?: string;
           nombre_reserva?: string | null;
@@ -913,6 +914,7 @@ export type Database = {
           review_email_sent_at?: string | null;
           attendance_confirmed_at?: string | null;
           attendance_slot_version?: number;
+          finished_at?: string | null;
         };
         Update: Partial<Omit<DbReserva, "id" | "created_at" | "updated_at">>;
         Relationships: [];

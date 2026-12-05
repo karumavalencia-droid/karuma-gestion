@@ -15,6 +15,17 @@ const PUBLIC_RESERVATION_API_REQUESTS = new Set([
   "POST /api/reservas/cliente",
 ]);
 
+const RESERVATION_STAFF_PAGES = new Set([
+  "/dashboard/reservas", "/dashboard/sala", "/dashboard/hoy", "/dashboard/mesa-view",
+]);
+const RESERVATION_STAFF_APIS = new Set([
+  "/api/reservas/actualizar", "/api/reservas/actualizar-estado", "/api/reservas/historial",
+  "/api/reservas/lista-espera", "/api/reservas/reenviar-confirmacion", "/api/reservas/enviar-review",
+]);
+export function isReservationStaffPath(pathname: string): boolean {
+  return RESERVATION_STAFF_PAGES.has(pathname) || RESERVATION_STAFF_APIS.has(pathname);
+}
+
 const RESERVATION_ORIGINS = new Set(["online", "telefono", "walkin", "manual"]);
 
 export type ReservationOrigin = "online" | "telefono" | "walkin" | "manual";

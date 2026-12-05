@@ -5,6 +5,7 @@ import {
   canManageReservations,
   isPublicReservationApiRequest,
   isReservationOrigin,
+  isReservationStaffPath,
   reservationCreationNeedsStaff,
 } from "../lib/reservas/security";
 
@@ -63,5 +64,8 @@ test("solo propietario y encargado pueden forzar operaciones de mesa", () => {
   assert.equal(canManageReservations({ ...base, role: "manager", employeeId: "manager-1" }), true);
   assert.equal(canManageReservations({ ...base, role: "waiter" }), false);
   assert.equal(canManageReservations({ ...base, role: "cashier" }), false);
+  assert.equal(canManageReservations({ ...base, role: "manager", employeeId: "manager-1", authMethod: "legacy_pin" }), false);
+  assert.equal(isReservationStaffPath("/dashboard/sala"), true);
+  assert.equal(isReservationStaffPath("/dashboard/facturas"), false);
   assert.equal(reservationCreationNeedsStaff({ origen: "online", confirmarConflicto: true }), true);
 });

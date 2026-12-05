@@ -197,3 +197,8 @@ $function$;
 
 REVOKE EXECUTE ON FUNCTION public.create_online_reservation_atomic(uuid,date,time,text,integer,integer,text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.create_online_reservation_atomic(uuid,date,time,text,integer,integer,text) TO service_role;
+
+-- All reservation writes go through the public creation RPC or authenticated
+-- staff server actions. Preserve read grants required by existing staff boards.
+DROP POLICY IF EXISTS anon_insert_reservas ON public.reservas;
+REVOKE INSERT, UPDATE, DELETE ON public.reservas FROM PUBLIC, anon, authenticated;
