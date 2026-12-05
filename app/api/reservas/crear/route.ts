@@ -155,7 +155,11 @@ export async function POST(req: NextRequest) {
     } else {
       ocupadas = mesasOcupadasEnSlot(existentes, fecha, hora, duracion, config.turno_gap_min ?? 30);
     }
-    if (forceMesaIds.some((id) => ocupadas.has(id))) {
+    if (isWalkIn && !isTableBlock && forceMesaIds.some((id) => !mesas.some((mesa) => mesa.id === id))) {
+      return NextResponse.json({ error: "Mesa no válida" }, { status: 400 });
+    }
+    // Staff-selected walk-ins override occupancy; existing reservations are preserved.
+    if ((!isWalkIn || isTableBlock) && forceMesaIds.some((id) => ocupadas.has(id))) {
       return NextResponse.json(
         {
           error: isWalkIn
