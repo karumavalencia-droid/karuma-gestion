@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createHash } from "crypto";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
-import { asignarMesa, mesasOcupadasEnSlot } from "@/lib/reservas/disponibilidad";
+import { asignarMesa, mesasOcupadasEnSlot, mesasOcupadasParaWalkIn } from "@/lib/reservas/disponibilidad";
 import { sendReservationConfirmationEmail } from "@/lib/reservas/email";
-import { buildTableBlockNotes, isTableBlockReservation, normalizeReservationStatus } from "@/lib/reservas/helpers";
+import { buildTableBlockNotes } from "@/lib/reservas/helpers";
 import type { Mesa, Reserva, ReservasConfig, HorarioDia } from "@/lib/reservas/types";
 import { isValidOnlinePartySize } from "@/lib/reservas/config";
 import { horarioEfectivo, reservaDentroDeHorario } from "@/lib/reservas/horario-publico";
@@ -143,11 +143,7 @@ export async function POST(req: NextRequest) {
     if (isWalkIn) {
       // Walk-in sentado por el personal: una reserva pendiente (Confirmada) no
       // bloquea la mesa; solo las físicamente ocupadas ahora y los bloqueos.
-      ocupadas = mesasOcupadasEnSlot(existentes.filter(isTableBlockReservation), fecha, hora, duracion, 0);
-      for (const r of existentes) {
-        const st = normalizeReservationStatus(r.estado);
-        if (st === "sentado" || st === "walkin") r.mesa_ids.forEach((id) => ocupadas.add(id));
-      }
+      ocupadas = mesasOcupadasParaWalkIn(existentes, fecha, servicio, hora, duracion);
     } else if (origen === "manual") {
       // El personal puede encadenar dos turnos sin el margen extra configurado.
       // Se siguen bloqueando los solapamientos reales durante la duración de la reserva.
