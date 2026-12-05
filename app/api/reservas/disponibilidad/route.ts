@@ -14,7 +14,7 @@ export async function GET(req: NextRequest) {
   const servicio = searchParams.get("servicio") as "comida" | "cena" | null;
   const personas = parseInt(searchParams.get("personas") ?? "2", 10);
 
-  if (!fecha || !servicio) {
+  if (!fecha || (servicio !== "comida" && servicio !== "cena")) {
     return NextResponse.json({ error: "fecha y servicio son requeridos" }, { status: 400 });
   }
   if (!isValidOnlinePartySize(personas)) {

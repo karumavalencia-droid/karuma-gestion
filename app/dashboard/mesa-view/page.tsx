@@ -1,6 +1,8 @@
 "use client";
 
+import { fetchStaffReservation } from "@/lib/reservas/client-mutations";
 import { restaurantDate } from "@/lib/reservas/view-time";
+import Link from "next/link";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { X, Users, Clock, Plus, ArrowRightLeft, Lock } from "lucide-react";
 import { ReservasNav } from "@/components/reservas/ReservasNav";
@@ -61,7 +63,7 @@ const BLOCKED_STYLE = {
 };
 
 const ESTADO_CORTO: Record<string, string> = {
-  pendiente: "Pendiente", confirmada: "Confirmada", llegada: "Llegada",
+  pendiente: "Pendiente", confirmada: "Confirmada", llegada: "En espera",
   sentada: "En mesa", walkin: "Walk-In", finished: "Finalizada",
   "no-show": "No Show", cancelada: "Cancelada",
 };
@@ -324,7 +326,7 @@ export default function MesaViewPage() {
     if (!wiMesaIds.length) { setWiError("Selecciona al menos una mesa"); return; }
     setWiError("");
     try {
-      const response = await fetch("/api/reservas/crear", {
+      const response = await fetchStaffReservation("/api/reservas/crear", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -412,7 +414,7 @@ export default function MesaViewPage() {
     setNSubmitting(true);
     setNError("");
     try {
-      const response = await fetch("/api/reservas/crear", {
+      const response = await fetchStaffReservation("/api/reservas/crear", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -478,7 +480,7 @@ export default function MesaViewPage() {
     if (!bMesaIds.length) { setBError("Selecciona al menos una mesa."); return; }
     setBError("");
     try {
-      const response = await fetch("/api/reservas/crear", {
+      const response = await fetchStaffReservation("/api/reservas/crear", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -523,7 +525,7 @@ export default function MesaViewPage() {
     liberarMesa(r.id);
     refreshLocal();
     if (r.origen) {
-      void fetch("/api/reservas/actualizar-estado", {
+      void fetchStaffReservation("/api/reservas/actualizar-estado", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id: r.id, estado: "finished" }),
       }).then(() => reload());
@@ -539,7 +541,7 @@ export default function MesaViewPage() {
       // Esperar la respuesta antes de recargar: si no, la sincronización lee el
       // estado antiguo de Supabase y revierte el cambio local.
       try {
-        await fetch("/api/reservas/actualizar-estado", {
+        await fetchStaffReservation("/api/reservas/actualizar-estado", {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ id: r.id, estado: "confirmada" }),
         });
@@ -553,7 +555,7 @@ export default function MesaViewPage() {
     updateEstado(r.id, "cancelada");
     refreshLocal();
     if (r.origen) {
-      void fetch("/api/reservas/actualizar-estado", {
+      void fetchStaffReservation("/api/reservas/actualizar-estado", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id: r.id, estado: "cancelada" }),
       }).then(() => reload());
@@ -581,7 +583,7 @@ export default function MesaViewPage() {
     if (!res.ok) { setEditError(res.error); return; }
     refreshLocal();
     if (r.origen) {
-      void fetch("/api/reservas/actualizar", {
+      void fetchStaffReservation("/api/reservas/actualizar", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "editar", id: r.id, personas: editPersonas, hora: editHora,
@@ -598,13 +600,13 @@ export default function MesaViewPage() {
   }
   function submitSeat() {
     if (!seatReserva) return;
-    const res = sentarReserva(seatReserva.id, seatMesaIds.length ? seatMesaIds : undefined);
+    const res = sentarReserva(seatReserva.id, seatMesaIds.length ? seatMesaIds : undefined, Boolean(seatReserva.origen));
     if (!res.ok) { setSeatError(res.error); return; }
     refreshLocal();
     if (seatReserva.origen) {
-      void fetch("/api/reservas/actualizar-estado", {
+      void fetchStaffReservation("/api/reservas/actualizar-estado", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: seatReserva.id, estado: "sentada" }),
+        body: JSON.stringify({ id: seatReserva.id, estado: "sentada", mesaIds: loadReservas().find((r) => r.id === seatReserva.id)?.mesaIds.map((id) => Number(id.slice(1))) }),
       }).then(() => reload());
     }
     setSeatReserva(null); setSel(null); showToast("Mesa ocupada");
@@ -622,7 +624,7 @@ export default function MesaViewPage() {
     if (!res.ok) { setMoveError(res.error); return; }
     refreshLocal();
     if (moveReserva.origen) {
-      void fetch("/api/reservas/actualizar", {
+      void fetchStaffReservation("/api/reservas/actualizar", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -654,7 +656,7 @@ export default function MesaViewPage() {
       if (!r.origen) continue;
       let error = "";
       try {
-        const response = await fetch("/api/reservas/actualizar", {
+        const response = await fetchStaffReservation("/api/reservas/actualizar", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -696,6 +698,10 @@ export default function MesaViewPage() {
   // y mientras haya varias mesas (para poder quitar una elegida por error)
   const wiPlazas = wiMesaIds.reduce((t, id) => t + (mesasList.find((m) => m.id === id)?.capacidad ?? 0), 0);
   const wiShowPicker = wiGeneral || wiPersonas > wiPlazas || wiMesaIds.length > 1;
+
+  const sinMesa = reservas.filter((r) =>
+    r.origen === "online" && r.servicio === servicio && isActiveReservation(r.estado) && !r.mesaIds.length,
+  ).length;
 
   return (
     <div className="mesa-page min-h-full bg-[#f7f3ec] p-4 text-gray-900 md:p-6">
@@ -771,6 +777,12 @@ export default function MesaViewPage() {
         <div className="mesa-tablet-hide">
           <ReservasNav />
         </div>
+
+        {sinMesa > 0 && (
+          <Link href="/dashboard/reservas" className="mb-2 block shrink-0 rounded-xl bg-amber-100 px-3 py-2 text-sm font-bold text-amber-900">
+            Pendiente de asignar mesa · {sinMesa} {sinMesa === 1 ? "reserva" : "reservas"} · Ver reservas
+          </Link>
+        )}
 
         {/* Vista compacta para tablet: controles esenciales + las 21 mesas */}
         <div className="mesa-tablet-toolbar mb-2 hidden shrink-0 flex-wrap items-center gap-2 rounded-2xl border border-white/80 bg-white p-2.5 shadow-sm">

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { asignarMesa } from "../lib/reservas/disponibilidad";
+import { asignarMesa, calcularSlotsDisponibles } from "../lib/reservas/disponibilidad";
 import type { Mesa, Reserva, ReservasConfig } from "../lib/reservas/types";
+import { staffTableConflicts, staffTableIds } from "../lib/reservas/staff-tables";
 
 const config: ReservasConfig = {
   reservas_online_activas: true,
@@ -93,4 +94,33 @@ test("a conflict anywhere in the requested interval rejects the whole combinatio
     asignarMesa(mesas, [conflicto], "2026-08-01", "13:00", 150, 6, config),
     null,
   );
+});
+
+test("19:00, 19:15 and 19:30 stay open when every table is occupied; 19:45 does not", () => {
+  const full = [{ ...reserva([12], "19:00", 150), servicio: "cena" as const }];
+  const slots = calcularSlotsDisponibles([mesa(12, 2, [])], full,
+    { ...config, cena_inicio: "19:00" }, "2026-08-01", "cena", 2);
+  assert.deepEqual(slots.slice(0, 4), [
+    { hora: "19:00", disponible: true }, { hora: "19:15", disponible: true },
+    { hora: "19:30", disponible: true }, { hora: "19:45", disponible: false },
+  ]);
+});
+
+test("lunch occupancy does not block dinner; ordinary reservation holds expire at 150 minutes", () => {
+  const day = "2026-08-01";
+  const lunch = { ...reserva([12], "17:45", 180), estado: "Sentado" as const };
+  assert.deepEqual(asignarMesa([mesa(12, 2, [])], [lunch], day, "19:45", 90, 2, config, "cena"), [12]);
+  const dinner = { ...lunch, hora_inicio: "19:00", servicio: "cena" as const };
+  assert.deepEqual(asignarMesa([mesa(12, 2, [])], [dinner], day, "21:30", 90, 2, { ...config, turno_gap_min: 30 }, "cena"), [12]);
+});
+
+test("staff confirm overlaps on manual assignments but an upcoming booking does not prevent physical seating", () => {
+  const day = "2026-08-01";
+  const upcoming = { ...reserva([12], "19:45", 90), servicio: "cena" as const };
+  assert.equal(staffTableConflicts([upcoming], day, "cena", "19:00", 90, [12, 13]), true);
+  assert.equal(staffTableConflicts([upcoming], day, "cena", "19:00", 90, [12, 13], undefined, true), false);
+  assert.equal(staffTableConflicts([{ ...upcoming, estado: "WalkIn" }], day, "cena", "19:00", 90, [12, 13], undefined, true), true);
+  assert.equal(staffTableConflicts([{ ...upcoming, estado: "Sentado", servicio: "comida" }], day, "cena", "19:00", 90, [12, 13], undefined, true), false);
+  assert.deepEqual(staffTableIds([12, 13, 12]), [12, 13]);
+  assert.equal(staffTableIds([12, "13"]), null);
 });

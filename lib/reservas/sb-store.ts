@@ -19,6 +19,7 @@ import {
 function mapEstadoSb(e: EstadoReserva): ReservaLocal["estado"] {
   switch (e) {
     case "Confirmada": return "confirmada";
+    case "EnEspera":   return "llegada";
     case "Sentado":    return "sentada";
     case "Finalizada": return "finished";
     case "Cancelada":  return "cancelada";
@@ -32,6 +33,7 @@ export function mapEstadoLocalToSb(e: ReservaLocal["estado"]): EstadoReserva {
   switch (e) {
     case "confirmada": return "Confirmada";
     case "pendiente":  return "Confirmada";
+    case "llegada":    return "EnEspera";
     case "sentada":    return "Sentado";
     case "finished":   return "Finalizada";
     case "cancelada":  return "Cancelada";
@@ -58,13 +60,14 @@ export function mapSbRow(row: Record<string, unknown>): ReservaLocal {
     servicio: row.servicio as ServicioLocal,
     personas: isBlock ? 0 : row.personas as number,
     mesaIds,
-    nombre: isBlock ? "Bloqueo mesa" : cliente.nombre ?? "Sin nombre",
+    nombre: isBlock ? "Bloqueo mesa" : (row.nombre_reserva as string | null) ?? cliente.nombre ?? "Sin nombre",
     telefono: isBlock ? "" : cliente.telefono ?? "",
     email: cliente.email ?? null,
     notas: isBlock ? stripTableBlockNotes(notas) : notas,
     estado: mapEstadoSb(row.estado as EstadoReserva),
     creadoEn: (row.created_at as string) ?? new Date().toISOString(),
     origen,
+    attendanceConfirmedAt: (row.attendance_confirmed_at as string | null) ?? null,
     confirmationEmailSentAt: (row.confirmation_email_sent_at as string | null) ?? null,
     reviewEmailSentAt: (row.review_email_sent_at as string | null) ?? null,
   };
@@ -131,7 +134,7 @@ export async function fetchMesasConEstadoSb(
     if (occ) return { ...m, status: "occupied" as MesaStatus, reserva: occ };
 
     const res = activeReservas.find(
-      (r) => (r.estado === "confirmada" || r.estado === "pendiente") && r.mesaIds.includes(m.id),
+      (r) => (r.estado === "confirmada" || r.estado === "pendiente" || r.estado === "llegada") && r.mesaIds.includes(m.id),
     );
     if (res) return { ...m, status: "reserved" as MesaStatus, reserva: res };
 

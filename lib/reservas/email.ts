@@ -276,3 +276,30 @@ export async function sendReservationReminderEmail(
     idempotencyKey: `reservation-reminder-${input.reservaId}`,
   });
 }
+
+export async function sendReservationAttendanceEmail(
+  input: ReservationReminderInput & { confirmar: string; cancelar: string; slotVersion: number },
+): Promise<EmailSendResult> {
+  const nombre = input.nombre.trim() || "cliente";
+  const fecha = formatFecha(input.fecha);
+  const subject = `¿Vienes a cenar hoy? · ${RESTAURANT_NAME}`;
+  const detail = `Tu reserva: ${fecha}, a las ${input.hora}, para ${input.personas} personas.`;
+  const text = [
+    `Hola ${nombre},`, detail, "",
+    `Confirmar reserva: ${input.confirmar}`,
+    `Cancelar reserva: ${input.cancelar}`,
+    "", RESTAURANT_NAME, RESTAURANT_ADDRESS,
+  ].join("\n");
+  const html = `<div style="font-family:Arial,sans-serif;line-height:1.55">
+    <h1>${escapeHtml(RESTAURANT_NAME)}</h1>
+    <p>Hola ${escapeHtml(nombre)},</p>
+    <p>${escapeHtml(detail)}</p>
+    <p><a href="${escapeHtml(input.confirmar)}">Confirmar reserva</a></p>
+    <p><a href="${escapeHtml(input.cancelar)}">Cancelar reserva</a></p>
+    <p>${escapeHtml(RESTAURANT_ADDRESS)}</p></div>`;
+  if (gmailConfigurado()) return sendEmailViaGmailSmtp({ to: input.to, subject, text, html });
+  return sendEmailViaResend({
+    to: input.to, subject, text, html,
+    idempotencyKey: `reservation-attendance-${input.reservaId}-${input.slotVersion}`,
+  });
+}

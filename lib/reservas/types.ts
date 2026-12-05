@@ -1,5 +1,5 @@
 export type Servicio = "comida" | "cena";
-export type EstadoReserva = "Confirmada" | "Sentado" | "Finalizada" | "Cancelada" | "NoShow" | "WalkIn";
+export type EstadoReserva = "Confirmada" | "EnEspera" | "Sentado" | "Finalizada" | "Cancelada" | "NoShow" | "WalkIn";
 
 export interface Mesa {
   id: number;

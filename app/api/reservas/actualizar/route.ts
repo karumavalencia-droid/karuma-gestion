@@ -1,30 +1,30 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
-import { canMoveReservation, isTableBlockReservation } from "@/lib/reservas/helpers";
-import { mesasOcupadasEnSlot } from "@/lib/reservas/disponibilidad";
+import { canMoveReservation, isTableBlockReservation, normalizeReservationName } from "@/lib/reservas/helpers";
+import { MAX_RESERVATION_HOLD_MIN } from "@/lib/reservas/disponibilidad";
+import { staffTableConflicts, staffTableIds } from "@/lib/reservas/staff-tables";
 import type { EstadoReserva, Reserva, ReservasConfig } from "@/lib/reservas/types";
 import type { DbReserva } from "@/lib/supabase/types";
 import { isReservationStaffRequest } from "@/lib/reservas/security";
 import { actorPersonal, estadoLegible, registrarEvento } from "@/lib/reservas/historial";
 
-const MESA_NO_DISPONIBLE_ERROR =
-  "Esta mesa no está disponible: cada reserva bloquea la mesa al menos 1h30.";
-
 type ActualizarReservaBody = {
-  action: "seat" | "liberar" | "estado" | "cambiar-mesa" | "editar";
+  action: "seat" | "liberar" | "estado" | "cambiar-mesa" | "editar" | "renombrar";
   id: string;
   estado?: EstadoReserva;
   mesaIds?: number[];
+  confirmarConflicto?: boolean;
+  servicio?: Reserva["servicio"];
   personas?: number;
+  nombre?: unknown;
   fecha?: string;
   hora?: string;
 };
 
 type ReservaUpdate = Partial<Omit<DbReserva, "id" | "created_at" | "updated_at">>;
-type MesaCapacidad = { id: number; capacidad: number };
 
 function duracionPorPersonas(personas: number, config: ReservasConfig): number {
-  return personas <= 2 ? config.duracion_1_2_min : (personas <= 4 ? config.duracion_3_4_min : config.duracion_5_6_min);
+  return Math.min(MAX_RESERVATION_HOLD_MIN, personas <= 2 ? config.duracion_1_2_min : (personas <= 4 ? config.duracion_3_4_min : config.duracion_5_6_min));
 }
 
 export async function POST(req: NextRequest) {
@@ -45,8 +45,32 @@ export async function POST(req: NextRequest) {
   }
 
   let update: ReservaUpdate;
+  let previousUpdatedAt: string | null = null;
+
+  async function checkTables(reserva: Reserva, ids: number[], fecha: string, servicio: Reserva["servicio"], hora: string, duracion: number, live = false) {
+    const [{ data: tables, error: tablesError }, { data: bookings, error: bookingsError }] = await Promise.all([
+      supabase!.from("mesas").select("id").eq("activa", true).in("id", ids),
+      supabase!.from("reservas").select("*").eq("fecha", fecha).eq("servicio", servicio),
+    ]);
+    if (tablesError || bookingsError) return NextResponse.json({ error: "No se pudieron validar las mesas" }, { status: 500 });
+    if (tables?.length !== ids.length) return NextResponse.json({ error: "Una de las mesas seleccionadas no está activa" }, { status: 400 });
+    if (staffTableConflicts((bookings ?? []) as Reserva[], fecha, servicio, hora, duracion, ids, reserva.id, live) && body.confirmarConflicto !== true) {
+      return NextResponse.json({ error: "La mesa solapa con una reserva o una ocupación.", requiereConfirmacion: true }, { status: 409 });
+    }
+    return null;
+  }
 
   switch (action) {
+    case "renombrar": {
+      const nombre = normalizeReservationName(body.nombre);
+      if (!nombre) return NextResponse.json({ error: "Indica un nombre de entre 1 y 120 caracteres." }, { status: 400 });
+      const { data: actual, error } = await supabase.from("reservas").select("id, notas").eq("id", id).maybeSingle();
+      if (error) return NextResponse.json({ error: "No se pudo cargar la reserva" }, { status: 500 });
+      if (!actual || isTableBlockReservation(actual)) return NextResponse.json({ error: "Reserva no encontrada" }, { status: 404 });
+      update = { nombre_reserva: nombre };
+      break;
+    }
+
     case "seat":
       {
         const { data: actual } = await supabase
@@ -67,38 +91,21 @@ export async function POST(req: NextRequest) {
       if (!estado) return NextResponse.json({ error: "Falta estado" }, { status: 400 });
       update = { estado };
       break;
-    case "cambiar-mesa":
-      if (!mesaIds?.length) return NextResponse.json({ error: "Falta mesaIds" }, { status: 400 });
-      {
-        const { data: actual } = await supabase.from("reservas").select("*").eq("id", id).single();
-        if (!actual) {
-          return NextResponse.json({ error: "Reserva no encontrada" }, { status: 404 });
-        }
-
-        const reserva = actual as Reserva;
-        if (isTableBlockReservation(reserva)) {
-          return NextResponse.json({ error: "Un bloqueo de mesa no permite cambiar mesa" }, { status: 409 });
-        }
-        if (!canMoveReservation(reserva.estado)) {
-          return NextResponse.json({ error: "Esta reserva ya no permite cambiar de mesa" }, { status: 409 });
-        }
-        if (reserva.mesa_ids.length === 0) {
-          return NextResponse.json({ error: "Esta reserva todavía no tiene mesa asignada" }, { status: 409 });
-        }
-
-        // Cambio manual autorizado: validar existencia, no aforo nominal.
-        const ids = [...new Set(mesaIds)];
-        const { data: mesasSeleccionadas, error: mesasError } = await supabase
-          .from("mesas")
-          .select("id")
-          .in("id", ids);
-        if (mesasError) return NextResponse.json({ error: "No se pudieron validar las mesas" }, { status: 500 });
-        if (!mesasSeleccionadas || mesasSeleccionadas.length !== ids.length) {
-          return NextResponse.json({ error: "Una de las mesas seleccionadas no existe" }, { status: 409 });
-        }
+    case "cambiar-mesa": {
+      const ids = staffTableIds(mesaIds);
+      if (!ids) return NextResponse.json({ error: "Mesas no válidas" }, { status: 400 });
+      const { data: actual } = await supabase.from("reservas").select("*").eq("id", id).single();
+      if (!actual) return NextResponse.json({ error: "Reserva no encontrada" }, { status: 404 });
+      const reserva = actual as Reserva;
+      if (isTableBlockReservation(reserva) || !canMoveReservation(reserva.estado)) {
+        return NextResponse.json({ error: "Esta reserva no permite cambiar de mesa" }, { status: 409 });
       }
-      update = { mesa_ids: [...new Set(mesaIds)] };
+      const error = await checkTables(reserva, ids, reserva.fecha, reserva.servicio, reserva.hora_inicio, reserva.duracion_min, ["Sentado", "WalkIn"].includes(reserva.estado));
+      if (error) return error;
+      previousUpdatedAt = actual.updated_at;
+      update = { mesa_ids: ids };
       break;
+    }
     case "editar":
       {
         const [{ data: actual }, { data: configData }] = await Promise.all([
@@ -119,42 +126,16 @@ export async function POST(req: NextRequest) {
         const nextFecha = body.fecha && body.fecha.length >= 8 ? body.fecha : reserva.fecha;
         const nextHora = body.hora && body.hora.length >= 4 ? body.hora : reserva.hora_inicio;
         const nextDuracion = duracionPorPersonas(nextPersonas, config);
-        const nextMesaIds = mesaIds?.length ? [...new Set(mesaIds)] : null;
-        const mesaCambiada = !!nextMesaIds &&
-          (nextMesaIds.length !== reserva.mesa_ids.length ||
-            nextMesaIds.some((mesaId) => !reserva.mesa_ids.includes(mesaId)));
-
-        if (mesaCambiada && nextMesaIds) {
-          // Cambio manual de mesa dentro de la edición: mismo criterio que
-          // "cambiar-mesa" — cualquier mesa vale (override), solo se valida el aforo.
-          const { data: mesasSeleccionadas } = await supabase
-            .from("mesas")
-            .select("id, capacidad")
-            .in("id", nextMesaIds);
-          const capacidad = ((mesasSeleccionadas ?? []) as MesaCapacidad[])
-            .reduce((total, mesa) => total + mesa.capacidad, 0);
-          if (capacidad < nextPersonas) {
-            return NextResponse.json(
-              { error: `Las mesas seleccionadas tienen ${capacidad} plazas para ${nextPersonas} personas.` },
-              { status: 409 },
-            );
-          }
-        } else if (reserva.mesa_ids.length > 0) {
-          const { data: reservasDia } = await supabase
-            .from("reservas")
-            .select("*")
-            .eq("fecha", nextFecha);
-          const ocupadas = mesasOcupadasEnSlot(
-            ((reservasDia ?? []) as Reserva[]).filter((r) => r.id !== id),
-            nextFecha,
-            nextHora,
-            nextDuracion,
-            config.turno_gap_min ?? 30,
-          );
-          if (reserva.mesa_ids.some((mesaId) => ocupadas.has(mesaId))) {
-            return NextResponse.json({ error: MESA_NO_DISPONIBLE_ERROR }, { status: 409 });
-          }
+        const nextServicio = body.servicio ?? reserva.servicio;
+        if (nextServicio !== "comida" && nextServicio !== "cena") return NextResponse.json({ error: "Servicio no válido" }, { status: 400 });
+        const nextMesaIds = typeof mesaIds === "undefined" ? reserva.mesa_ids : staffTableIds(mesaIds);
+        if (!nextMesaIds) return NextResponse.json({ error: "Mesas no válidas" }, { status: 400 });
+        const mesaCambiada = nextMesaIds.length !== reserva.mesa_ids.length || nextMesaIds.some((mesaId) => !reserva.mesa_ids.includes(mesaId));
+        if (nextMesaIds.length && (mesaCambiada || nextFecha !== reserva.fecha || nextHora.slice(0, 5) !== reserva.hora_inicio.slice(0, 5) || nextServicio !== reserva.servicio || nextPersonas !== reserva.personas)) {
+          const error = await checkTables(reserva, nextMesaIds, nextFecha, nextServicio, nextHora, nextDuracion);
+          if (error) return error;
         }
+        previousUpdatedAt = actual.updated_at;
 
         update = {};
         if (typeof body.personas === "number" && body.personas > 0) {
@@ -163,6 +144,7 @@ export async function POST(req: NextRequest) {
         }
         if (body.fecha && body.fecha.length >= 8) update.fecha = body.fecha;
         if (body.hora && body.hora.length >= 4) update.hora_inicio = body.hora;
+        if (body.servicio) update.servicio = nextServicio;
         if (mesaCambiada && nextMesaIds) update.mesa_ids = nextMesaIds;
       }
       if (Object.keys(update).length === 0) {
@@ -173,12 +155,18 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Acción desconocida" }, { status: 400 });
   }
 
-  const { error } = await supabase.from("reservas").update(update).eq("id", id);
+  let mutation = supabase.from("reservas").update(update).eq("id", id);
+  if (previousUpdatedAt) mutation = mutation.eq("updated_at", previousUpdatedAt);
+  const { data: changed, error } = await mutation.select("id").maybeSingle();
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
+  if (!changed) return NextResponse.json({ error: "La reserva cambió. Actualiza la lista e inténtalo otra vez." }, { status: 409 });
+
   const partes: string[] = [];
+  if (body.confirmarConflicto === true) partes.push("conflicto confirmado por el personal");
+  if (update.nombre_reserva) partes.push("nombre de la reserva actualizado");
   if (update.fecha) partes.push(`día ${update.fecha}`);
   if (update.hora_inicio) partes.push(`hora ${String(update.hora_inicio).slice(0, 5)}`);
   if (update.personas) partes.push(`${update.personas} pers.`);
@@ -186,7 +174,7 @@ export async function POST(req: NextRequest) {
   if (update.estado) partes.push(estadoLegible(update.estado));
   await registrarEvento(supabase, {
     reservaId: id,
-    accion: action === "cambiar-mesa" ? "mesa" : action === "editar" ? "cambiada" : update.estado === "Cancelada" ? "cancelada" : "estado",
+    accion: action === "cambiar-mesa" ? "mesa" : (action === "editar" || action === "renombrar") ? "cambiada" : update.estado === "Cancelada" ? "cancelada" : "estado",
     detalle: partes.join(" · "),
     actor: await actorPersonal(req),
   });

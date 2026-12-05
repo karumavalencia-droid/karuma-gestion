@@ -23,6 +23,7 @@ const LOCAL_OCCUPIED_SYNC_GRACE_MS = 15_000;
 function mapEstadoSb(e: EstadoReserva): EstadoLocal {
   switch (e) {
     case "Confirmada": return "confirmada";
+    case "EnEspera":   return "llegada";
     case "Sentado":    return "sentada";
     case "Finalizada": return "finished";
     case "Cancelada":  return "cancelada";
@@ -48,13 +49,14 @@ function mapSbRow(r: SbRow): ReservaLocal {
     servicio: r.servicio as ServicioLocal,
     personas: isBlock ? 0 : r.personas as number,
     mesaIds: ((r.mesa_ids as number[]) ?? []).map((n) => `T${n}`),
-    nombre: isBlock ? "Bloqueo mesa" : cliente.nombre ?? "Online",
+    nombre: isBlock ? "Bloqueo mesa" : (r.nombre_reserva as string | null) ?? cliente.nombre ?? "Online",
     telefono: isBlock ? "" : cliente.telefono ?? "",
     email: cliente.email ?? null,
     notas: isBlock ? stripTableBlockNotes(notas) : notas,
     estado: mapEstadoSb(r.estado as EstadoReserva),
     creadoEn: r.created_at as string,
     origen,
+    attendanceConfirmedAt: (r.attendance_confirmed_at as string | null) ?? null,
     confirmationEmailSentAt: (r.confirmation_email_sent_at as string | null) ?? null,
     reviewEmailSentAt: (r.review_email_sent_at as string | null) ?? null,
     // La duración en mesa siempre parte del momento real en que se sentó.

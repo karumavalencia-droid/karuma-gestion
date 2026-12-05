@@ -116,3 +116,112 @@ test("la clave de reenvío evita dobles clics durante cinco minutos", () => {
     reservationConfirmationResendKey("reserva-1", start + 5 * 60 * 1000),
   );
 });
+
+test("recordatorio de asistencia incluye ambos enlaces y deduplica por versión de cita", async () => {
+  const { sendReservationAttendanceEmail } = await import("../lib/reservas/email");
+  process.env.RESEND_API_KEY = "re_test_key";
+  process.env.RESERVAS_EMAIL_FROM = "Karuma <reservas@karuma.es>";
+  let sent: { key: string | null; html: string } | undefined;
+  globalThis.fetch = async (_url, init) => {
+    sent = { key: new Headers(init?.headers).get("Idempotency-Key"), html: JSON.parse(String(init?.body)).html };
+    return new Response("{}", { status: 200 });
+  };
+  const yes = "https://www.karuma.es/reservas/asistencia?id=a&action=confirmar&t=token";
+  const no = "https://www.karuma.es/reservas/asistencia?id=a&action=cancelar&t=token";
+  const r = await sendReservationAttendanceEmail({
+    to: "prueba@example.com", nombre: "Invitada", fecha: "2026-12-11",
+    hora: "20:00", personas: 2, reservaId: "a", slotVersion: 4, confirmar: yes, cancelar: no,
+  });
+  assert.equal(r.sent, true);
+  assert.equal(sent?.key, "reservation-attendance-a-4");
+  assert.match(sent!.html, /action=confirmar&amp;t=token.*Confirmar reserva/);
+  assert.match(sent!.html, /action=cancelar&amp;t=token.*Cancelar reserva/);
+});
+
+test("hora de asistencia: viernes y sábado 60 min antes, incluyendo horario de verano", async () => {
+  const { madridNow, tocaEnviar } = await import("../lib/reservas/asistencia");
+  const cita = { id: "a", fecha: "2026-12-11", hora_inicio: "20:00:00", attendance_slot_version: 0 };
+  assert.equal(tocaEnviar(cita, madridNow(new Date("2026-12-11T17:59:00Z"))), false);
+  assert.equal(tocaEnviar(cita, madridNow(new Date("2026-12-11T18:00:00Z"))), true);
+  assert.equal(tocaEnviar(cita, madridNow(new Date("2026-12-11T18:11:00Z"))), false);
+  assert.equal(tocaEnviar({ ...cita, fecha: "2026-07-11" }, madridNow(new Date("2026-07-11T17:00:00Z"))), true);
+  assert.equal(tocaEnviar({ ...cita, fecha: "2026-07-12" }, madridNow(new Date("2026-07-12T17:00:00Z"))), false);
+});
+
+test("enlaces de asistencia se vinculan a la acción y versión y no usan un secreto por defecto", async () => {
+  const { tokenAsistencia, verificarTokenAsistencia } = await import("../lib/reservas/asistencia");
+  const previous = process.env.KARUMA_AUTH_SECRET;
+  const previousSb = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const cita = { id: "a", fecha: "2026-12-11", hora_inicio: "20:00:00", attendance_slot_version: 0 };
+  try {
+    delete process.env.KARUMA_AUTH_SECRET;
+    delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    assert.equal(tokenAsistencia(cita, "confirmar"), null);
+    process.env.KARUMA_AUTH_SECRET = "test-only-signing-key";
+    const token = tokenAsistencia(cita, "confirmar")!;
+    assert.equal(verificarTokenAsistencia(cita, "confirmar", token), true);
+    assert.equal(verificarTokenAsistencia(cita, "cancelar", token), false);
+    assert.equal(verificarTokenAsistencia({ ...cita, id: "b" }, "confirmar", token), false);
+    assert.equal(verificarTokenAsistencia({ ...cita, hora_inicio: "21:00:00" }, "confirmar", token), false);
+    assert.equal(verificarTokenAsistencia({ ...cita, attendance_slot_version: 1 }, "confirmar", token), false);
+    assert.equal(verificarTokenAsistencia(cita, "confirmar", "token"), false);
+  } finally {
+    if (previous === undefined) delete process.env.KARUMA_AUTH_SECRET;
+    else process.env.KARUMA_AUTH_SECRET = previous;
+    if (previousSb === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    else process.env.SUPABASE_SERVICE_ROLE_KEY = previousSb;
+  }
+});
+
+test("abrir un enlace de asistencia no cancela; solo el botón POST envía la respuesta", async () => {
+  const { GET, POST } = await import("../app/reservas/asistencia/route");
+  const { tokenAsistencia } = await import("../lib/reservas/asistencia");
+  const previous = {
+    NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
+    SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY,
+    KARUMA_AUTH_SECRET: process.env.KARUMA_AUTH_SECRET,
+  };
+  Object.assign(process.env, {
+    NEXT_PUBLIC_SUPABASE_URL: "https://example.invalid",
+    SUPABASE_SERVICE_ROLE_KEY: "test-db-key",
+    KARUMA_AUTH_SECRET: "test-only-signing-key",
+  });
+  const cita = {
+    id: "00000000-0000-4000-8000-000000000001",
+    fecha: "2026-12-11",
+    hora_inicio: "20:00:00",
+    attendance_slot_version: 3,
+  };
+  const writes: unknown[] = [];
+  globalThis.fetch = async (input, init) => {
+    const url = new URL(String(input));
+    if (url.pathname === "/rest/v1/reservas") return Response.json(cita);
+    if (url.pathname === "/rest/v1/rpc/responder_reserva_asistencia") {
+      writes.push(JSON.parse(String(init?.body)));
+      return Response.json("cancelada");
+    }
+    throw new Error("Ruta Supabase no esperada en prueba");
+  };
+  try {
+    const data = new URLSearchParams({ id: cita.id, action: "cancelar", t: tokenAsistencia(cita, "cancelar")! });
+    const url = "https://www.karuma.es/reservas/asistencia";
+    const opening = await GET(new Request(`${url}?${data}`));
+    assert.equal(opening.status, 200);
+    assert.equal(opening.headers.get("Referrer-Policy"), "no-referrer");
+    assert.match(await opening.text(), /<form[^>]*method="post"/);
+    assert.equal(writes.length, 0);
+    data.set("action", "confirmar");
+    assert.equal((await POST(new Request(url, { method: "POST", body: data }))).status, 404);
+    assert.equal(writes.length, 0);
+    data.set("action", "cancelar");
+    const result = await POST(new Request(url, { method: "POST", body: data }));
+    assert.equal(result.status, 200);
+    assert.match(await result.text(), /Reserva cancelada/);
+    assert.deepEqual(writes, [{ p_id: cita.id, p_version: 3, p_accion: "cancelar" }]);
+  } finally {
+    for (const [k,v] of Object.entries(previous)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
+});

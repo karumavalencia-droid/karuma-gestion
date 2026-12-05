@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import {
   SESSION_COOKIE_NAME,
-  verifySessionToken,
+  verifyActiveSessionToken,
   type SessionUser,
 } from "@/lib/auth/session";
 
@@ -28,11 +28,11 @@ export function isReservationOrigin(value: unknown): value is ReservationOrigin 
 }
 
 export function canManageReservations(user: SessionUser | null): boolean {
-  return Boolean(user && !user.employeeId);
+  return Boolean(user && user.authMethod !== "legacy_pin" && (user.role === "owner" || user.role === "manager"));
 }
 
 export async function isReservationStaffRequest(request: NextRequest): Promise<boolean> {
-  const user = await verifySessionToken(
+  const user = await verifyActiveSessionToken(
     request.cookies.get(SESSION_COOKIE_NAME)?.value,
   );
   return canManageReservations(user);
@@ -43,11 +43,13 @@ export function reservationCreationNeedsStaff(input: {
   bloqueo?: unknown;
   forceMesaIds?: unknown;
   duracionMin?: unknown;
+  confirmarConflicto?: unknown;
 }): boolean {
   const origen = input.origen ?? "online";
   return (
     origen !== "online" ||
     input.bloqueo === true ||
+    typeof input.confirmarConflicto !== "undefined" ||
     typeof input.forceMesaIds !== "undefined" ||
     typeof input.duracionMin !== "undefined"
   );
