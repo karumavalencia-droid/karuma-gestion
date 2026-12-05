@@ -6,6 +6,8 @@ import {
   createTableBlock,
   createReserva,
   editReserva,
+  renombrarReserva,
+  updateEstado,
   loadReservas,
   servicioParaHora,
   storeCreatedReservation,
@@ -180,4 +182,29 @@ test("historical occupancy does not round a later arrival back into an earlier s
   saveReservas(loadReservas().map(r => ({ ...r, seatedAt: "2026-08-26T17:37:00Z" })));
   assert.equal(getMesasConEstado("2026-08-26", "cena", "19:30").find(m => m.id === "T1")?.status, "available");
   assert.equal(getMesasConEstado("2026-08-26", "cena", "19:45").find(m => m.id === "T1")?.status, "occupied");
+});
+
+test("renaming a reservation only changes that reservation even with a shared phone", () => {
+  const fecha = futureDate();
+  const common = { fecha, hora: "19:00", servicio: "cena" as const, personas: 2, telefono: "600000001", nombre: "Nombre común", origen: "online" as const };
+  storeCreatedReservation({ ...common, id: "booking-a", mesaIds: ["T1"] });
+  storeCreatedReservation({ ...common, id: "booking-b", mesaIds: ["T2"] });
+  assert.equal(renombrarReserva("booking-a", "  Ana López  ").ok, true);
+  assert.equal(renombrarReserva("booking-b", "  ").ok, false);
+  assert.equal(loadReservas().find((r) => r.id === "booking-a")?.nombre, "Ana López");
+  assert.equal(loadReservas().find((r) => r.id === "booking-b")?.nombre, "Nombre común");
+});
+
+test("En espera does not seat the guest and preserves the reserved table", () => {
+  const fecha = futureDate();
+  storeCreatedReservation({
+    id: "arrived", fecha, hora: "19:00", servicio: "cena", personas: 2,
+    mesaIds: ["T1"], nombre: "Ana", origen: "online",
+  });
+  updateEstado("arrived", "llegada");
+  const booking = loadReservas().find((r) => r.id === "arrived");
+  assert.equal(booking?.estado, "llegada");
+  assert.equal(booking?.seatedAt, undefined);
+  assert.deepEqual(booking?.mesaIds, ["T1"]);
+  assert.equal(getMesasConEstado(fecha, "cena", "19:00").find((m) => m.id === "T1")?.status, "reserved");
 });

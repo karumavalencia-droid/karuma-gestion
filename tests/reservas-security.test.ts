@@ -5,6 +5,7 @@ import {
   canManageReservations,
   isPublicReservationApiRequest,
   isReservationOrigin,
+  isReservationStaffPath,
   reservationCreationNeedsStaff,
 } from "../lib/reservas/security";
 
@@ -41,7 +42,7 @@ test("solo se aceptan orígenes de reserva conocidos", () => {
   assert.equal(isReservationOrigin(null), false);
 });
 
-test("solo cuentas de gestión sin employeeId pueden administrar reservas", () => {
+test("solo cuentas de gestión pueden administrar reservas", () => {
   assert.equal(canManageReservations(null), false);
   assert.equal(canManageReservations({
     name: "Empleado",
@@ -55,4 +56,16 @@ test("solo cuentas de gestión sin employeeId pueden administrar reservas", () =
     role: "manager",
     employeeId: null,
   }), true);
+});
+
+test("solo propietario y encargado pueden forzar operaciones de mesa", () => {
+  const base = { name: "Prueba", email: "prueba@example.test", employeeId: null };
+  assert.equal(canManageReservations({ ...base, role: "owner" }), true);
+  assert.equal(canManageReservations({ ...base, role: "manager", employeeId: "manager-1" }), true);
+  assert.equal(canManageReservations({ ...base, role: "waiter" }), false);
+  assert.equal(canManageReservations({ ...base, role: "cashier" }), false);
+  assert.equal(canManageReservations({ ...base, role: "manager", employeeId: "manager-1", authMethod: "legacy_pin" }), false);
+  assert.equal(isReservationStaffPath("/dashboard/sala"), true);
+  assert.equal(isReservationStaffPath("/dashboard/facturas"), false);
+  assert.equal(reservationCreationNeedsStaff({ origen: "online", confirmarConflicto: true }), true);
 });

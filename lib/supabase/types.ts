@@ -191,12 +191,16 @@ export type DbReserva = {
   servicio: "comida" | "cena";
   personas: number;
   mesa_ids: number[];
-  estado: "Confirmada" | "Sentado" | "Finalizada" | "Cancelada" | "NoShow" | "WalkIn";
+  nombre_reserva: string | null;
+  estado: "Confirmada" | "EnEspera" | "Sentado" | "Finalizada" | "Cancelada" | "NoShow" | "WalkIn";
   seated_at: string | null;
+  finished_at: string | null;
   notas: string | null;
   origen: "online" | "telefono" | "walkin" | "manual";
   confirmation_email_sent_at: string | null;
   review_email_sent_at: string | null;
+  attendance_confirmed_at: string | null;
+  attendance_slot_version: number;
   created_at: string;
   updated_at: string;
 };
@@ -902,13 +906,23 @@ export type Database = {
         Row: DbReserva;
         Insert: Omit<
           DbReserva,
-          "id" | "created_at" | "updated_at" | "confirmation_email_sent_at" | "review_email_sent_at"
+          "id" | "created_at" | "updated_at" | "confirmation_email_sent_at" | "review_email_sent_at" | "nombre_reserva" | "attendance_confirmed_at" | "attendance_slot_version" | "finished_at"
         > & {
           id?: string;
+          nombre_reserva?: string | null;
           confirmation_email_sent_at?: string | null;
           review_email_sent_at?: string | null;
+          attendance_confirmed_at?: string | null;
+          attendance_slot_version?: number;
+          finished_at?: string | null;
         };
         Update: Partial<Omit<DbReserva, "id" | "created_at" | "updated_at">>;
+        Relationships: [];
+      };
+      reservas_asistencia_envios: {
+        Row: { reserva_id: string; slot_version: number; claimed_at: string; sent_at: string | null; failure: string | null };
+        Insert: { reserva_id: string; slot_version: number; claimed_at?: string; sent_at?: string | null; failure?: string | null };
+        Update: { sent_at?: string | null; failure?: string | null };
         Relationships: [];
       };
       reservas_config: {
@@ -1115,6 +1129,18 @@ export type Database = {
     };
     Views: Record<string, never>;
     Functions: {
+      validar_cron_reservas_asistencia: {
+        Args: { p_token: string };
+        Returns: boolean;
+      };
+      responder_reserva_asistencia: {
+        Args: { p_id: string; p_version: number; p_accion: string };
+        Returns: string;
+      };
+      reclamar_envio_reserva_asistencia: {
+        Args: { p_id: string; p_version: number };
+        Returns: boolean;
+      };
       apply_inventory_movement: {
         Args: {
           p_item_id: string;

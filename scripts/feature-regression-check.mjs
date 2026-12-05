@@ -65,7 +65,7 @@ const INTENTIONALLY_UNLINKED = {
   "/restaurante": "web pública del restaurante (sin sidebar)",
   "/contacto": "web pública del restaurante (sin sidebar)",
   "/carta": "carta pública del restaurante (sin sidebar)",
-  "/reservas/gestionar/:id":
+  "/reservas/gestionar":
     "autogestión del cliente (enlace del email de confirmación, sin sidebar)",
 
   // Submenús / subnavegación dentro de una página del menú
@@ -75,6 +75,7 @@ const INTENTIONALLY_UNLINKED = {
   "/dashboard/kankyo": "redirección a /compras/kanyo",
   "/dashboard/yongxing": "redirección a /compras/yongxing",
   "/dashboard/hoy": "subnav Reservas",
+  "/dashboard/sala": "subnav Reservas (recepción)",
   "/dashboard/mesa-view": "subnav Reservas",
   "/dashboard/clientes": "subnav Reservas",
   "/dashboard/config": "subnav Reservas",

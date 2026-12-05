@@ -1,6 +1,13 @@
 import type { Mesa, Reserva, ReservasConfig, SlotDisponible } from "./types";
-import { isActiveReservation } from "./helpers";
+import { isActiveReservation, isTableBlockReservation } from "./helpers";
 import { reservaDentroDeHorario } from "./horario-publico";
+
+export const FORCED_DINNER_SLOTS = ["19:00", "19:15", "19:30"] as const;
+export const MAX_RESERVATION_HOLD_MIN = 150;
+
+export function isForcedDinnerSlot(servicio: string, hora: string): boolean {
+  return servicio === "cena" && FORCED_DINNER_SLOTS.some((slot) => slot === hora || `${slot}:00` === hora);
+}
 
 /** Genera lista de horas en intervalos desde inicio hasta fin (último pase) */
 export function generarSlots(inicio: string, fin: string, intervaloMin: number): string[] {
@@ -56,7 +63,7 @@ function combinaciones<T>(items: T[], cantidad: number): T[][] {
 }
 
 /** Comprueba si dos turnos no dejan el margen mínimo entre fin e inicio */
-function solapan(horaA: string, durA: number, horaB: string, durB: number, gapMin = 0): boolean {
+function solapan(horaA: string, durA: number, horaB: string, durB: number, gapMin = 0, tableBlock = false): boolean {
   const toMin = (h: string) => {
     const [hh, mm] = h.split(":").map(Number);
     return hh * 60 + mm;
@@ -65,7 +72,8 @@ function solapan(horaA: string, durA: number, horaB: string, durB: number, gapMi
   const aFin = aIni + durA;
   const bIni = toMin(horaB);
   const bFin = bIni + durB;
-  return aIni < bFin + gapMin && bIni < aFin + gapMin;
+  return aIni < (tableBlock ? bFin + gapMin : Math.min(bFin + gapMin, bIni + MAX_RESERVATION_HOLD_MIN))
+    && bIni < Math.min(aFin + gapMin, aIni + MAX_RESERVATION_HOLD_MIN);
 }
 
 /** Devuelve ids de mesas ocupadas en un slot concreto */
@@ -75,12 +83,13 @@ export function mesasOcupadasEnSlot(
   hora: string,
   duracionMin: number,
   turnoGapMin = 0,
+  servicio?: Reserva["servicio"],
 ): Set<number> {
   const ocupadas = new Set<number>();
   for (const r of reservas) {
-    if (r.fecha !== fecha) continue;
+    if (r.fecha !== fecha || (servicio && r.servicio !== servicio)) continue;
     if (!isActiveReservation(r.estado)) continue;
-    if (solapan(hora, duracionMin, r.hora_inicio, r.duracion_min, turnoGapMin)) {
+    if (solapan(hora, duracionMin, r.hora_inicio, r.duracion_min, turnoGapMin, isTableBlockReservation(r))) {
       r.mesa_ids.forEach((id) => ocupadas.add(id));
     }
   }
@@ -96,9 +105,11 @@ export function asignarMesa(
   duracionMin: number,
   personas: number,
   config: ReservasConfig,
+  servicio?: Reserva["servicio"],
+  manual = false,
 ): number[] | null {
   const turnoGapMin = configTurnoGapMin(config);
-  const ocupadas = mesasOcupadasEnSlot(reservas, fecha, hora, duracionMin, turnoGapMin);
+  const ocupadas = mesasOcupadasEnSlot(reservas, fecha, hora, duracionMin, turnoGapMin, servicio);
 
   // Calcular aforo online disponible
   const totalCapacidad = mesas
@@ -108,13 +119,13 @@ export function asignarMesa(
   const personasYaOnline = reservas
     .filter(
       (r) =>
-        r.fecha === fecha &&
+        r.fecha === fecha && (!servicio || r.servicio === servicio) &&
         r.origen === "online" &&
         isActiveReservation(r.estado) &&
         solapan(hora, duracionMin, r.hora_inicio, r.duracion_min, turnoGapMin),
     )
     .reduce((sum, r) => sum + r.personas, 0);
-  if (personasYaOnline + personas > maxOnline) return null;
+  if (!manual && personasYaOnline + personas > maxOnline) return null;
 
   // Buscar la mesa individual más pequeña que quepa
   const libres = mesas
@@ -157,13 +168,17 @@ export function calcularSlotsDisponibles(
   fecha: string,
   servicio: "comida" | "cena",
   personas: number,
+  includeForcedDinner = true,
 ): SlotDisponible[] {
   const duracion = personas <= 2 ? config.duracion_1_2_min : (personas <= 4 ? config.duracion_3_4_min : config.duracion_5_6_min);
   const inicio = servicio === "comida" ? config.comida_inicio : config.cena_inicio;
   const fin = servicio === "comida" ? config.comida_fin : config.cena_fin;
-  const slots = generarSlots(inicio, fin, config.intervalo_min);
-  return slots.filter((hora) => reservaDentroDeHorario(hora, servicio, duracion, config)).map((hora) => ({
-    hora,
-    disponible: asignarMesa(mesas, reservas, fecha, hora, duracion, personas, config) !== null,
-  }));
+  if (!config.reservas_online_activas || personas > config.max_personas_online) return [];
+  const slots = new Set(generarSlots(inicio, fin, config.intervalo_min));
+  if (includeForcedDinner && servicio === "cena") FORCED_DINNER_SLOTS.forEach((hora) => slots.add(hora));
+  return [...slots].sort().flatMap((hora) => {
+    const forced = includeForcedDinner && isForcedDinnerSlot(servicio, hora);
+    if (!forced && !reservaDentroDeHorario(hora, servicio, duracion, config)) return [];
+    return [{ hora, disponible: forced || asignarMesa(mesas, reservas, fecha, hora, duracion, personas, config, servicio) !== null }];
+  });
 }

@@ -118,3 +118,10 @@ export function countReservedTables(reservations: ReservationLike[]): number {
     0,
   );
 }
+
+/** A name override is scoped to one reservation, never to the shared client profile. */
+export function normalizeReservationName(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const name = value.trim();
+  return name.length >= 1 && name.length <= 120 ? name : null;
+}

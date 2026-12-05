@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createHash } from "crypto";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
-import { asignarMesa, mesasOcupadasEnSlot } from "@/lib/reservas/disponibilidad";
+import { asignarMesa, isForcedDinnerSlot, MAX_RESERVATION_HOLD_MIN } from "@/lib/reservas/disponibilidad";
 import { sendReservationConfirmationEmail } from "@/lib/reservas/email";
-import { buildTableBlockNotes, isTableBlockReservation, normalizeReservationStatus } from "@/lib/reservas/helpers";
+import { buildTableBlockNotes } from "@/lib/reservas/helpers";
 import type { Mesa, Reserva, ReservasConfig, HorarioDia } from "@/lib/reservas/types";
 import { isValidOnlinePartySize } from "@/lib/reservas/config";
 import { horarioEfectivo, reservaDentroDeHorario } from "@/lib/reservas/horario-publico";
@@ -12,6 +12,7 @@ import {
   isReservationStaffRequest,
   reservationCreationNeedsStaff,
 } from "@/lib/reservas/security";
+import { staffTableConflicts, staffTableIds } from "@/lib/reservas/staff-tables";
 import { actorPersonal, registrarEvento } from "@/lib/reservas/historial";
 
 function isValidEmail(email: string): boolean {
@@ -36,11 +37,12 @@ export async function POST(req: NextRequest) {
     origen = "online",
     forceMesaIds,  // number[] | undefined — skip auto-assign if provided
     bloqueo = false,
+    confirmarConflicto = false,
     duracionMin, idempotencyKey,
   } = body as {
     nombre: string; telefono: string; email?: string; personas: number;
     fecha: string; hora: string; servicio: string; notas?: string;
-    origen?: string; forceMesaIds?: number[]; bloqueo?: boolean; duracionMin?: number; idempotencyKey?: string;
+    origen?: string; confirmarConflicto?: boolean; forceMesaIds?: number[]; bloqueo?: boolean; duracionMin?: number; idempotencyKey?: string;
   };
   if (!isReservationOrigin(origen)) {
     return NextResponse.json({ error: "Origen de reserva no válido" }, { status: 400 });
@@ -50,7 +52,7 @@ export async function POST(req: NextRequest) {
   }
   if (
     origen === "online" &&
-    (bloqueo === true || typeof forceMesaIds !== "undefined" || typeof duracionMin !== "undefined")
+    (bloqueo === true || confirmarConflicto === true || typeof forceMesaIds !== "undefined" || typeof duracionMin !== "undefined")
   ) {
     return NextResponse.json({ error: "Una reserva online no permite asignación manual" }, { status: 400 });
   }
@@ -61,7 +63,7 @@ export async function POST(req: NextRequest) {
   const isWalkIn = origen === "walkin";
   const personasReserva = Number(personas);
 
-  if (!fecha || !hora || !servicio || (!isTableBlock && (!personasReserva || personasReserva < 1))) {
+  if (!fecha || !hora || (servicio !== "comida" && servicio !== "cena") || (!isTableBlock && (!personasReserva || personasReserva < 1))) {
     return NextResponse.json({ error: "Faltan campos obligatorios" }, { status: 400 });
   }
   if (isTableBlock && (!forceMesaIds || forceMesaIds.length === 0)) {
@@ -113,7 +115,7 @@ export async function POST(req: NextRequest) {
 
   const duracion = isTableBlock
     ? Math.max(15, Math.min(480, Number(duracionMin) || config.duracion_1_2_min))
-    : personasReserva <= 2 ? config.duracion_1_2_min : (personasReserva <= 4 ? config.duracion_3_4_min : config.duracion_5_6_min);
+    : Math.min(MAX_RESERVATION_HOLD_MIN, personasReserva <= 2 ? config.duracion_1_2_min : (personasReserva <= 4 ? config.duracion_3_4_min : config.duracion_5_6_min));
 
   if (origen === "online" && !reusedReserva) {
     if (servicio !== "comida" && servicio !== "cena") {
@@ -127,7 +129,7 @@ export async function POST(req: NextRequest) {
     const horarioDia = horario as HorarioDia | null;
     const cerrado = horarioDia && (!horarioDia.activo || (servicio === "comida" ? !horarioDia.comida_activa : !horarioDia.cena_activa));
     if (cerrado || (cierres ?? []).some((c) => c.servicio === servicio || c.servicio === "todo")
-      || !reservaDentroDeHorario(hora, servicio, duracion, horarioEfectivo(config, horarioDia))) {
+      || (!isForcedDinnerSlot(servicio, hora) && !reservaDentroDeHorario(hora, servicio, duracion, horarioEfectivo(config, horarioDia)))) {
       return NextResponse.json({ error: "Horario de reserva no disponible" }, { status: 409 });
     }
   }
@@ -137,41 +139,19 @@ export async function POST(req: NextRequest) {
   let mesaIds: number[] = reusedReserva?.mesa_ids ?? [];
   if (reusedReserva) {
     mesaIds = reusedReserva.mesa_ids ?? [];
-  } else if (forceMesaIds && forceMesaIds.length > 0) {
-    const existentes = (reservasExistentes ?? []) as Reserva[];
-    let ocupadas: Set<number>;
-    if (isWalkIn) {
-      // Walk-in sentado por el personal: una reserva pendiente (Confirmada) no
-      // bloquea la mesa; solo las físicamente ocupadas ahora y los bloqueos.
-      ocupadas = mesasOcupadasEnSlot(existentes.filter(isTableBlockReservation), fecha, hora, duracion, 0);
-      for (const r of existentes) {
-        const st = normalizeReservationStatus(r.estado);
-        if (st === "sentado" || st === "walkin") r.mesa_ids.forEach((id) => ocupadas.add(id));
-      }
-    } else if (origen === "manual") {
-      // El personal puede encadenar dos turnos sin el margen extra configurado.
-      // Se siguen bloqueando los solapamientos reales durante la duración de la reserva.
-      ocupadas = mesasOcupadasEnSlot(existentes, fecha, hora, duracion, 0);
-    } else {
-      ocupadas = mesasOcupadasEnSlot(existentes, fecha, hora, duracion, config.turno_gap_min ?? 30);
-    }
-    if (isWalkIn && !isTableBlock && forceMesaIds.some((id) => !mesas.some((mesa) => mesa.id === id))) {
+  } else if (typeof forceMesaIds !== "undefined") {
+    const ids = staffTableIds(forceMesaIds);
+    if (!ids || ids.some((id) => !mesas.some((mesa) => mesa.id === id))) {
       return NextResponse.json({ error: "Mesa no válida" }, { status: 400 });
     }
-    // Staff-selected walk-ins override occupancy; existing reservations are preserved.
-    if ((!isWalkIn || isTableBlock) && forceMesaIds.some((id) => ocupadas.has(id))) {
-      return NextResponse.json(
-        {
-          error: isWalkIn
-            ? "Esta mesa está ocupada o bloqueada ahora mismo."
-            : origen === "manual"
-              ? "Esta mesa está ocupada durante ese horario."
-              : `Esta mesa necesita al menos ${config.turno_gap_min ?? 30} min entre dos turnos.`,
-        },
-        { status: 409 },
-      );
+    const conflicto = staffTableConflicts((reservasExistentes ?? []) as Reserva[], fecha, servicio, hora, duracion, ids, undefined, isWalkIn && !isTableBlock);
+    if (conflicto && (isTableBlock || confirmarConflicto !== true)) {
+      return NextResponse.json({
+        error: "La mesa solapa con una reserva o una ocupación. Las otras reservas se conservarán.",
+        ...(isTableBlock ? {} : { requiereConfirmacion: true }),
+      }, { status: 409 });
     }
-    mesaIds = forceMesaIds;
+    mesaIds = ids;
   } else if (origen !== "online") {
     const assignmentConfig = origen === "manual"
       ? { ...config, turno_gap_min: 0 }
@@ -184,6 +164,8 @@ export async function POST(req: NextRequest) {
       duracion,
       personasReserva,
       assignmentConfig,
+      servicio,
+      true,
     );
     if (!assigned) {
       return NextResponse.json({ error: "No hay disponibilidad para ese horario" }, { status: 409 });
@@ -280,7 +262,7 @@ export async function POST(req: NextRequest) {
       accion: "creada",
       detalle: isTableBlock
         ? `Bloqueo ${fecha} ${hora} · mesa ${mesaIds.join("+")}`
-        : `${fecha} ${hora} · ${personasReserva} pers.${mesaIds.length ? ` · mesa ${mesaIds.join("+")}` : ""} · ${origen === "online" ? "web" : origen === "walkin" ? "walk-in" : origen === "telefono" ? "teléfono" : "manual"}`,
+        : `${fecha} ${hora} · ${personasReserva} pers.${mesaIds.length ? ` · mesa ${mesaIds.join("+")}` : " · pendiente de mesa"}${confirmarConflicto === true && origen !== "online" ? " · conflicto confirmado" : ""} · ${origen === "online" ? "web" : origen === "walkin" ? "walk-in" : origen === "telefono" ? "teléfono" : "manual"}`,
       actor: origen === "online" ? "cliente (web)" : await actorPersonal(req),
     });
   }

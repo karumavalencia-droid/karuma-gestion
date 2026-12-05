@@ -5,7 +5,7 @@ import {
   SESSION_COOKIE_NAME,
   verifyActiveSessionToken,
 } from "@/lib/auth/session";
-import { isPublicReservationApiRequest } from "@/lib/reservas/security";
+import { canManageReservations, isPublicReservationApiRequest, isReservationStaffPath } from "@/lib/reservas/security";
 
 const PUBLIC_PATHS = new Set([
   "/api/auth/login",
@@ -188,6 +188,7 @@ export async function middleware(request: NextRequest) {
     }
     if (
       user.employeeId &&
+      !(canManageReservations(user) && isReservationStaffPath(pathname)) &&
       !EMPLOYEE_PAGES.has(pathname) &&
       !(request.method === "GET" && (pathname === "/api/nominas" || /^\/api\/nominas\/[0-9a-f-]+(?:\/download)?$/i.test(pathname))) &&
       !EMPLOYEE_API_PREFIXES.some((prefix) => pathname.startsWith(prefix)) &&
