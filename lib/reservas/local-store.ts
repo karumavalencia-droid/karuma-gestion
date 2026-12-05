@@ -767,7 +767,6 @@ export function cambiarMesas(
   }
 
   const ids = uniqueMesaIds(newMesaIds);
-  const mesas = loadMesas();
 
   const hoy = restaurantDate();
   const horaReferencia = isOccupied(r) && r.fecha === hoy
@@ -778,18 +777,7 @@ export function cambiarMesas(
   const validacion = validarMesasLibres(ids, r.fecha, horaReferencia, r.servicio, r.personas, r.id, undefined, true);
   if (!validacion.ok) return { ok: false, error: validacion.error };
 
-  const seleccionadas = validacion.mesaIds
-    .map((id) => mesas.find((m) => m.id === id))
-    .filter((m): m is MesaLocal => Boolean(m));
-
-  const capacidad = seleccionadas.reduce((total, mesa) => total + mesa.capacidad, 0);
-  if (capacidad < r.personas) {
-    return {
-      ok: false,
-      error: `Las mesas seleccionadas tienen ${capacidad} plazas para ${r.personas} personas.`,
-    };
-  }
-
+  // El cambio manual no está limitado por el aforo nominal.
   list[idx] = { ...r, mesaIds: validacion.mesaIds };
   saveReservas(list);
   return { ok: true };

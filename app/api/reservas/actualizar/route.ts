@@ -86,23 +86,18 @@ export async function POST(req: NextRequest) {
           return NextResponse.json({ error: "Esta reserva todavía no tiene mesa asignada" }, { status: 409 });
         }
 
-        // Cambio manual de mesa: el admin puede mover a CUALQUIER mesa, incluso
-        // ocupada (override consciente). Solo validamos el aforo, no la disponibilidad.
-        const { data: mesasSeleccionadas } = await supabase
+        // Cambio manual autorizado: validar existencia, no aforo nominal.
+        const ids = [...new Set(mesaIds)];
+        const { data: mesasSeleccionadas, error: mesasError } = await supabase
           .from("mesas")
-          .select("id, capacidad")
-          .in("id", mesaIds);
-
-        const capacidad = ((mesasSeleccionadas ?? []) as MesaCapacidad[])
-          .reduce((total, mesa) => total + mesa.capacidad, 0);
-        if (capacidad < reserva.personas) {
-          return NextResponse.json(
-            { error: `Las mesas seleccionadas tienen ${capacidad} plazas para ${reserva.personas} personas.` },
-            { status: 409 },
-          );
+          .select("id")
+          .in("id", ids);
+        if (mesasError) return NextResponse.json({ error: "No se pudieron validar las mesas" }, { status: 500 });
+        if (!mesasSeleccionadas || mesasSeleccionadas.length !== ids.length) {
+          return NextResponse.json({ error: "Una de las mesas seleccionadas no existe" }, { status: 409 });
         }
       }
-      update = { mesa_ids: mesaIds };
+      update = { mesa_ids: [...new Set(mesaIds)] };
       break;
     case "editar":
       {

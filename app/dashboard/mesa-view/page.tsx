@@ -1605,9 +1605,12 @@ export default function MesaViewPage() {
                       prev.includes(id) ? prev.filter((mesaId) => mesaId !== id) : [...prev, id]
                     )}
                   />
-                  <p className={`mt-2 text-xs font-semibold ${capacidad >= moveReserva.personas ? "text-emerald-700" : "text-gray-500"}`}>
+                  <p className={`mt-2 text-xs font-semibold ${capacidad >= moveReserva.personas ? "text-emerald-700" : "text-amber-700"}`}>
                     Capacidad seleccionada: {capacidad} / {moveReserva.personas}
                   </p>
+                  {moveMesaIds.length > 0 && capacidad < moveReserva.personas && (
+                    <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">Capacidad insuficiente. Puedes confirmar el cambio manual bajo tu responsabilidad.</p>
+                  )}
                 </div>
               ) : (
                 <p className="rounded-xl bg-gray-100 px-3 py-4 text-center text-sm text-gray-600">
@@ -1616,7 +1619,7 @@ export default function MesaViewPage() {
               )}
 
               <button onClick={submitMove}
-                disabled={!moveMesaIds.length || capacidad < moveReserva.personas}
+                disabled={!moveMesaIds.length}
                 className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 py-3 font-bold text-white hover:bg-emerald-600 disabled:cursor-not-allowed disabled:bg-gray-300">
                 <ArrowRightLeft className="h-4 w-4" />
                 Confirmar cambio
