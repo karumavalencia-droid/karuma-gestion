@@ -41,6 +41,16 @@ export function normalizeReservationStatus(status: unknown): string {
     .replace(/[\s-]+/g, "_");
 }
 
+/** Only canceled reservations are sent to the end of the staff list. */
+export function compareReservationListOrder(
+  a: { estado: string; hora: string; servicio: string },
+  b: { estado: string; hora: string; servicio: string },
+): number {
+  const canceled = (status: string) => ["cancelada", "cancelled", "canceled"].includes(normalizeReservationStatus(status));
+  return Number(canceled(a.estado)) - Number(canceled(b.estado))
+    || a.hora.localeCompare(b.hora) || a.servicio.localeCompare(b.servicio);
+}
+
 export function isActiveReservation(status: unknown): boolean {
   return !INACTIVE_STATUSES.has(normalizeReservationStatus(status));
 }

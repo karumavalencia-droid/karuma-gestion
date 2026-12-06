@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
+import { compareReservationListOrder } from "../lib/reservas/helpers";
 import {
   getMesasConEstado,
   saveReservas,
@@ -207,4 +208,16 @@ test("En espera does not seat the guest and preserves the reserved table", () =>
   assert.equal(booking?.seatedAt, undefined);
   assert.deepEqual(booking?.mesaIds, ["T1"]);
   assert.equal(getMesasConEstado(fecha, "cena", "19:00").find((m) => m.id === "T1")?.status, "reserved");
+});
+
+test("the reservations list sorts canceled bookings last without hiding them or reordering other statuses", () => {
+  const rows = [
+    { id: "canceled-later", estado: "cancelada", hora: "13:15", servicio: "comida" },
+    { id: "confirmed-evening", estado: "confirmada", hora: "19:00", servicio: "cena" },
+    { id: "canceled-first", estado: "Cancelada", hora: "13:00", servicio: "comida" },
+    { id: "no-show", estado: "no-show", hora: "14:00", servicio: "comida" },
+    { id: "confirmed-first", estado: "confirmada", hora: "13:00", servicio: "comida" },
+  ];
+  assert.deepEqual([...rows].sort(compareReservationListOrder).map((r) => r.id),
+    ["confirmed-first", "no-show", "confirmed-evening", "canceled-first", "canceled-later"]);
 });
