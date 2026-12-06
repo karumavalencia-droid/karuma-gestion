@@ -9,6 +9,7 @@ import { ResumenServicios } from "@/components/reservas/ResumenServicios";
 import { TimeSlotPicker } from "@/components/reservas/TimeSlotPicker";
 import {
   canMoveReservation,
+  compareReservationListOrder,
   countReservedTables,
   getReservationGuests,
   getReservationService,
@@ -413,7 +414,7 @@ export default function ReservasPage() {
     if (horaInicio && toMin(r.hora) < toMin(horaInicio)) return false;
     if (horaFin   && toMin(r.hora) > toMin(horaFin))     return false;
     return true;
-  }).sort((a, b) => a.hora.localeCompare(b.hora) || a.servicio.localeCompare(b.servicio));
+  }).sort(compareReservationListOrder);
 
   // ── Actions ────────────────────────────────────────────────────────────────
   async function handleResendConfirmation(r: ReservaLocal) {
