@@ -9,11 +9,11 @@ export function staffTableIds(value: unknown): number[] | null {
 
 export function staffTableConflicts(
   reservas: Reserva[], fecha: string, servicio: Reserva["servicio"], hora: string, duracion: number,
-  ids: number[], excludeId?: string, seatingNow = false,
+  ids: number[], excludeId?: string, seatingNow = false, requestedBlock = false,
 ): boolean {
   const relevant = reservas.filter((r) => r.id !== excludeId && r.fecha === fecha && r.servicio === servicio);
   const occupancies = mesasOcupadasEnSlot(
-    seatingNow ? relevant.filter(isTableBlockReservation) : relevant, fecha, hora, duracion, 0, servicio,
+    seatingNow ? relevant.filter(isTableBlockReservation) : relevant, fecha, hora, duracion, 0, servicio, requestedBlock,
   );
   if (seatingNow) {
     for (const r of relevant) {

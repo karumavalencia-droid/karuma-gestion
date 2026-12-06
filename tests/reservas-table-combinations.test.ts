@@ -124,3 +124,15 @@ test("staff confirm overlaps on manual assignments but an upcoming booking does 
   assert.deepEqual(staffTableIds([12, 13, 12]), [12, 13]);
   assert.equal(staffTableIds([12, "13"]), null);
 });
+
+test("staff table blocks validate their full duration without extending ordinary reservation holds", () => {
+  const day = "2026-08-01";
+  const lateBooking = { ...reserva([12], "22:00", 90), servicio: "cena" as const };
+  const existingBlock = { ...reserva([12], "19:00", 240), servicio: "cena" as const,
+    personas: 0, notas: "[BLOQUEO_MESA]", origen: "manual" as const };
+
+  assert.equal(staffTableConflicts([lateBooking], day, "cena", "19:00", 240, [12], undefined, false, true), true);
+  assert.equal(staffTableConflicts([lateBooking], day, "cena", "18:00", 240, [12], undefined, false, true), false);
+  assert.equal(staffTableConflicts([lateBooking], day, "cena", "19:00", 240, [12]), false);
+  assert.equal(staffTableConflicts([existingBlock], day, "cena", "22:00", 90, [12]), true);
+});
