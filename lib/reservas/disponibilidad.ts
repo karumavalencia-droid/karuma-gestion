@@ -63,7 +63,7 @@ function combinaciones<T>(items: T[], cantidad: number): T[][] {
 }
 
 /** Comprueba si dos turnos no dejan el margen mínimo entre fin e inicio */
-function solapan(horaA: string, durA: number, horaB: string, durB: number, gapMin = 0, tableBlock = false): boolean {
+function solapan(horaA: string, durA: number, horaB: string, durB: number, gapMin = 0, existingBlock = false, requestedBlock = false): boolean {
   const toMin = (h: string) => {
     const [hh, mm] = h.split(":").map(Number);
     return hh * 60 + mm;
@@ -72,8 +72,9 @@ function solapan(horaA: string, durA: number, horaB: string, durB: number, gapMi
   const aFin = aIni + durA;
   const bIni = toMin(horaB);
   const bFin = bIni + durB;
-  return aIni < (tableBlock ? bFin + gapMin : Math.min(bFin + gapMin, bIni + MAX_RESERVATION_HOLD_MIN))
-    && bIni < Math.min(aFin + gapMin, aIni + MAX_RESERVATION_HOLD_MIN);
+  const holdEnd = (start: number, end: number, isBlock: boolean) =>
+    isBlock ? end + gapMin : Math.min(end + gapMin, start + MAX_RESERVATION_HOLD_MIN);
+  return aIni < holdEnd(bIni, bFin, existingBlock) && bIni < holdEnd(aIni, aFin, requestedBlock);
 }
 
 /** Devuelve ids de mesas ocupadas en un slot concreto */
@@ -84,12 +85,13 @@ export function mesasOcupadasEnSlot(
   duracionMin: number,
   turnoGapMin = 0,
   servicio?: Reserva["servicio"],
+  requestedBlock = false,
 ): Set<number> {
   const ocupadas = new Set<number>();
   for (const r of reservas) {
     if (r.fecha !== fecha || (servicio && r.servicio !== servicio)) continue;
     if (!isActiveReservation(r.estado)) continue;
-    if (solapan(hora, duracionMin, r.hora_inicio, r.duracion_min, turnoGapMin, isTableBlockReservation(r))) {
+    if (solapan(hora, duracionMin, r.hora_inicio, r.duracion_min, turnoGapMin, isTableBlockReservation(r), requestedBlock)) {
       r.mesa_ids.forEach((id) => ocupadas.add(id));
     }
   }

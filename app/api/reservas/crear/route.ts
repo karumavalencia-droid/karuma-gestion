@@ -144,7 +144,7 @@ export async function POST(req: NextRequest) {
     if (!ids || ids.some((id) => !mesas.some((mesa) => mesa.id === id))) {
       return NextResponse.json({ error: "Mesa no válida" }, { status: 400 });
     }
-    const conflicto = staffTableConflicts((reservasExistentes ?? []) as Reserva[], fecha, servicio, hora, duracion, ids, undefined, isWalkIn && !isTableBlock);
+    const conflicto = staffTableConflicts((reservasExistentes ?? []) as Reserva[], fecha, servicio, hora, duracion, ids, undefined, isWalkIn && !isTableBlock, isTableBlock);
     if (conflicto && (isTableBlock || confirmarConflicto !== true)) {
       return NextResponse.json({
         error: "La mesa solapa con una reserva o una ocupación. Las otras reservas se conservarán.",
