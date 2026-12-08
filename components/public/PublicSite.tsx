@@ -55,5 +55,5 @@ export function ReservationCta({ label = "Reservar una mesa" }: { label?: string
 }
 
 export function RestaurantDetails() {
-  return <div className="detail-grid"><div><MapPin size={20} /><div><strong>Estamos en el centro</strong><a href={RESTAURANT.maps}>{RESTAURANT.address}</a></div></div><div><Clock3 size={20} /><div><strong>Abiertos todos los días</strong><span>13:00–23:30</span></div></div><div><Sparkles size={20} /><div><strong>La experiencia Karuma</strong><span>Sushi libre a la carta y cocina a la brasa</span></div></div></div>;
+  return <div className="detail-grid"><div><MapPin size={20} /><div><strong>Estamos en el centro</strong><a href={RESTAURANT.maps}>{RESTAURANT.address}</a></div></div><div><Clock3 size={20} /><div><strong>Abiertos todos los días</strong><span>13:00–17:00 y 19:00–23:30</span></div></div><div><Sparkles size={20} /><div><strong>La experiencia Karuma</strong><span>Sushi libre a la carta y cocina a la brasa</span></div></div></div>;
 }
