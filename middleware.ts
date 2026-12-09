@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { canViewKitchenForecast, KITCHEN_FORECAST_PATH } from "@/lib/kitchen/access";
 import { isAdminSession } from "@/lib/auth/admin-session";
 import {
   SESSION_COOKIE_NAME,
@@ -190,6 +191,7 @@ export async function middleware(request: NextRequest) {
       user.employeeId &&
       !(canManageReservations(user) && isReservationStaffPath(pathname)) &&
       !EMPLOYEE_PAGES.has(pathname) &&
+      !(pathname === KITCHEN_FORECAST_PATH && canViewKitchenForecast(user.role)) &&
       !(request.method === "GET" && (pathname === "/api/nominas" || /^\/api\/nominas\/[0-9a-f-]+(?:\/download)?$/i.test(pathname))) &&
       !EMPLOYEE_API_PREFIXES.some((prefix) => pathname.startsWith(prefix)) &&
       !(pathname === "/api/recetas" && request.method === "GET")

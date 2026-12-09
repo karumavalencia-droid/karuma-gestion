@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { DataTable } from "@/components/ui/DataTable";
 import { StatusBadge } from "@/components/ui/StatusBadge";
@@ -22,6 +23,12 @@ export default function CocinaPage() {
   return (
     <div className="space-y-6">
       <PageHeader title="Cocina" description="Recetas, equipos y fichas de coste" />
+
+      <Link href="/cocina/prevision"
+        className="inline-flex items-center gap-2 rounded-lg border border-karuma-300 bg-karuma-50 px-4 py-2 text-sm font-medium text-karuma-700">
+        <ChefHat className="h-4 w-4" aria-hidden="true" />
+        Previsión de cocina · 今日出品预测
+      </Link>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
         <Card>
