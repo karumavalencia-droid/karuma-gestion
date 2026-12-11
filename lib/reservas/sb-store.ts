@@ -1,3 +1,4 @@
+import { canonicalMesaIds } from "./local-store";
 // ─── Karuma Reservas — Supabase client helpers ────────────────────────────────
 // All reads go directly to Supabase. No localStorage for reservations.
 
@@ -48,7 +49,7 @@ export function mapEstadoLocalToSb(e: ReservaLocal["estado"]): EstadoReserva {
 export function mapSbRow(row: Record<string, unknown>): ReservaLocal {
   const cliente = (row.clientes_reservas ?? {}) as { nombre?: string; telefono?: string; email?: string | null };
   const origen = (row.origen as "online" | "telefono" | "walkin" | "manual") ?? "online";
-  const mesaIds = ((row.mesa_ids as number[]) ?? []).map((n: number) => `T${n}`);
+  const mesaIds = canonicalMesaIds(((row.mesa_ids as number[]) ?? []).map((n: number) => `T${n}`));
   const notas = (row.notas as string) ?? "";
   const isBlock = isTableBlockReservation({ notas });
   return {
