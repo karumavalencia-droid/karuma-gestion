@@ -16,6 +16,7 @@ import {
   getReservationService,
   isActiveReservation,
   isTableBlockReservation,
+  tableCardFollowUps,
 } from "@/lib/reservas/helpers";
 import { syncAndLoadReservas } from "@/lib/reservas/sync";
 import { setSharedServicio } from "@/lib/reservas/shared-view";
@@ -784,6 +785,12 @@ export default function MesaViewPage() {
             font-size: 0.72rem;
             line-height: 1rem;
           }
+          .mesa-card-next {
+            margin-top: 0.3rem;
+            padding: 0.2rem 0.35rem;
+            font-size: 0.72rem;
+            line-height: 1rem;
+          }
           .mesa-status-full {
             display: none;
           }
@@ -1034,7 +1041,10 @@ export default function MesaViewPage() {
             const visualStatus = proxima ? "reserved" : m.status;
             const st = isBlocked ? BLOCKED_STYLE : STATUS_STYLE[visualStatus];
             const occupied = m.status === "occupied";
-            const otras = agenda.filter((x) => x.id !== r?.id); // otros turnos de la mesa ese día
+            const followUps = tableCardFollowUps(agenda, shownReserva, horaPlano);
+            const nextGuest = followUps.find((a) => !isTableBlockReservation(a));
+            const nextBlock = followUps.find(isTableBlockReservation);
+            const showBlock = nextBlock && (!nextGuest || nextBlock.hora <= nextGuest.hora);
             return (
               <button key={m.id} onClick={() => handleMesaClick(m)}
                 className={`mesa-card relative rounded-2xl border-2 p-3.5 text-left transition-all hover:shadow-md active:scale-95 ${st.bg} ${st.border}`}>
@@ -1083,15 +1093,22 @@ export default function MesaViewPage() {
                           {isTableBlockReservation(proxima) ? "Bloqueo mesa" : proxima.nombre}
                         </p>
                         <p className={`mesa-card-detail-meta truncate text-sm font-semibold ${isTableBlockReservation(proxima) ? "text-rose-700" : "text-emerald-700"}`} title={agenda.map((a) => `${a.hora} ${a.nombre}`).join(" · ")}>
-                          {isTableBlockReservation(proxima) ? "Bloqueada" : "Reservada"} · {proxima.hora}{!isTableBlockReservation(proxima) && proxima.personas ? ` · ${proxima.personas}p` : ""}{futuras.length > 1 ? ` +${futuras.length - 1}` : ""}
+                          {isTableBlockReservation(proxima) ? "Bloqueada" : "Reservada"} · {proxima.hora}{!isTableBlockReservation(proxima) && proxima.personas ? ` · ${proxima.personas}p` : ""}
                         </p>
                       </div>
                     : <p className="mesa-card-detail mesa-card-detail-meta mt-2 text-sm text-gray-400">{fecha === hoy() ? "+ Walk-In · Reservar" : "+ Reservar · Bloquear"}</p>
                 )}
-                {/* Otros turnos del día */}
-                {m.status !== "available" && otras.length > 0 && (
-                  <p className="mt-1 truncate text-sm font-medium text-gray-500" title={otras.map((o) => `${o.hora} ${o.nombre}`).join(" · ")}>
-                    +{otras.length}: {otras.map((o) => o.hora).join(", ")}
+                {/* Make the following party readable without opening the card. */}
+                {nextGuest && (
+                  <span className={`mesa-card-next mt-2 inline-flex max-w-full flex-wrap gap-x-1 rounded-lg px-2 py-1 text-sm font-bold tabular-nums ${occupied ? "bg-white text-emerald-950" : "bg-emerald-50 text-emerald-950 ring-1 ring-emerald-300"}`}
+                    title={followUps.filter((a) => !isTableBlockReservation(a)).map((a) => `${a.hora} · ${a.personas} pers.`).join(" / ")}>
+                    <span>Sig.</span>
+                    <span className="whitespace-nowrap">{nextGuest.hora} · {nextGuest.personas} pers.</span>
+                  </span>
+                )}
+                {showBlock && (
+                  <p className={`mt-1 text-xs font-semibold ${occupied ? "text-white" : "text-rose-900"}`}>
+                    Próx. bloqueo · {nextBlock.hora}
                   </p>
                 )}
               </button>
