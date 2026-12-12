@@ -1100,10 +1100,13 @@ export default function MesaViewPage() {
                 )}
                 {/* Make the following party readable without opening the card. */}
                 {nextGuest && (
-                  <span className={`mesa-card-next mt-2 inline-flex max-w-full flex-wrap gap-x-1 rounded-lg px-2 py-1 text-sm font-bold tabular-nums ${occupied ? "bg-white text-emerald-950" : "bg-emerald-50 text-emerald-950 ring-1 ring-emerald-300"}`}
-                    title={followUps.filter((a) => !isTableBlockReservation(a)).map((a) => `${a.hora} · ${a.personas} pers.`).join(" / ")}>
-                    <span>Sig.</span>
-                    <span className="whitespace-nowrap">{nextGuest.hora} · {nextGuest.personas} pers.</span>
+                  <span className={`mesa-card-next mt-2 block w-fit max-w-full rounded-lg px-2 py-1 text-sm font-bold tabular-nums ${occupied ? "bg-white text-emerald-950" : "bg-emerald-50 text-emerald-950 ring-1 ring-emerald-300"}`}
+                    title={followUps.filter((a) => !isTableBlockReservation(a)).map((a) => `${a.nombre} · ${a.hora} · ${a.personas} pers.`).join(" / ")}>
+                    <span className="flex min-w-0 gap-1">
+                      <span className="shrink-0">Sig.</span>
+                      <span className="min-w-0 truncate">{nextGuest.nombre}</span>
+                    </span>
+                    <span className="block">{nextGuest.hora} · {nextGuest.personas} pers.</span>
                   </span>
                 )}
                 {showBlock && (
