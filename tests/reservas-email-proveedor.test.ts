@@ -225,3 +225,43 @@ test("abrir un enlace de asistencia no cancela; solo el botón POST envía la re
     }
   }
 });
+
+test("una reseña manda el texto aprobado y no duplica el envío concurrente", async () => {
+  process.env.RESEND_API_KEY = "re_fixture";
+  process.env.RESERVAS_EMAIL_FROM = "Karuma Sushi & Grill <reservas@example.com>";
+  let requests = 0;
+  let claimed = false;
+  let recorded = false;
+  globalThis.fetch = async (input, init) => {
+    assert.equal(String(input), "https://api.resend.com/emails");
+    requests++;
+    const email = JSON.parse(String(init?.body));
+    assert.equal(email.subject, "¿Qué tal tu visita a Karuma Sushi & Grill?");
+    assert.match(email.text, /¿Qué te gustó y qué podríamos mejorar\?/);
+    assert.match(email.html, /Dejar una reseña en Google Maps/);
+    assert.equal(new Headers(init?.headers).get("idempotency-key"), "reservation-review-booking-fixture");
+    return new Response('{"id":"fixture"}', { status: 200 });
+  };
+  const { deliverReservationReview } = await import("../lib/reservas/review-delivery");
+  const db = { from(table: string) {
+    assert.equal(table, "reservas");
+    return { update(data: Record<string, unknown>) {
+      const q = { eq: () => q, gt: () => q, is: () => q, select: () => q, async maybeSingle() {
+        if (data.review_email_claimed_at) {
+          if (claimed) return { data: null, error: null };
+          claimed = true;
+        }
+        if (data.review_email_sent_at) recorded = true;
+        return { data: { id: "booking-fixture" }, error: null };
+      } };
+      return q;
+    } };
+  } } as unknown as Parameters<typeof deliverReservationReview>[0];
+  const input = { to: "guest@example.com", nombre: "Guest", reservaId: "booking-fixture",
+    reviewLink: "https://example.com/google-maps" };
+  assert.deepEqual((await Promise.all([
+    deliverReservationReview(db, input), deliverReservationReview(db, input),
+  ])).map((r) => r.status).sort(), ["accepted", "skipped"]);
+  assert.equal(requests, 1);
+  assert.equal(recorded, true);
+});
