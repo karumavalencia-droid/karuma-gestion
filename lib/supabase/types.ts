@@ -1,3 +1,16 @@
+export type KitchenDishSale = {
+  name: string;
+  variant: string;
+  category: string;
+  units: number;
+};
+
+export type DbKitchenDishSales = {
+  location_id: string;
+  business_date: string;
+  dishes: KitchenDishSale[];
+};
+
 export type DbRole = {
   id: string;
   name_zh: string;
@@ -969,6 +982,12 @@ export type Database = {
         Row: DbInventoryMovement;
         Insert: Omit<DbInventoryMovement, "id" | "created_at">;
         Update: never;
+        Relationships: [];
+      };
+      kitchen_dish_sales: {
+        Row: DbKitchenDishSales;
+        Insert: DbKitchenDishSales;
+        Update: Partial<DbKitchenDishSales>;
         Relationships: [];
       };
       sales_daily: {
