@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
-import { compareReservationListOrder } from "../lib/reservas/helpers";
+import { compareReservationListOrder, tableCardFollowUps } from "../lib/reservas/helpers";
 import {
   getMesasConEstado,
   loadMesas,
@@ -248,4 +248,17 @@ test("staff can block T21 and move a reservation to it after the block is cancel
   updateEstado(block.reserva.id, "cancelada");
   assert.ok(cambiarMesas(booking.reserva.id, ["T21"]).ok);
   assert.deepEqual(loadReservas().find((r) => r.id === booking.reserva.id)?.mesaIds, ["T21"]);
+});
+
+test("floor-plan cards show the next turn time and party size without repeating the current booking", () => {
+  const current = { id: "in-service", hora: "13:07", estado: "walkin", personas: 7 };
+  const future = { id: "next", hora: "15:15", estado: "confirmada", personas: 2 };
+  const later = { id: "third", hora: "16:00", estado: "confirmada", personas: 4 };
+  const canceled = { id: "canceled", hora: "14:30", estado: "cancelada", personas: 3 };
+  const earlier = { id: "earlier", hora: "13:30", estado: "confirmada", personas: 1 };
+  const agenda = [later, current, canceled, earlier, future];
+  assert.deepEqual(tableCardFollowUps(agenda, current, "14:00").map((r) => [r.hora, r.personas]),
+    [["15:15", 2], ["16:00", 4]]);
+  assert.deepEqual(tableCardFollowUps(agenda, future, "14:00"), [later]);
+  assert.deepEqual(tableCardFollowUps(agenda, later, "16:00"), []);
 });
