@@ -1,144 +1,63 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
-import { sendReservationReviewEmail } from "@/lib/reservas/email";
+import { isValidEmail } from "@/lib/email/send";
+import { deliverReservationReview, reviewProviderConfigured } from "@/lib/reservas/review-delivery";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 30;
+export const maxDuration = 60;
 
-type ClienteReservaLite = {
-  nombre?: string | null;
-  email?: string | null;
-};
+type Cliente = { nombre?: string | null; email?: string | null };
+type Reserva = { id: string; nombre_reserva: string | null; clientes_reservas: Cliente | Cliente[] | null };
 
-type ReservaReviewRow = {
-  id: string;
-  clientes_reservas?: ClienteReservaLite | ClienteReservaLite[] | null;
-};
-
-function dateInMadrid(daysFromToday: number): string {
-  const date = new Date();
-  date.setUTCDate(date.getUTCDate() + daysFromToday);
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Europe/Madrid",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(date);
-}
-
-function getCliente(row: ReservaReviewRow): ClienteReservaLite {
-  const cliente = row.clientes_reservas;
-  if (Array.isArray(cliente)) return cliente[0] ?? {};
-  return cliente ?? {};
+function ayerEnMadrid() {
+  const local = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Madrid",
+    year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  const day = new Date(`${local}T12:00:00Z`);
+  day.setUTCDate(day.getUTCDate() - 1);
+  return day.toISOString().slice(0, 10);
 }
 
 export async function GET(request: Request) {
-  const cronSecret = process.env.CRON_SECRET;
-  if (!cronSecret || request.headers.get("authorization") !== `Bearer ${cronSecret}`) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const token = request.headers.get("authorization")?.match(/^Bearer ([a-f0-9]{64})$/)?.[1];
+  if (!token) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const sb = getSupabaseAdmin();
+  if (!sb) return NextResponse.json({ success: false, configured: false }, { status: 503 });
+  const auth = await sb.rpc("validar_cron_reservas_review", { p_token: token });
+  if (auth.error) return NextResponse.json({ success: false, configured: false }, { status: 503 });
+  if (auth.data !== true) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!reviewProviderConfigured()) return NextResponse.json({ success: false, configured: false }, { status: 503 });
+  const url = new URL(request.url);
+  const targetDate = url.searchParams.get("date") || ayerEnMadrid();
+  const dryRun = url.searchParams.get("dryRun") === "1";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(targetDate)) return NextResponse.json({ error: "Fecha inválida" }, { status: 400 });
 
-  const supabase = getSupabaseAdmin();
-  if (!supabase) {
-    return NextResponse.json({ success: false, configured: false, message: "Supabase no configurado" }, { status: 503 });
-  }
-
-  const requestUrl = new URL(request.url);
-  const targetDate = requestUrl.searchParams.get("date") || dateInMadrid(-1);
-  const dryRun = requestUrl.searchParams.get("dryRun") === "1";
-
-  const { data: config, error: configError } = await supabase
-    .from("reservas_config")
-    .select("google_review_link")
-    .eq("id", 1)
-    .single();
-
-  if (configError) {
-    return NextResponse.json({ success: false, error: configError.message }, { status: 500 });
-  }
-
+  const { data: config, error: configError } = await sb.from("reservas_config")
+    .select("google_review_link").eq("id", 1).single();
   const reviewLink = config?.google_review_link?.trim();
-  if (!reviewLink) {
-    return NextResponse.json(
-      { success: false, configured: false, message: "Configura google_review_link en reservas_config" },
-      { status: 503 },
-    );
-  }
+  if (configError || !reviewLink) return NextResponse.json({ success: false, configured: false }, { status: 503 });
 
-  const { data, error } = await supabase
-    .from("reservas")
-    .select("id, clientes_reservas(nombre, email)")
-    .eq("fecha", targetDate)
-    .eq("estado", "Finalizada")
-    .is("review_email_sent_at", null)
-    .limit(100);
+  const { data, error } = await sb.from("reservas")
+    .select("id, nombre_reserva, clientes_reservas!inner(nombre, email)")
+    .eq("fecha", targetDate).eq("estado", "Finalizada").gt("personas", 0)
+    .is("review_email_sent_at", null).is("review_email_claimed_at", null)
+    .not("clientes_reservas.email", "is", null).order("id").limit(250);
+  if (error) return NextResponse.json({ success: false, error: "No se pudieron leer reservas" }, { status: 500 });
 
-  if (error) {
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
-  }
-
-  const rows = (data ?? []) as ReservaReviewRow[];
-  let sent = 0;
-  let skippedNoEmail = 0;
-  let failed = 0;
-  const failedIds: string[] = [];
-  const pending = rows.map((row) => {
-    const cliente = getCliente(row);
-    return { id: row.id, email: cliente.email ?? null, nombre: cliente.nombre ?? "" };
+  const rows = ((data ?? []) as Reserva[]).flatMap((r) => {
+    const cliente = Array.isArray(r.clientes_reservas) ? r.clientes_reservas[0] : r.clientes_reservas;
+    const to = cliente?.email?.trim() ?? "";
+    return isValidEmail(to) ? [{ to, nombre: r.nombre_reserva?.trim() || cliente?.nombre || "",
+      reservaId: r.id, reviewLink }] : [];
   });
-
-  if (dryRun) {
-    return NextResponse.json({
-      success: true,
-      dryRun: true,
-      date: targetDate,
-      candidates: rows.length,
-      pending,
-    });
+  const summary = { success: true, date: targetDate, candidates: rows.length, sent: 0, failed: 0, unrecorded: 0 };
+  if (dryRun) return NextResponse.json({ ...summary, dryRun: true });
+  for (let i = 0; i < rows.length; i += 5) {
+    for (const result of await Promise.all(rows.slice(i, i + 5).map((r) => deliverReservationReview(sb, r)))) {
+      if (result.status === "accepted") summary.sent++;
+      if (result.status === "accepted_unrecorded") { summary.sent++; summary.unrecorded++; }
+      if (result.status === "failed") summary.failed++;
+    }
   }
-
-  for (const row of rows) {
-    const cliente = getCliente(row);
-    const email = cliente.email?.trim();
-    if (!email) {
-      skippedNoEmail += 1;
-      continue;
-    }
-
-    const result = await sendReservationReviewEmail({
-      to: email,
-      nombre: cliente.nombre ?? "",
-      reservaId: row.id,
-      reviewLink,
-    });
-
-    if (!result.sent) {
-      failed += 1;
-      failedIds.push(row.id);
-      continue;
-    }
-
-    const { error: updateError } = await supabase
-      .from("reservas")
-      .update({ review_email_sent_at: new Date().toISOString() })
-      .eq("id", row.id);
-
-    if (updateError) {
-      failed += 1;
-      failedIds.push(row.id);
-      continue;
-    }
-
-    sent += 1;
-  }
-
-  return NextResponse.json({
-    success: failed === 0,
-    date: targetDate,
-    candidates: rows.length,
-    sent,
-    skippedNoEmail,
-    failed,
-    failedIds,
-  });
+  summary.success = summary.failed === 0 && summary.unrecorded === 0;
+  return NextResponse.json(summary, { status: summary.success ? 200 : 502 });
 }
