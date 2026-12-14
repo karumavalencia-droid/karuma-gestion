@@ -1,4 +1,4 @@
-import { esFestivo, esTarifaEspecial, PRECIO_ESPECIAL } from "@/lib/reservas/festivos";
+import { esFestivo, esTarifaEspecial } from "@/lib/reservas/festivos";
 
 export const PRECIO_FIN_DE_SEMANA = "26,50 €";
 
@@ -6,12 +6,16 @@ export const PRECIO_FIN_DE_SEMANA = "26,50 €";
 // Mediodía de lunes a viernes (13:00–17:00) → 19,90 €. Noche de lunes a jueves → 24,90 €.
 // Viernes noche, sábado, domingo y festivos (nacionales, autonómicos y locales de València) → 26,50 €.
 // Nochebuena y Nochevieja (cena), Navidad y Año Nuevo (todo el día) → 29,90 €.
-export function precioBuffet(fecha: string, hora: string): string {
-  if (!fecha || !hora) return "24,90 €";
+export function precioBuffetCentimos(fecha: string, hora: string, festivoAdicional = false): number {
+  if (!fecha || !hora) return 2490;
   const dow = new Date(fecha + "T12:00:00").getDay(); // 0=Dom … 6=Sáb
   const [h, m] = hora.split(":").map(Number);
   const mediodia = h * 60 + m < 17 * 60;
-  if (esTarifaEspecial(fecha, mediodia)) return PRECIO_ESPECIAL;
-  if (dow === 0 || dow === 6 || (dow === 5 && !mediodia) || esFestivo(fecha)) return PRECIO_FIN_DE_SEMANA;
-  return mediodia ? "19,90 €" : "24,90 €";
+  if (esTarifaEspecial(fecha, mediodia)) return 2990;
+  if (dow === 0 || dow === 6 || (dow === 5 && !mediodia) || esFestivo(fecha) || festivoAdicional) return 2650;
+  return mediodia ? 1990 : 2490;
+}
+
+export function precioBuffet(fecha: string, hora: string): string {
+  return (precioBuffetCentimos(fecha, hora) / 100).toFixed(2).replace(".", ",") + " €";
 }
