@@ -602,6 +602,7 @@ export default function ReservasPage() {
                   { t: "Mediodía", sub: "Lunes a viernes · 13:00 – 17:00", precio: "19,90 €" },
                   { t: "Noche", sub: "Lunes a jueves · 19:00 – 23:30", precio: "24,90 €" },
                   { t: "Fin de semana y festivos", sub: "Viernes noche, sábado, domingo y festivos", precio: "26,50 €" },
+                  { t: "Comidas de Nochebuena y Nochevieja 2026", sub: "Mediodía del 24 y 31 de dic.", precio: "24,90 €" },
                   { t: "Navidad y Año Nuevo", sub: "Noche del 24 y 31 de dic. · 25 de dic. y 1 de ene. todo el día", precio: "29,90 €" },
                   { t: "Niños", sub: "Menú infantil", precio: "12,50 €" },
                 ].map((p) => (
@@ -1199,6 +1200,7 @@ function Calendario({ validos, seleccion, onPick }: { validos: Set<string>; sele
         <span aria-hidden className="inline-block h-0 w-0 border-l-[10px] border-t-[10px] border-l-transparent border-t-karuma-700" />
         Fin de semana y festivos · 26,50 €
       </p>
+      <p className="mt-1 pl-[18px] text-xs text-stone-500">Comida del 24 y 31 de dic. de 2026 · 24,90 €</p>
       <p className="mt-1 pl-[18px] text-xs text-stone-500">Noche del 24 y 31 de dic., 25 de dic. y 1 de ene. · 29,90 €</p>
     </div>
   );

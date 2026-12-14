@@ -1,12 +1,13 @@
 "use client";
 import { useState } from "react";
 import { esFestivo, esTarifaEspecial } from "@/lib/reservas/festivos";
-import { precioBuffetCentimos } from "@/lib/reservas/precio";
+import { esComidaEspecial2026, precioBuffetCentimos } from "@/lib/reservas/precio";
 
 const rates = [
   ["Comida de lunes a viernes",1990],
   ["Cena de lunes a jueves",2490],
   ["Viernes noche, fines de semana y festivos",2650],
+  ["Comidas del 24 y 31 de diciembre de 2026",2490],
   ["Navidad y Año Nuevo: cenas del 24 y 31 de dic.; 25 de dic. y 1 de ene. todo el día",2990],
 ] as const;
 const euros = (cents:number) => (cents/100).toFixed(2).replace(".",",")+" €";
@@ -17,7 +18,7 @@ export default function Quote(){
   const [dinner,meal] = useState(false);
   const [holiday,festive] = useState(false);
   const [people,count] = useState("10");
-  const special = day && esTarifaEspecial(day, !dinner);
+  const special = day && (esTarifaEspecial(day, !dinner) || (!dinner && esComidaEspecial2026(day)));
   const officialHoliday = day && esFestivo(day);
   const rate = precioBuffetCentimos(day, dinner ? "19:00" : "13:00", holiday);
   const valid = day && Number.isSafeInteger(+people) && +people>0;

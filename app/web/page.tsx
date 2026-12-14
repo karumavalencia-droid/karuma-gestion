@@ -56,6 +56,7 @@ export default function HomePage() {
                 <li><span>1 de enero</span><span>Comida y cena</span></li>
               </ul>
               <p className="christmas-price">29,90 € <small>/ persona · bebidas no incluidas</small></p>
+              <p>Comidas del 24 y 31 de diciembre de 2026: <strong>24,90 € por adulto</strong>. Bebidas no incluidas.</p>
               <Link href="/reservas" className="button button-outline">Reserva tu mesa <ArrowRight size={17} /></Link>
             </div>
           </section>

@@ -265,3 +265,23 @@ test("una reseña manda el texto aprobado y no duplica el envío concurrente", a
   assert.equal(requests, 1);
   assert.equal(recorded, true);
 });
+
+test("la confirmación de las comidas del 24 y 31 de diciembre de 2026 indica 24,90 €", async () => {
+  process.env.RESEND_API_KEY = "re_test_key";
+  process.env.RESERVAS_EMAIL_FROM = "Karuma <reservas@karuma.es>";
+  let message: { html: string; text: string } | undefined;
+  globalThis.fetch = async (_url, init) => {
+    message = JSON.parse(String(init?.body));
+    return new Response('{"id":"holiday_email_fixture"}', { status: 200 });
+  };
+  for (const fecha of ["2026-12-24", "2026-12-31"]) {
+    const result = await sendReservationConfirmationEmail({
+      to: "fixture@example.com", nombre: "Prueba", fecha, hora: "13:30",
+      servicio: "comida", personas: 2, reservaId: "fixture-" + fecha, mesaIds: [1],
+    });
+    assert.equal(result.sent, true);
+    assert.match(message!.text, /24,90 €/);
+    assert.match(message!.html, /24,90 €/);
+    assert.doesNotMatch(message!.text, /19,90 €/);
+  }
+});
