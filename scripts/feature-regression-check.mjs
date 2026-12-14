@@ -65,6 +65,7 @@ const INTENTIONALLY_UNLINKED = {
   "/restaurante": "web pública del restaurante (sin sidebar)",
   "/contacto": "web pública del restaurante (sin sidebar)",
   "/carta": "carta pública del restaurante (sin sidebar)",
+  "/grupos": "reservas públicas de empresa y grupos",
   "/reservas/gestionar":
     "autogestión del cliente (enlace del email de confirmación, sin sidebar)",
 

@@ -88,6 +88,7 @@ export async function middleware(request: NextRequest) {
     pathname === "/reservas" ||
     pathname.startsWith("/reservas/") ||
     pathname === "/carta" ||
+    pathname === "/grupos" ||
     pathname.startsWith("/carta/") ||
     isPublicReservationApiRequest(pathname, request.method) ||
     pathname.startsWith("/api/cron/") ||

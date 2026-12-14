@@ -12,7 +12,7 @@ export const RESTAURANT = {
 const navItems = [
   ["Inicio", "/#inicio"],
   ["Nuestra carta", "/carta"],
-  ["Reservas", "/reservas"],
+  ["Grupos", "/grupos"], ["Reservas", "/reservas"],
   ["El restaurante", "/restaurante"],
   ["Contacto", "/contacto"],
 ] as const;
@@ -21,7 +21,7 @@ export function PublicNav() {
   return (
     <header className="public-nav">
       <nav className="public-links" aria-label="Navegación principal">
-        <Link href="/carta">Carta</Link><Link href="/restaurante">Restaurante</Link><Link href="/contacto">Contacto</Link>
+        <Link href="/carta">Carta</Link><Link href="/grupos">Grupos</Link><Link href="/restaurante">Restaurante</Link><Link href="/contacto">Contacto</Link>
       </nav>
       <Link href="/#inicio" className="public-wordmark" aria-label="Karuma Sushi & Grill, inicio">
         <span>karuma<small>SUSHI &amp; GRILL</small></span>
