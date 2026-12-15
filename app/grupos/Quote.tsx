@@ -1,5 +1,6 @@
 "use client";
 import { measure } from "@/components/public/measurement";
+import { useLanguage } from "@/app/reservas/ReservationLanguage";
 import Link from "next/link";
 import { CalendarDays } from "lucide-react";
 import { useState } from "react";
@@ -17,6 +18,7 @@ const euros = (cents:number) => (cents/100).toFixed(2).replace(".",",")+" €";
 const today = () => new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Madrid"}).format(new Date());
 
 export default function Quote(){
+  const locale = useLanguage();
   const [day,date] = useState("");
   const [dinner,meal] = useState(false);
   const [holiday,festive] = useState(false);
@@ -26,9 +28,13 @@ export default function Quote(){
   const rate = precioBuffetCentimos(day, dinner ? "19:00" : "13:00", holiday);
   const valid = day >= today() && Number.isSafeInteger(+people) && +people>0;
   const total = euros(rate * Number(people));
-  const message = valid
+  const spanish = valid
     ? "Hola, Karuma. ¿Tenéis sitio para una "+(dinner?"cena":"comida")+" el "+day.split("-").reverse().join("/")+" para "+people+" personas? ¿Podéis confirmar el precio y los horarios disponibles?"
     : "Hola, Karuma. Me gustaría consultar la disponibilidad para una mesa.";
+  const english = valid
+    ? `Hi Karuma, do you have a table for ${people} for ${dinner ? "dinner" : "lunch"} on ${day.split("-").reverse().join("/")}? Could you confirm the price and available times?`
+    : "Hi Karuma, I’d like to check table availability.";
+  const message = locale === "en" ? english : spanish;
   return <section className="group-quote">
     <h2>Precios del buffet</h2>
     <div>
@@ -46,7 +52,7 @@ export default function Quote(){
       <div className="grid gap-3 pt-3">
     <label className="min-w-0">Fecha<input required type="date" min={today()} value={day} onChange={e=>{date(e.target.value);festive(false)}}/></label>
     <div className="grid grid-cols-2 gap-3">
-      <label>Turno<select onChange={e=>meal(e.target.value==="Cena")}><option>Comida</option><option>Cena</option></select></label>
+      <label>Turno<select onChange={e=>meal(e.target.value==="Cena")}><option value="Comida">Comida</option><option value="Cena">Cena</option></select></label>
       <label>Adultos<input required type="number" min="1" step="1" value={people} onChange={e=>count(e.target.value)}/></label>
     </div>
     {special ? <p className="text-sm font-semibold">Tarifa especial de Navidad y Año Nuevo</p> : (

@@ -1,3 +1,4 @@
+import ReservationLanguage from "@/app/reservas/ReservationLanguage";
 import "./public-site.css";
 import Link from "next/link";
 import { GoogleTagManager } from "./GoogleTagManager";
@@ -26,7 +27,7 @@ export function PublicNav() {
       <Link href="/#inicio" className="public-wordmark" aria-label="Karuma Sushi & Grill, inicio">
         <span>karuma<small>SUSHI &amp; GRILL</small></span>
       </Link>
-      <div className="nav-end"><Link href="/reservas" className="nav-booking">Reservar <ArrowRight size={15} /></Link>
+      <div className="nav-end"><ReservationLanguage inline /><Link href="/reservas" className="nav-booking">Reservar <ArrowRight size={15} /></Link>
         <details className="public-menu"><summary aria-label="Abrir navegación"><Menu size={23} /></summary><nav aria-label="Menú móvil">{navItems.map(([label, href]) => <Link key={href} href={href}>{label}</Link>)}</nav></details>
       </div>
     </header>
@@ -47,7 +48,7 @@ export function PublicFooter() {
 }
 
 export function PublicShell({ children }: { children: React.ReactNode }) {
-  return <><GoogleTagManager /><div className="public-site"><a className="public-skip" href="#public-content">Saltar al contenido</a><PublicNav /><div id="public-content">{children}</div><PublicFooter /><nav className="mobile-public-nav" aria-label="Navegación rápida"><Link href="/#inicio"><House size={19} />Inicio</Link><Link href="/carta"><UtensilsCrossed size={19} />Carta</Link><Link href="/reservas"><CalendarDays size={19} />Reservar</Link><Link href="/contacto"><MapPin size={19} />Contacto</Link></nav></div></>;
+  return <><GoogleTagManager /><div className="public-site" data-public-root><a className="public-skip" href="#public-content">Saltar al contenido</a><PublicNav /><div id="public-content">{children}</div><PublicFooter /><nav className="mobile-public-nav" aria-label="Navegación rápida"><Link href="/#inicio"><House size={19} />Inicio</Link><Link href="/carta"><UtensilsCrossed size={19} />Carta</Link><Link href="/reservas"><CalendarDays size={19} />Reservar</Link><Link href="/contacto"><MapPin size={19} />Contacto</Link></nav></div></>;
 }
 
 export function ReservationCta({ label = "Reservar una mesa" }: { label?: string }) {
