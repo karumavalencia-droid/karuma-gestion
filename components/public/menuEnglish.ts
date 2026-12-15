@@ -1,4 +1,5 @@
 export const menuEnglish: Record<string, string> = {
+  "Salmón, arroz de sushi": "Salmon, sushi rice", "Atún, arroz de sushi": "Tuna, sushi rice",
   "Carpaccio de atún en salsa ponzu": "Tuna carpaccio with ponzu",
   "Carpaccio de salmón en salsa ponzu": "Salmon carpaccio with ponzu",
   "Carpaccio de salmón en salsa maracuyá": "Salmon carpaccio with passion fruit sauce",

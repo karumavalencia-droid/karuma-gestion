@@ -1,6 +1,6 @@
 .groups {
   display:grid;
-  grid-template-columns: 1.12fr 1fr;
+  grid-template-columns: minmax(0,1.12fr) minmax(0,1fr);
   align-items:start;
   gap:clamp(24px,4vw,60px);
   max-width:1240px;
@@ -56,9 +56,52 @@
 }
 .group-quote h3 {font-size:13px;font-weight:600;letter-spacing:.07em;color:#754945;text-transform:uppercase}
 .group-cover button {position:absolute;top:14px;right:14px;display:grid;place-items:center;width:42px;height:42px;border-radius:50%;background:#0009;color:white;cursor:pointer}
-.sushi-selection {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0 20px}
-.sushi-selection img {width:100%;height:auto;aspect-ratio:1.2;object-fit:cover;border-radius:12px}
-@media(max-width:760px) {
-  .sushi-selection {gap:6px;margin:8px 0 12px}
-  .sushi-selection img {aspect-ratio:1.4}
+.dish-browser {margin:8px 0 15px;color:#754945;font-size:14px}
+.dish-browser button {cursor:pointer;touch-action:manipulation}
+.dish-tools,.dish-browser a,.dish-tools button,.dish-surprise,.dish-close,.dish-types {display:flex;align-items:center;justify-content:center;gap:6px}
+.dish-browser a {font-weight:600;min-height:40px}
+.dish-tools {margin-bottom:5px;gap:2px}
+.dish-tools a {margin-right:auto}
+.dish-tools button,.dish-close {width:40px;height:40px;border-radius:50%}
+.dish-tools button:hover {background:#f8f3ec}
+.dish-strip {display:flex;overflow-x:auto;gap:9px;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain}
+.dish-strip button {flex:0 0 calc((100% - 18px)/3);min-width:0;scroll-snap-align:start;border-radius:12px;overflow:hidden;background:#f8f3ec}
+.dish-strip button:focus-visible {outline:3px solid #754945;outline-offset:-4px}
+.dish-strip img {display:block;width:100%;height:auto;aspect-ratio:1.55;object-fit:cover}
+.dish-surprise {width:100%;min-height:46px;border-radius:24px;background:#f8f3ec;font-weight:600;margin-top:12px;gap:10px}
+.dish-browser dialog {margin:auto;padding:0;border:0;border-radius:22px;width:min(430px,94vw);max-height:92dvh;color:#392925;overscroll-behavior:contain}
+.dish-browser dialog::backdrop {background:#1d120ec4;backdrop-filter:blur(4px)}
+body:has(.dish-browser dialog[open]) {overflow:hidden}
+.dish-close {position:absolute;top:12px;right:12px;z-index:1;background:#fff;box-shadow:0 2px 12px #29120a25}
+.dish-photo {height:min(310px,36dvh);position:relative;overflow:hidden;background:#f8f3ec}
+.dish-photo img {width:100%;height:100%;object-fit:cover;display:block}
+.dish-reel {position:absolute;inset:0;animation:dish-roll .68s ease-out forwards}
+.dish-info {padding:20px 18px 10px;text-align:center}
+.dish-info h2 {font:normal 30px/1.1 Georgia,serif}
+.dish-info p {margin:10px 0 16px;min-height:42px}
+.dish-types {flex-wrap:wrap}
+.dish-types button {border:1px solid #d6cac0;border-radius:20px;padding:8px 10px;font-size:13px}
+.dish-types button[aria-pressed=true] {background:#754945;color:white;border-color:#754945}
+.dish-info .dish-surprise {background:#234b3e;color:white}
+.dish-info a {margin-top:5px}
+@keyframes dish-roll {from {transform:translateY(0)} to {transform:translateY(-400%)}}
+@keyframes dish-appear {from {opacity:.25;transform:translateY(12px)} to {opacity:1;transform:none}}
+@keyframes booking-lift {50% {transform:translateY(-3px);box-shadow:0 7px 16px #234b3e30}}
+@media(prefers-reduced-motion:no-preference) {
+  .dish-browser dialog[open] {animation:dish-appear .22s ease-out}
+  .dish-strip img,.dish-surprise,.group-contact,.dish-surprise svg {transition:transform .28s ease,background .25s ease}
+  .dish-strip button:hover img {transform:scale(1.09)}
+  .dish-surprise:hover svg {transform:rotate(25deg)}
+  .group-quote .group-contact {animation:booking-lift .9s ease .4s 2}
+  .groups .group-contact:hover {transform:translateY(-2px)}
+  .groups .group-contact:active,.dish-surprise:active {transform:scale(.97)}
+  @supports (animation-timeline:view()) {
+    .dish-browser,.group-quote > div > div,.group-links {
+      animation:dish-appear linear both;
+      animation-timeline:view();
+      animation-range:entry 0% entry 100%;
+    }
+    .group-quote .group-contact {animation:booking-lift linear both;animation-timeline:view();animation-range:entry 0% cover 42%}
+  }
 }
+@media(prefers-reduced-motion:reduce) {.dish-reel {display:none}}
