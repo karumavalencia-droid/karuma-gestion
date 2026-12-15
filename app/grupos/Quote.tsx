@@ -1,6 +1,7 @@
 "use client";
 import { measure } from "@/components/public/measurement";
-import { MessageCircle } from "lucide-react";
+import Link from "next/link";
+import { CalendarDays } from "lucide-react";
 import { useState } from "react";
 import { esFestivo, esTarifaEspecial } from "@/lib/reservas/festivos";
 import { esComidaEspecial2026, precioBuffetCentimos } from "@/lib/reservas/precio";
@@ -19,15 +20,15 @@ export default function Quote(){
   const [day,date] = useState("");
   const [dinner,meal] = useState(false);
   const [holiday,festive] = useState(false);
-  const [people,count] = useState("10");
+  const [people,count] = useState("2");
   const special = day && (esTarifaEspecial(day, !dinner) || (!dinner && esComidaEspecial2026(day)));
   const officialHoliday = day && esFestivo(day);
   const rate = precioBuffetCentimos(day, dinner ? "19:00" : "13:00", holiday);
   const valid = day >= today() && Number.isSafeInteger(+people) && +people>0;
   const total = euros(rate * Number(people));
   const message = valid
-    ? "Hola, Karuma. ¿Tenéis sitio para una "+(dinner?"cena":"comida")+" de empresa el "+day.split("-").reverse().join("/")+" para "+people+" personas? ¿Podéis confirmar el precio y los horarios disponibles?"
-    : "Hola, Karuma. Me gustaría consultar la disponibilidad para un grupo.";
+    ? "Hola, Karuma. ¿Tenéis sitio para una "+(dinner?"cena":"comida")+" el "+day.split("-").reverse().join("/")+" para "+people+" personas? ¿Podéis confirmar el precio y los horarios disponibles?"
+    : "Hola, Karuma. Me gustaría consultar la disponibilidad para una mesa.";
   return <section className="group-quote">
     <h2>Precios del buffet</h2>
     <div>
@@ -41,7 +42,7 @@ export default function Quote(){
     </div>
     <p>Menú infantil 12,50 € · Bebidas no incluidas.</p>
     <details>
-      <summary>Ver el total para tu grupo</summary>
+      <summary>Ver el total de la mesa</summary>
       <div className="grid gap-3 pt-3">
     <label className="min-w-0">Fecha<input required type="date" min={today()} value={day} onChange={e=>{date(e.target.value);festive(false)}}/></label>
     <div className="grid grid-cols-2 gap-3">
@@ -57,8 +58,8 @@ export default function Quote(){
     </output>
       </div>
     </details>
-    <a className="group-contact" href={"https://wa.me/34676706776?text="+encodeURIComponent(message)}
-      onClick={() => measure("whatsapp_click")}><MessageCircle size={20}/>Consultar por WhatsApp</a>
-    <p>Envía el mensaje y espera nuestra confirmación. También puedes llamar al <a href="tel:+34676706776">676 706 776</a>.</p>
+    <Link className="group-contact" href="/reservas"><CalendarDays size={20}/>Reservar mesa</Link>
+    <p>También puedes contactar por <a href={"https://wa.me/34676706776?text="+encodeURIComponent(message)}
+      onClick={() => measure("whatsapp_click")}>WhatsApp</a> o llamar al <a href="tel:+34676706776">676 706 776</a>.</p>
   </section>;
 }
