@@ -1,5 +1,7 @@
 "use client";
 
+import { GoogleTagManager } from "@/components/public/GoogleTagManager";
+import { confirmed } from "@/components/public/measurement";
 import { useState, useEffect, useMemo } from "react";
 import { esFestivo, esDiaEspecial } from "@/lib/reservas/festivos";
 import { precioBuffet } from "@/lib/reservas/precio";
@@ -242,6 +244,10 @@ export const CARTA: { cat: string; items: PlatoCarta[] }[] = [
 ];
 
 export default function ReservasPage() {
+  return <><Booking /><GoogleTagManager /></>;
+}
+
+function Booking() {
   const [config, setConfig] = useState<PublicConfig | null>(null);
   const [step, setStep] = useState<Step>("inicio");
   const [personas, setPersonas] = useState(0);
@@ -403,6 +409,7 @@ export default function ReservasPage() {
       setMesasAsignadas(data.mesaIds ?? []);
       setEmailSent(Boolean(data.emailSent));
       setStep("confirmado");
+      confirmed(data);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Error al reservar");
     } finally {

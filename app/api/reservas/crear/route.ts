@@ -320,6 +320,7 @@ export async function POST(req: NextRequest) {
     ok: true,
     reservaId,
     mesaIds,
+    duplicate: Boolean(reusedReserva),
     emailSent: emailResult.sent,
     confirmationEmailSentAt,
     emailError: emailResult.sent ? null : emailResult.reason,

@@ -1,4 +1,5 @@
 "use client";
+import { measure } from "@/components/public/measurement";
 import { useState } from "react";
 import { esFestivo, esTarifaEspecial } from "@/lib/reservas/festivos";
 import { esComidaEspecial2026, precioBuffetCentimos } from "@/lib/reservas/precio";
@@ -29,6 +30,7 @@ export default function Quote(){
       event.preventDefault();
       if(!valid) return;
       const msg = "Hola, Karuma. ¿Tenéis sitio para una "+(dinner?"cena":"comida")+" de empresa el "+day.split("-").reverse().join("/")+" para "+people+" personas? ¿Podéis confirmar el precio y los horarios disponibles?";
+      measure("whatsapp_click");
       window.location.assign("https://wa.me/34676706776?text="+encodeURIComponent(msg));
     }}>
     <h2 className="font-serif text-3xl">Calcula el precio del buffet</h2>
