@@ -1,5 +1,6 @@
 "use client";
 import { measure } from "@/components/public/measurement";
+import { MessageCircle } from "lucide-react";
 import { useState } from "react";
 import { esFestivo, esTarifaEspecial } from "@/lib/reservas/festivos";
 import { esComidaEspecial2026, precioBuffetCentimos } from "@/lib/reservas/precio";
@@ -24,8 +25,7 @@ export default function Quote(){
   const rate = precioBuffetCentimos(day, dinner ? "19:00" : "13:00", holiday);
   const valid = day && Number.isSafeInteger(+people) && +people>0;
   const total = euros(rate * Number(people));
-  const field = "mt-1 block w-full min-w-0 rounded-lg border border-stone-300 bg-white p-3 text-base";
-  return <form className="grid min-w-0 gap-4 rounded-2xl bg-[#f4ede3] p-5 text-stone-900 sm:p-8"
+  return <form className="group-quote"
     onSubmit={event=>{
       event.preventDefault();
       if(!valid) return;
@@ -33,19 +33,25 @@ export default function Quote(){
       measure("whatsapp_click");
       window.location.assign("https://wa.me/34676706776?text="+encodeURIComponent(msg));
     }}>
-    <h2 className="font-serif text-3xl">Calcula el precio del buffet</h2>
+    <h2>Calcula tu presupuesto</h2>
+    <details>
+      <summary>Tarifas del buffet · desde 19,90 €</summary>
     <div>{rates.map(([label,price])=><p key={label} className="flex justify-between gap-3 border-b border-stone-300 py-2 text-sm"><span>{label}</span><b className="whitespace-nowrap">{euros(price)}</b></p>)}</div>
-    <label className="min-w-0">Fecha<input required type="date" min={today()} value={day} onChange={e=>{date(e.target.value);festive(false)}} className={field}/></label>
+    </details>
+    <label className="min-w-0">Fecha<input required type="date" min={today()} value={day} onChange={e=>{date(e.target.value);festive(false)}}/></label>
     <div className="grid grid-cols-2 gap-3">
-      <label>Turno<select className={field} onChange={e=>meal(e.target.value==="Cena")}><option>Comida</option><option>Cena</option></select></label>
-      <label>Adultos<input className={field} required type="number" min="1" step="1" value={people} onChange={e=>count(e.target.value)}/></label>
+      <label>Turno<select onChange={e=>meal(e.target.value==="Cena")}><option>Comida</option><option>Cena</option></select></label>
+      <label>Adultos<input required type="number" min="1" step="1" value={people} onChange={e=>count(e.target.value)}/></label>
     </div>
     {special ? <p className="text-sm font-semibold">Tarifa especial de Navidad y Año Nuevo</p> : (
-      <label><input type="checkbox" checked={Boolean(officialHoliday || holiday)} disabled={Boolean(officialHoliday)} onChange={e=>festive(e.target.checked)}/> Es festivo (26,50 € por persona)</label>
+      <label className="group-holiday"><input type="checkbox" checked={Boolean(officialHoliday || holiday)} disabled={Boolean(officialHoliday)} onChange={e=>festive(e.target.checked)}/> Es festivo (26,50 € por persona)</label>
     )}
-    <output className="text-xl font-semibold">{valid ? people+" × "+euros(rate)+" = "+total : "Elige fecha y número de adultos"}</output>
-    <p className="text-sm">Importe orientativo para adultos. Bebidas aparte. Menú infantil a 12,50 €. Los festivos de València y las tarifas especiales indicadas se aplican automáticamente.</p>
-    <button className="rounded-full bg-[#362520] px-4 py-4 font-semibold text-white" type="submit">Consultar por WhatsApp</button>
-    <p className="text-sm">Se abrirá un mensaje para que lo envíes. La reserva requiere confirmación del restaurante. También puedes llamar al <a href="tel:+34676706776" className="underline">676 706 776</a>.</p>
+    <output aria-live="polite">
+      <span>Total estimado<small>{valid ? people+" × "+euros(rate) : "Elige fecha y número de adultos"}</small></span>
+      <strong>{valid ? total : "—"}</strong>
+    </output>
+    <p>Precio para adultos · Bebidas aparte · Menú infantil 12,50 €. Los festivos de València y las fechas especiales se aplican automáticamente.</p>
+    <button type="submit"><MessageCircle size={20}/>Consultar por WhatsApp</button>
+    <p>Envía el mensaje y espera nuestra confirmación. También puedes llamar al <a href="tel:+34676706776">676 706 776</a>.</p>
   </form>;
 }

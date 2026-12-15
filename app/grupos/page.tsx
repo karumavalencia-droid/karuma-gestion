@@ -9,20 +9,25 @@ export const metadata = {
   alternates: { canonical: "https://www.karuma.es/grupos" },
 };
 
+import { ArrowUpRight, Download, MapPin } from "lucide-react";
+import "./groups.css";
+
 export default function Groups() {
   return <PublicShell>
-    <main className="mx-auto grid max-w-6xl items-center gap-10 px-5 py-12 md:grid-cols-2 md:py-20">
+    <main className="groups">
       <section>
-        <p className="mb-5 text-xs uppercase tracking-widest">Karuma · Valencia centro</p>
-        <h1 className="font-serif text-5xl leading-tight lg:text-6xl">Comidas y cenas de empresa</h1>
-        <p className="my-6 text-lg">Reúne al equipo en torno a una mesa de sushi y brasa. Para grupos mantenemos los precios de siempre.</p>
-        <div className="mb-6 grid grid-cols-3 gap-1">
-          {["046-crazy-salmon.jpg","029-entrecort.jpeg","035-nigiri-salmon.jpg"].map((src,i)=>
-            <Image key={src} src={"/images/karuma/restosuite/"+src} alt={["Roll de salmón","Carne a la brasa","Nigiri de salmón"][i]} width={240} height={240} className="aspect-square w-full object-cover" />)}
+        <div className="group-cover">
+          <Image src="/images/karuma/restosuite/029-entrecort.jpeg" priority fill sizes="(max-width: 760px) 100vw, 55vw" alt="Entrecot a la brasa de Karuma" />
+          <div>
+            <p>Grupos · Valencia centro</p>
+            <h1>Comidas y cenas<br/><em>de empresa</em></h1>
+          </div>
         </div>
-        <a className="underline" href={RESTAURANT.maps}>{RESTAURANT.address}</a>
-        <div className="mt-5 flex flex-wrap gap-5 font-semibold">
-          <Link href="/carta">Ver carta →</Link><a href="/karuma-grupos.pdf" download>Descargar PDF ↓</a>
+        <p className="group-intro">Sushi y brasa para compartir con tu equipo. El mismo precio de buffet, también para grupos.</p>
+        <div className="group-links">
+          <Link href="/carta">Ver la carta <ArrowUpRight size={17}/></Link>
+          <a href="/karuma-grupos.pdf" download>Descargar PDF <Download size={16}/></a>
+          <a href={RESTAURANT.maps}><MapPin size={16}/>{RESTAURANT.address}</a>
         </div>
       </section>
       <Quote />

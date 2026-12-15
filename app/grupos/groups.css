@@ -1,0 +1,58 @@
+.groups {
+  display:grid;
+  grid-template-columns: 1.12fr 1fr;
+  align-items:start;
+  gap:clamp(24px,4vw,60px);
+  max-width:1240px;
+  margin:auto;
+  padding:22px 3.4vw 68px;
+  color:#392925;
+}
+.group-cover {
+  position:relative;
+  isolation:isolate;
+  display:flex;
+  align-items:end;
+  min-height:clamp(355px,37vw,490px);
+  border-radius:20px;
+  overflow:hidden;
+  background:#281d19;
+  color:white;
+  padding:clamp(24px,3vw,44px);
+}
+.group-cover img {object-fit:cover;z-index:-2}
+.group-cover::before {content:"";position:absolute;inset:0;background:linear-gradient(transparent 25%,#170b06e8);z-index:-1}
+.group-cover p {text-transform:uppercase;letter-spacing:.16em;font-size:12px;margin-bottom:16px}
+.group-cover h1,.group-quote h2 {font:400 clamp(38px,4.4vw,62px)/1.04 Georgia,serif;letter-spacing:-.035em}
+.group-cover em {color:#ffe0bd}
+.group-intro {margin:22px 0;font-size:18px;line-height:1.55}
+.group-links,.group-links a,.group-quote button,.group-quote output,.group-holiday {display:flex;align-items:center;gap:8px}
+.group-links {flex-wrap:wrap;gap:16px 26px;color:#754945;font-size:15px;font-weight:600}
+.group-links a:last-child {width:100%;font-size:14px;font-weight:400}
+.group-links a:hover,.group-quote a {text-decoration:underline;text-underline-offset:4px}
+.group-quote {display:grid;grid-template-columns:minmax(0,1fr);gap:14px;background:#f8f3ec;border-radius:20px;padding:clamp(20px,2.6vw,36px);font-size:15px}
+.group-quote h2 {font-size:clamp(28px,2.65vw,38px)}
+.group-quote summary {cursor:pointer;color:#754945;font-weight:600;padding:4px 0}
+.group-quote input:not([type=checkbox]),.group-quote select {
+  display:block;width:100%;min-width:0;height:46px;background:white;border:1px solid #d6cac0;
+  border-radius:9px;padding:0 12px;margin-top:5px;font:inherit;font-size:16px;color:#30201c;
+}
+.group-holiday {font-size:14px;cursor:pointer}
+.group-holiday input {width:17px;height:17px;accent-color:#754945}
+.group-quote output {border-top:1px solid #dacdc1;padding-top:14px;justify-content:space-between;flex-wrap:wrap;font-weight:600}
+.group-quote small {display:block;font-weight:400;font-size:14px}
+.group-quote strong {font:30px Georgia,serif;overflow-wrap:anywhere}
+.group-quote > p {font-size:13px;line-height:1.5;color:#604f49}
+.group-quote button {justify-content:center;min-height:50px;border-radius:50px;background:#234b3e;color:white;font-weight:600;cursor:pointer}
+.group-quote button:hover {background:#14362b}
+.group-quote :is(button,input,select,summary) {scroll-margin-block:90px}
+@media(max-width:760px) {
+  .groups {grid-template-columns:minmax(0,1fr);padding:8px 16px 38px;gap:20px}
+  .group-cover {min-height:235px;padding:20px}
+  .group-cover h1 {font-size:clamp(31px,9vw,44px)}
+  .group-cover p {font-size:10px;margin-bottom:10px}
+  .group-intro {font-size:15px;margin:14px 0}
+  .group-links {gap:10px 20px;font-size:14px}
+  .group-links a:last-child {font-size:12px}
+  .group-quote {padding:18px;gap:12px}
+}
