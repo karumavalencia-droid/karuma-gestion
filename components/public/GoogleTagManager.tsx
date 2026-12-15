@@ -1,9 +1,11 @@
 "use client";
+import {useLanguage} from "@/app/reservas/ReservationLanguage";
 import {useEffect,useState} from "react";
 import {usePathname} from "next/navigation";
 import {consent, measure, pageView, preference, publicPage} from "./measurement";
 
 export function GoogleTagManager(){
+  const english = useLanguage() === "en";
   const path=usePathname();
   const [choice,choose]=useState<string|null>("loading");
   useEffect(()=>{
@@ -41,7 +43,7 @@ export function GoogleTagManager(){
     if(!value && document.getElementById("karuma-google-tag-manager")) location.reload();
   }
   return choice===null ? <aside className="fixed inset-x-3 bottom-20 z-[100] mx-auto max-w-md rounded-xl border bg-white p-4 text-sm text-stone-900 shadow-xl">
-    Usamos cookies de Google Analytics y Google Ads para medir visitas, consultas y reservas. Puedes reservar sin aceptarlas.
-    <div className="mt-3 flex justify-around"><button type="button" className="rounded border px-5 py-2" onClick={()=>save(false)}>Rechazar</button><button type="button" className="rounded border px-5 py-2" onClick={()=>save(true)}>Aceptar</button></div>
-  </aside> : <button type="button" className="block bg-white px-3 py-1 text-xs text-stone-700 underline" onClick={()=>choose(null)}>Configurar cookies</button>;
+    {english ? "We use Google Analytics and Google Ads cookies to measure visits, enquiries and bookings. You can book without accepting cookies." : "Usamos cookies de Google Analytics y Google Ads para medir visitas, consultas y reservas. Puedes reservar sin aceptarlas."}
+    <div className="mt-3 flex justify-around"><button type="button" className="rounded border px-5 py-2" onClick={()=>save(false)}>{english ? "Reject" : "Rechazar"}</button><button type="button" className="rounded border px-5 py-2" onClick={()=>save(true)}>{english ? "Accept" : "Aceptar"}</button></div>
+  </aside> : <button type="button" className="block bg-white px-3 py-1 text-xs text-stone-700 underline" onClick={()=>choose(null)}>{english ? "Cookie settings" : "Configurar cookies"}</button>;
 }
