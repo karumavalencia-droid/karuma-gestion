@@ -26,10 +26,10 @@
 .group-cover h1,.group-quote h2 {font:400 clamp(38px,4.4vw,62px)/1.04 Georgia,serif;letter-spacing:-.035em}
 .group-cover em {color:#ffe0bd}
 .group-intro {margin:22px 0;font-size:18px;line-height:1.55}
-.group-links,.group-links a,.group-quote button,.group-quote output,.group-holiday {display:flex;align-items:center;gap:8px}
+.group-links,.group-links a,.group-quote .group-contact,.group-quote output,.group-holiday {display:flex;align-items:center;gap:8px}
 .group-links {flex-wrap:wrap;gap:16px 26px;color:#754945;font-size:15px;font-weight:600}
 .group-links a:last-child {width:100%;font-size:14px;font-weight:400}
-.group-links a:hover,.group-quote a {text-decoration:underline;text-underline-offset:4px}
+.group-links a:hover,.group-quote p a {text-decoration:underline;text-underline-offset:4px}
 .group-quote {display:grid;grid-template-columns:minmax(0,1fr);gap:14px;background:#f8f3ec;border-radius:20px;padding:clamp(20px,2.6vw,36px);font-size:15px}
 .group-quote h2 {font-size:clamp(28px,2.65vw,38px)}
 .group-quote summary {cursor:pointer;color:#754945;font-weight:600;padding:4px 0}
@@ -43,9 +43,9 @@
 .group-quote small {display:block;font-weight:400;font-size:14px}
 .group-quote strong {font:30px Georgia,serif;overflow-wrap:anywhere}
 .group-quote > p {font-size:13px;line-height:1.5;color:#604f49}
-.group-quote button {justify-content:center;min-height:50px;border-radius:50px;background:#234b3e;color:white;font-weight:600;cursor:pointer}
-.group-quote button:hover {background:#14362b}
-.group-quote :is(button,input,select,summary) {scroll-margin-block:90px}
+.group-quote .group-contact {justify-content:center;min-height:50px;border-radius:50px;background:#234b3e;color:white;font-weight:600;cursor:pointer}
+.group-quote .group-contact:hover {background:#14362b}
+.group-quote :is(.group-contact,input,select,summary) {scroll-margin-block:90px}
 @media(max-width:760px) {
   .groups {grid-template-columns:minmax(0,1fr);padding:8px 16px 38px;gap:20px}
   .group-cover {min-height:235px;padding:20px}
@@ -56,3 +56,4 @@
   .group-links a:last-child {font-size:12px}
   .group-quote {padding:18px;gap:12px}
 }
+.group-quote h3 {font-size:13px;font-weight:600;letter-spacing:.07em;color:#754945;text-transform:uppercase}

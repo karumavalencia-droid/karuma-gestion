@@ -10,7 +10,7 @@ const rates = [
   ["Cena de lunes a jueves",2490],
   ["Viernes noche, fines de semana y festivos",2650],
   ["Comidas del 24 y 31 de diciembre de 2026",2490],
-  ["Navidad y Año Nuevo: cenas del 24 y 31 de dic.; 25 de dic. y 1 de ene. todo el día",2990],
+  ["Cenas del 24 y 31 de diciembre · Todo el día el 25 de diciembre y el 1 de enero",2990],
 ] as const;
 const euros = (cents:number) => (cents/100).toFixed(2).replace(".",",")+" €";
 const today = () => new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Madrid"}).format(new Date());
@@ -23,21 +23,26 @@ export default function Quote(){
   const special = day && (esTarifaEspecial(day, !dinner) || (!dinner && esComidaEspecial2026(day)));
   const officialHoliday = day && esFestivo(day);
   const rate = precioBuffetCentimos(day, dinner ? "19:00" : "13:00", holiday);
-  const valid = day && Number.isSafeInteger(+people) && +people>0;
+  const valid = day >= today() && Number.isSafeInteger(+people) && +people>0;
   const total = euros(rate * Number(people));
-  return <form className="group-quote"
-    onSubmit={event=>{
-      event.preventDefault();
-      if(!valid) return;
-      const msg = "Hola, Karuma. ¿Tenéis sitio para una "+(dinner?"cena":"comida")+" de empresa el "+day.split("-").reverse().join("/")+" para "+people+" personas? ¿Podéis confirmar el precio y los horarios disponibles?";
-      measure("whatsapp_click");
-      window.location.assign("https://wa.me/34676706776?text="+encodeURIComponent(msg));
-    }}>
-    <h2>Calcula tu presupuesto</h2>
+  const message = valid
+    ? "Hola, Karuma. ¿Tenéis sitio para una "+(dinner?"cena":"comida")+" de empresa el "+day.split("-").reverse().join("/")+" para "+people+" personas? ¿Podéis confirmar el precio y los horarios disponibles?"
+    : "Hola, Karuma. Me gustaría consultar la disponibilidad para un grupo.";
+  return <section className="group-quote">
+    <h2>Precios del buffet</h2>
+    <div>
+      <h3>Por persona</h3>
+      {rates.map(([label,price], index) => <div key={label}>
+        {index === 3 && <h3 className="mt-4">Navidad y Año Nuevo</h3>}
+        <p className="flex justify-between gap-3 border-b border-stone-300 py-2 text-sm">
+          <span>{label}</span><b className="whitespace-nowrap text-base">{euros(price)}</b>
+        </p>
+      </div>)}
+    </div>
+    <p>Menú infantil 12,50 € · Bebidas no incluidas.</p>
     <details>
-      <summary>Tarifas del buffet · desde 19,90 €</summary>
-    <div>{rates.map(([label,price])=><p key={label} className="flex justify-between gap-3 border-b border-stone-300 py-2 text-sm"><span>{label}</span><b className="whitespace-nowrap">{euros(price)}</b></p>)}</div>
-    </details>
+      <summary>Ver el total para tu grupo</summary>
+      <div className="grid gap-3 pt-3">
     <label className="min-w-0">Fecha<input required type="date" min={today()} value={day} onChange={e=>{date(e.target.value);festive(false)}}/></label>
     <div className="grid grid-cols-2 gap-3">
       <label>Turno<select onChange={e=>meal(e.target.value==="Cena")}><option>Comida</option><option>Cena</option></select></label>
@@ -47,11 +52,13 @@ export default function Quote(){
       <label className="group-holiday"><input type="checkbox" checked={Boolean(officialHoliday || holiday)} disabled={Boolean(officialHoliday)} onChange={e=>festive(e.target.checked)}/> Es festivo (26,50 € por persona)</label>
     )}
     <output aria-live="polite">
-      <span>Total estimado<small>{valid ? people+" × "+euros(rate) : "Elige fecha y número de adultos"}</small></span>
+      <span>Total adultos<small>{valid ? people+" × "+euros(rate) : "Elige fecha y número de adultos"}</small></span>
       <strong>{valid ? total : "—"}</strong>
     </output>
-    <p>Precio para adultos · Bebidas aparte · Menú infantil 12,50 €. Los festivos de València y las fechas especiales se aplican automáticamente.</p>
-    <button type="submit"><MessageCircle size={20}/>Consultar por WhatsApp</button>
+      </div>
+    </details>
+    <a className="group-contact" href={"https://wa.me/34676706776?text="+encodeURIComponent(message)}
+      onClick={() => measure("whatsapp_click")}><MessageCircle size={20}/>Consultar por WhatsApp</a>
     <p>Envía el mensaje y espera nuestra confirmación. También puedes llamar al <a href="tel:+34676706776">676 706 776</a>.</p>
-  </form>;
+  </section>;
 }
