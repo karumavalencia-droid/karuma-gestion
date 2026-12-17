@@ -8,6 +8,7 @@ import { X, Users, Clock, Plus, ArrowRightLeft, Lock } from "lucide-react";
 import { ReservasNav } from "@/components/reservas/ReservasNav";
 import { ResumenServicios } from "@/components/reservas/ResumenServicios";
 import { KarumaLogo } from "@/components/brand/KarumaLogo";
+import { PersonasStepper } from "@/components/reservas/PersonasStepper";
 import { TimeSlotPicker } from "@/components/reservas/TimeSlotPicker";
 import {
   canMoveReservation,
@@ -1493,13 +1494,7 @@ export default function MesaViewPage() {
           </div>
           <div>
             <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-gray-400">Personas</label>
-            <div className="flex items-center gap-2">
-              <button onClick={() => setNPersonas(Math.max(1, nPersonas - 1))}
-                className="flex h-9 w-9 items-center justify-center rounded-lg bg-gray-100 font-bold hover:bg-gray-200">−</button>
-              <span className="flex-1 text-center text-xl font-black">{nPersonas}</span>
-              <button onClick={() => setNPersonas(nPersonas + 1)}
-                className="flex h-9 w-9 items-center justify-center rounded-lg bg-gray-100 font-bold hover:bg-gray-200">+</button>
-            </div>
+            <PersonasStepper value={nPersonas} onChange={setNPersonas} />
           </div>
           <div>
             <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-gray-400">Hora</label>
