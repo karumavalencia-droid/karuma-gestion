@@ -834,6 +834,12 @@ export type DbInboxSettings = {
 export type Database = {
   public: {
     Tables: {
+      booking_sources: {
+        Row: { reservation_id: string; channel: string; recorded_at: string };
+        Insert: { reservation_id: string; channel: string };
+        Update: never;
+        Relationships: [];
+      };
       roles: {
         Row: DbRole;
         Insert: { id: string; name_zh: string };
@@ -1133,6 +1139,9 @@ export type Database = {
     };
     Views: Record<string, never>;
     Functions: {
+      channel_cohorts: { Args: { p_start: string; p_end: string }; Returns: unknown };
+      channel_spend: { Args: { p_channel: string; p_first: string; p_last: string; p_cents: number }; Returns: boolean };
+      channel_verify: { Args: { p_ticket: string; p_id: string; p_undo: boolean }; Returns: boolean };
       validar_cron_reservas_review: {
         Args: { p_token: string };
         Returns: boolean;

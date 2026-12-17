@@ -1,7 +1,7 @@
 "use client";
 
 import { GoogleTagManager } from "@/components/public/GoogleTagManager";
-import { confirmed } from "@/components/public/measurement";
+import { bookingOrigin, confirmed } from "@/components/public/measurement";
 import { useState, useEffect, useMemo } from "react";
 import { esFestivo, esDiaEspecial } from "@/lib/reservas/festivos";
 import { precioBuffet } from "@/lib/reservas/precio";
@@ -401,7 +401,7 @@ function Booking() {
       const res = await fetch("/api/reservas/crear", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ nombre, telefono, email: email.trim(), personas, fecha, hora, servicio, notas, origen: "online" }),
+        body: JSON.stringify({ nombre, telefono, email: email.trim(), personas, fecha, hora, servicio, notas, bookingSource: bookingOrigin(), origen: "online" }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Error al reservar");

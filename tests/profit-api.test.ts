@@ -34,7 +34,9 @@ test("report enforces owner access, scopes the ledger, pages costs, and fails on
         Array.from({ length: 500 }, (_, i) => ({ id: `e-${i}`, fecha: "2026-10-01", categoria: "personal", importe: 1 }));
       return new Response(JSON.stringify(rows), { headers: { "Content-Type": "application/json" } });
     }
-    if (url.pathname.endsWith("/documentos")) return new Response(null, { headers: { "Content-Range": "0-0/3" } });
+    if (url.pathname.endsWith("/documentos")) return new Response(JSON.stringify(
+      [1,2,3].map(id=>({id:String(id),categoria:"facturas",fecha_documento:"2026-10-01"}))
+    ), { headers: { "Content-Type": "application/json" } });
     throw new Error(`Unexpected request: ${url.pathname}`);
   };
   try {
