@@ -1,6 +1,8 @@
 "use client";
 
+import { fetchStaffReservation } from "@/lib/reservas/client-mutations";
 import { restaurantDate } from "@/lib/reservas/view-time";
+import Link from "next/link";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { X, Users, Clock, Plus, ArrowRightLeft, Lock } from "lucide-react";
@@ -15,6 +17,7 @@ import {
   getReservationService,
   isActiveReservation,
   isTableBlockReservation,
+  tableCardFollowUps,
 } from "@/lib/reservas/helpers";
 import { syncAndLoadReservas } from "@/lib/reservas/sync";
 import { setSharedServicio } from "@/lib/reservas/shared-view";
@@ -37,6 +40,7 @@ import {
   servicioActual,
   duracionReserva,
   loadReservas,
+  saveReservas,
   storeCreatedReservation,
   asignarMesa,
   MESAS_SEED,
@@ -62,7 +66,7 @@ const BLOCKED_STYLE = {
 };
 
 const ESTADO_CORTO: Record<string, string> = {
-  pendiente: "Pendiente", confirmada: "Confirmada", llegada: "Llegada",
+  pendiente: "Pendiente", confirmada: "Confirmada", llegada: "En espera",
   sentada: "En mesa", walkin: "Walk-In", finished: "Finalizada",
   "no-show": "No Show", cancelada: "Cancelada",
 };
@@ -223,6 +227,12 @@ function tabletRules(p: string): string {
             line-height: 1.15rem;
           }
           ${p} .mesa-card-detail-meta {
+            font-size: 0.72rem;
+            line-height: 1rem;
+          }
+          ${p} .mesa-card-next {
+            margin-top: 0.3rem;
+            padding: 0.2rem 0.35rem;
             font-size: 0.72rem;
             line-height: 1rem;
           }
@@ -402,7 +412,7 @@ export default function MesaViewPage() {
     if (!wiMesaIds.length) { setWiError("Selecciona al menos una mesa"); return; }
     setWiError("");
     try {
-      const response = await fetch("/api/reservas/crear", {
+      const response = await fetchStaffReservation("/api/reservas/crear", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -490,7 +500,7 @@ export default function MesaViewPage() {
     setNSubmitting(true);
     setNError("");
     try {
-      const response = await fetch("/api/reservas/crear", {
+      const response = await fetchStaffReservation("/api/reservas/crear", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -556,7 +566,7 @@ export default function MesaViewPage() {
     if (!bMesaIds.length) { setBError("Selecciona al menos una mesa."); return; }
     setBError("");
     try {
-      const response = await fetch("/api/reservas/crear", {
+      const response = await fetchStaffReservation("/api/reservas/crear", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -601,7 +611,7 @@ export default function MesaViewPage() {
     liberarMesa(r.id);
     refreshLocal();
     if (r.origen) {
-      void fetch("/api/reservas/actualizar-estado", {
+      void fetchStaffReservation("/api/reservas/actualizar-estado", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id: r.id, estado: "finished" }),
       }).then(() => reload());
@@ -617,7 +627,7 @@ export default function MesaViewPage() {
       // Esperar la respuesta antes de recargar: si no, la sincronización lee el
       // estado antiguo de Supabase y revierte el cambio local.
       try {
-        await fetch("/api/reservas/actualizar-estado", {
+        await fetchStaffReservation("/api/reservas/actualizar-estado", {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ id: r.id, estado: "confirmada" }),
         });
@@ -631,7 +641,7 @@ export default function MesaViewPage() {
     updateEstado(r.id, "cancelada");
     refreshLocal();
     if (r.origen) {
-      void fetch("/api/reservas/actualizar-estado", {
+      void fetchStaffReservation("/api/reservas/actualizar-estado", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id: r.id, estado: "cancelada" }),
       }).then(() => reload());
@@ -647,25 +657,33 @@ export default function MesaViewPage() {
     setEditError("");
     setEditing(true);
   }
-  function submitEdit(r: ReservaLocal) {
+  async function submitEdit(r: ReservaLocal) {
     setEditError("");
     const mesaCambiada = editMesaIds.length > 0 &&
       (editMesaIds.length !== r.mesaIds.length || editMesaIds.some((id) => !r.mesaIds.includes(id)));
+    const snapshot = loadReservas();
     const res = editReserva(r.id, {
       personas: editPersonas,
       hora: editHora,
       ...(mesaCambiada ? { mesaIds: editMesaIds } : {}),
-    });
+    }, Boolean(r.origen));
     if (!res.ok) { setEditError(res.error); return; }
     refreshLocal();
     if (r.origen) {
-      void fetch("/api/reservas/actualizar", {
+      const response = await fetchStaffReservation("/api/reservas/actualizar", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "editar", id: r.id, personas: editPersonas, hora: editHora,
           ...(mesaCambiada ? { mesaIds: editMesaIds.map((id) => Number(id.replace("T", ""))) } : {}),
         }),
-      }).then(() => reload());
+      }).catch(() => null);
+      const data = await response?.json().catch(() => null) as { ok?: boolean; error?: string } | null | undefined;
+      if (!response?.ok || !data?.ok) {
+        saveReservas(snapshot); refreshLocal(); void reload();
+        setEditError(data?.error ?? "No se pudo guardar el cambio.");
+        return;
+      }
+      void reload();
     }
     setEditing(false); setSel(null); showToast("Reserva actualizada");
   }
@@ -674,16 +692,24 @@ export default function MesaViewPage() {
   function openSeat(r: ReservaLocal) {
     setSeatReserva(r); setSeatMesaIds(r.mesaIds.length ? r.mesaIds : []); setSeatError("");
   }
-  function submitSeat() {
+  async function submitSeat() {
     if (!seatReserva) return;
-    const res = sentarReserva(seatReserva.id, seatMesaIds.length ? seatMesaIds : undefined);
+    const snapshot = loadReservas();
+    const res = sentarReserva(seatReserva.id, seatMesaIds.length ? seatMesaIds : undefined, Boolean(seatReserva.origen));
     if (!res.ok) { setSeatError(res.error); return; }
     refreshLocal();
     if (seatReserva.origen) {
-      void fetch("/api/reservas/actualizar-estado", {
+      const response = await fetchStaffReservation("/api/reservas/actualizar-estado", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: seatReserva.id, estado: "sentada" }),
-      }).then(() => reload());
+        body: JSON.stringify({ id: seatReserva.id, estado: "sentada", mesaIds: loadReservas().find((r) => r.id === seatReserva.id)?.mesaIds.map((id) => Number(id.slice(1))) }),
+      }).catch(() => null);
+      const data = await response?.json().catch(() => null) as { ok?: boolean; error?: string } | null | undefined;
+      if (!response?.ok || !data?.ok) {
+        saveReservas(snapshot); refreshLocal(); void reload();
+        setSeatError(data?.error ?? "No se pudo guardar el cambio.");
+        return;
+      }
+      void reload();
     }
     setSeatReserva(null); setSel(null); showToast("Mesa ocupada");
   }
@@ -694,13 +720,14 @@ export default function MesaViewPage() {
     setMoveMesaIds([]);
     setMoveError("");
   }
-  function submitMove() {
+  async function submitMove() {
     if (!moveReserva) return;
+    const snapshot = loadReservas();
     const res = cambiarMesas(moveReserva.id, moveMesaIds);
     if (!res.ok) { setMoveError(res.error); return; }
     refreshLocal();
     if (moveReserva.origen) {
-      void fetch("/api/reservas/actualizar", {
+      const response = await fetchStaffReservation("/api/reservas/actualizar", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -708,7 +735,14 @@ export default function MesaViewPage() {
           id: moveReserva.id,
           mesaIds: moveMesaIds.map((id) => Number(id.replace("T", ""))),
         }),
-      }).then(() => reload());
+      }).catch(() => null);
+      const data = await response?.json().catch(() => null) as { ok?: boolean; error?: string } | null | undefined;
+      if (!response?.ok || !data?.ok) {
+        saveReservas(snapshot); refreshLocal(); void reload();
+        setMoveError(data?.error ?? "No se pudo guardar el cambio.");
+        return;
+      }
+      void reload();
     }
     const destino = mesaLabel(moveMesaIds);
     setMoveReserva(null); setSel(null); showToast(`Cliente trasladado a ${destino}`);
@@ -732,7 +766,7 @@ export default function MesaViewPage() {
       if (!r.origen) continue;
       let error = "";
       try {
-        const response = await fetch("/api/reservas/actualizar", {
+        const response = await fetchStaffReservation("/api/reservas/actualizar", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -775,6 +809,10 @@ export default function MesaViewPage() {
   const wiPlazas = wiMesaIds.reduce((t, id) => t + (mesasList.find((m) => m.id === id)?.capacidad ?? 0), 0);
   const wiShowPicker = wiGeneral || wiPersonas > wiPlazas || wiMesaIds.length > 1;
 
+  const sinMesa = reservas.filter((r) =>
+    r.origen === "online" && r.servicio === servicio && isActiveReservation(r.estado) && !r.mesaIds.length,
+  ).length;
+
   return (
     <div className={`mesa-page min-h-full bg-[#f7f3ec] p-4 text-gray-900 md:p-6${isTablet ? " mesa-force-tablet" : ""}`}>
       <style>{`
@@ -799,6 +837,12 @@ ${tabletRules("")}
         <div className="mesa-tablet-hide">
           <ReservasNav />
         </div>
+
+        {sinMesa > 0 && (
+          <Link href="/dashboard/reservas" className="mb-2 block shrink-0 rounded-xl bg-amber-100 px-3 py-2 text-sm font-bold text-amber-900">
+            Pendiente de asignar mesa · {sinMesa} {sinMesa === 1 ? "reserva" : "reservas"} · Ver reservas
+          </Link>
+        )}
 
         {/* Vista compacta para tablet: controles esenciales + las 21 mesas */}
         <div className="mesa-tablet-toolbar mb-2 hidden shrink-0 flex-wrap items-center gap-2 rounded-2xl border border-white/80 bg-white p-2.5 shadow-sm">
@@ -1029,7 +1073,10 @@ ${tabletRules("")}
             const visualStatus = proxima ? "reserved" : m.status;
             const st = isBlocked ? BLOCKED_STYLE : STATUS_STYLE[visualStatus];
             const occupied = m.status === "occupied";
-            const otras = agenda.filter((x) => x.id !== r?.id); // otros turnos de la mesa ese día
+            const followUps = tableCardFollowUps(agenda, shownReserva, horaPlano);
+            const nextGuest = followUps.find((a) => !isTableBlockReservation(a));
+            const nextBlock = followUps.find(isTableBlockReservation);
+            const showBlock = nextBlock && (!nextGuest || nextBlock.hora <= nextGuest.hora);
             return (
               <button key={m.id} onClick={() => handleMesaClick(m)}
                 className={`mesa-card relative rounded-2xl border-2 p-3.5 text-left transition-all hover:shadow-md active:scale-95 ${st.bg} ${st.border}`}>
@@ -1078,15 +1125,25 @@ ${tabletRules("")}
                           {isTableBlockReservation(proxima) ? "Bloqueo mesa" : proxima.nombre}
                         </p>
                         <p className={`mesa-card-detail-meta truncate text-sm font-semibold ${isTableBlockReservation(proxima) ? "text-rose-700" : "text-emerald-700"}`} title={agenda.map((a) => `${a.hora} ${a.nombre}`).join(" · ")}>
-                          {isTableBlockReservation(proxima) ? "Bloqueada" : "Reservada"} · {proxima.hora}{!isTableBlockReservation(proxima) && proxima.personas ? ` · ${proxima.personas}p` : ""}{futuras.length > 1 ? ` +${futuras.length - 1}` : ""}
+                          {isTableBlockReservation(proxima) ? "Bloqueada" : "Reservada"} · {proxima.hora}{!isTableBlockReservation(proxima) && proxima.personas ? ` · ${proxima.personas}p` : ""}
                         </p>
                       </div>
                     : <p className="mesa-card-detail mesa-card-detail-meta mt-2 text-sm text-gray-400">{fecha === hoy() ? "+ Walk-In · Reservar" : "+ Reservar · Bloquear"}</p>
                 )}
-                {/* Otros turnos del día */}
-                {m.status !== "available" && otras.length > 0 && (
-                  <p className="mt-1 truncate text-sm font-medium text-gray-500" title={otras.map((o) => `${o.hora} ${o.nombre}`).join(" · ")}>
-                    +{otras.length}: {otras.map((o) => o.hora).join(", ")}
+                {/* Make the following party readable without opening the card. */}
+                {nextGuest && (
+                  <span className={`mesa-card-next mt-2 block w-fit max-w-full rounded-lg px-2 py-1 text-sm font-bold tabular-nums ${occupied ? "bg-white text-emerald-950" : "bg-emerald-50 text-emerald-950 ring-1 ring-emerald-300"}`}
+                    title={followUps.filter((a) => !isTableBlockReservation(a)).map((a) => `${a.nombre} · ${a.hora} · ${a.personas} pers.`).join(" / ")}>
+                    <span className="flex min-w-0 gap-1">
+                      <span className="shrink-0">Sig.</span>
+                      <span className="min-w-0 truncate">{nextGuest.nombre}</span>
+                    </span>
+                    <span className="block">{nextGuest.hora} · {nextGuest.personas} pers.</span>
+                  </span>
+                )}
+                {showBlock && (
+                  <p className={`mt-1 text-xs font-semibold ${occupied ? "text-white" : "text-rose-900"}`}>
+                    Próx. bloqueo · {nextBlock.hora}
                   </p>
                 )}
               </button>
@@ -1637,9 +1694,12 @@ ${tabletRules("")}
                       prev.includes(id) ? prev.filter((mesaId) => mesaId !== id) : [...prev, id]
                     )}
                   />
-                  <p className={`mt-2 text-xs font-semibold ${capacidad >= moveReserva.personas ? "text-emerald-700" : "text-gray-500"}`}>
+                  <p className={`mt-2 text-xs font-semibold ${capacidad >= moveReserva.personas ? "text-emerald-700" : "text-amber-700"}`}>
                     Capacidad seleccionada: {capacidad} / {moveReserva.personas}
                   </p>
+                  {moveMesaIds.length > 0 && capacidad < moveReserva.personas && (
+                    <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">Capacidad insuficiente. Puedes confirmar el cambio manual bajo tu responsabilidad.</p>
+                  )}
                 </div>
               ) : (
                 <p className="rounded-xl bg-gray-100 px-3 py-4 text-center text-sm text-gray-600">
@@ -1648,7 +1708,7 @@ ${tabletRules("")}
               )}
 
               <button onClick={submitMove}
-                disabled={!moveMesaIds.length || capacidad < moveReserva.personas}
+                disabled={!moveMesaIds.length}
                 className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 py-3 font-bold text-white hover:bg-emerald-600 disabled:cursor-not-allowed disabled:bg-gray-300">
                 <ArrowRightLeft className="h-4 w-4" />
                 Confirmar cambio

@@ -6,16 +6,17 @@ import {
   canMoveReservation,
   isActiveReservation,
   isTableBlockReservation,
+  normalizeReservationName,
   stripTableBlockNotes,
 } from "@/lib/reservas/helpers";
 
 export const RESERVAS_KEY = "karuma_reservas_v1";
 export const CLIENTES_KEY = "karuma_clientes_v1";
-export const TABLES_KEY   = "karuma_tables_v4"; // v4: 21 mesas (vuelve T28), zonas Terraza/Privado
+export const TABLES_KEY   = "karuma_tables_v5"; // v5: T21 reemplaza la entrada antigua T28
 export const HORARIO_KEY  = "karuma_horario_v1";
 export const ESPERA_KEY   = "karuma_espera_v1";
 export const RESERVAS_CONFIG_KEY = "karuma_reservas_config_v1";
-export const MAX_DIAS     = 7;
+export const MAX_DIAS     = 30;
 export const SLOT_INTERVAL_MIN = 15;
 
 export type CanalLocal = "google" | "instagram" | "telefono" | "web" | "presencial" | "otro";
@@ -48,7 +49,7 @@ export type ServicioLocal = "comida" | "cena";
 export type TipoReserva = "reservation" | "walk_in" | "table_block";
 
 export interface MesaLocal {
-  id: string;       // 'T1'..'T20' + 'T28'
+  id: string;       // 'T1'..'T21'
   numero: number;
   capacidad: number;
   zona: string;
@@ -72,6 +73,7 @@ export interface ReservaLocal {
   origen?: "online" | "telefono" | "walkin" | "manual";
   canal?: CanalLocal;    // captación: google, instagram, etc.
   confirmationEmailSentAt?: string | null;
+  attendanceConfirmedAt?: string | null;
   reviewEmailSentAt?: string | null;
   seatedAt?: string;
   finishedAt?: string;
@@ -144,7 +146,7 @@ export const MESAS_SEED: MesaLocal[] = [
   { id: "T18", numero: 18, capacidad: 2, zona: "Privado" },
   { id: "T19", numero: 19, capacidad: 2, zona: "Privado" },
   { id: "T20", numero: 20, capacidad: 4, zona: "Privado" },
-  { id: "T28", numero: 28, capacidad: 2, zona: "Interior" },
+  { id: "T21", numero: 21, capacidad: 2, zona: "Interior" },
 ];
 
 // ─── Storage helpers ──────────────────────────────────────────────────────────
@@ -164,8 +166,18 @@ export function loadMesas(): MesaLocal[] {
   return stored;
 }
 
+// The same physical table was stored as its old display number (28) or
+// database ID (64). Read old cached/history data without losing table groups.
+export function canonicalMesaIds(ids: string[]): string[] {
+  return [...new Set(ids.map((id) => id === "T28" || id === "T64" ? "T21" : id))];
+}
+
 export function loadReservas(): ReservaLocal[] {
-  return read<ReservaLocal[]>(RESERVAS_KEY, []);
+  return read<ReservaLocal[]>(RESERVAS_KEY, []).map((r) =>
+    r.mesaIds.some((id) => id === "T28" || id === "T64")
+      ? { ...r, mesaIds: canonicalMesaIds(r.mesaIds) }
+      : r,
+  );
 }
 export function saveReservas(data: ReservaLocal[]) { write(RESERVAS_KEY, data); }
 
@@ -184,6 +196,7 @@ export function storeCreatedReservation(input: {
   duracionMin?: number;
   bloqueo?: boolean;
   confirmationEmailSentAt?: string | null;
+  attendanceConfirmedAt?: string | null;
 }): ReservaLocal {
   const now = new Date().toISOString();
   const reserva: ReservaLocal = {
@@ -274,7 +287,8 @@ export function duracionReserva(personas: number): number {
   return personas <= 2 ? DURACION_1_2_MIN : (personas <= 4 ? DURACION_3_4_MIN : DURACION_5_6_MIN);
 }
 function duracionReservaLocal(r: ReservaLocal): number {
-  return r.duracionMin ?? duracionReserva(r.personas);
+  const duration = r.duracionMin ?? duracionReserva(r.personas);
+  return isTableBlockReservation(r) ? duration : Math.min(duration, 150);
 }
 // Inicio efectivo de la ventana de una reserva。 Una sentada/walk-in ya está
 // físicamente en la mesa: cuenta desde que se sentó (seatedAt, por si se sentó
@@ -508,7 +522,7 @@ export function asignarMesa(
 export function mesasDisponiblesParaCambio(reservaId: string): MesaLocal[] {
   const reserva = loadReservas().find((r) => r.id === reservaId);
   if (!reserva) return [];
-  if (isTableBlockReservation(reserva) || !canMoveReservation(reserva.estado) || reserva.mesaIds.length === 0) return [];
+  if (isTableBlockReservation(reserva) || !canMoveReservation(reserva.estado)) return [];
 
   // El admin puede mover la reserva a CUALQUIER mesa (también ocupadas): es un
   // cambio manual con criterio. Mostramos todas las mesas salvo la(s) actual(es).
@@ -684,6 +698,7 @@ export function createWalkInForMesa(
 export function sentarReserva(
   reservaId: string,
   forceMesaIds?: string[],
+  allowOccupied = false,
 ): { ok: true } | { ok: false; error: string } {
   const list = loadReservas();
   const idx = list.findIndex((r) => r.id === reservaId);
@@ -696,7 +711,7 @@ export function sentarReserva(
   // Sentar es una operación humana: no aplica la separación teórica de 90/120/150 min.
   // Solo se bloquea si la mesa está físicamente ocupada por otro grupo.
   if (forceMesaIds && forceMesaIds.length) {
-    const validacion = validarMesasParaSentarManual(forceMesaIds, r.fecha, r.servicio, reservaId);
+    const validacion = allowOccupied ? validarMesasLibres(forceMesaIds, r.fecha, r.hora, r.servicio, r.personas, reservaId, undefined, true) : validarMesasParaSentarManual(forceMesaIds, r.fecha, r.servicio, reservaId);
     if (!validacion.ok) return { ok: false, error: validacion.error };
     mesaIds = validacion.mesaIds;
   } else if (!mesaIds.length) {
@@ -704,7 +719,7 @@ export function sentarReserva(
     if (!assigned) return { ok: false, error: "No hay mesas libres físicamente en este momento." };
     mesaIds = assigned;
   } else {
-    const validacion = validarMesasParaSentarManual(mesaIds, r.fecha, r.servicio, reservaId);
+    const validacion = allowOccupied ? validarMesasLibres(mesaIds, r.fecha, r.hora, r.servicio, r.personas, reservaId, undefined, true) : validarMesasParaSentarManual(mesaIds, r.fecha, r.servicio, reservaId);
     if (!validacion.ok) return { ok: false, error: validacion.error };
     mesaIds = validacion.mesaIds;
   }
@@ -762,12 +777,8 @@ export function cambiarMesas(
   if (!canMoveReservation(r.estado)) {
     return { ok: false, error: "Esta reserva ya no permite cambiar de mesa." };
   }
-  if (r.mesaIds.length === 0) {
-    return { ok: false, error: "Esta reserva todavía no tiene mesa asignada." };
-  }
 
   const ids = uniqueMesaIds(newMesaIds);
-  const mesas = loadMesas();
 
   const hoy = restaurantDate();
   const horaReferencia = isOccupied(r) && r.fecha === hoy
@@ -778,18 +789,7 @@ export function cambiarMesas(
   const validacion = validarMesasLibres(ids, r.fecha, horaReferencia, r.servicio, r.personas, r.id, undefined, true);
   if (!validacion.ok) return { ok: false, error: validacion.error };
 
-  const seleccionadas = validacion.mesaIds
-    .map((id) => mesas.find((m) => m.id === id))
-    .filter((m): m is MesaLocal => Boolean(m));
-
-  const capacidad = seleccionadas.reduce((total, mesa) => total + mesa.capacidad, 0);
-  if (capacidad < r.personas) {
-    return {
-      ok: false,
-      error: `Las mesas seleccionadas tienen ${capacidad} plazas para ${r.personas} personas.`,
-    };
-  }
-
+  // El cambio manual no está limitado por el aforo nominal.
   list[idx] = { ...r, mesaIds: validacion.mesaIds };
   saveReservas(list);
   return { ok: true };
@@ -862,12 +862,23 @@ export function updateEstado(id: string, estado: EstadoLocal) {
   if (idx >= 0) { list[idx] = { ...list[idx], estado }; saveReservas(list); }
 }
 
+export function renombrarReserva(id: string, value: string): { ok: true } | { ok: false; error: string } {
+  const nombre = normalizeReservationName(value);
+  if (!nombre) return { ok: false, error: "Indica un nombre de entre 1 y 120 caracteres." };
+  const list = loadReservas();
+  const idx = list.findIndex((r) => r.id === id);
+  if (idx < 0 || isTableBlockReservation(list[idx])) return { ok: false, error: "Reserva no encontrada." };
+  list[idx] = { ...list[idx], nombre };
+  saveReservas(list);
+  return { ok: true };
+}
+
 export function deleteReserva(id: string) {
   saveReservas(loadReservas().filter((r) => r.id !== id));
 }
 
 export function desplazarReserva(
-  id: string, nuevaHora: string, nuevaFecha?: string,
+  id: string, nuevaHora: string, nuevaFecha?: string, allowServerConflictPrompt = false,
 ): { ok: true } | { ok: false; error: string } {
   const list = loadReservas();
   const idx = list.findIndex((r) => r.id === id);
@@ -884,6 +895,8 @@ export function desplazarReserva(
       next.servicio,
       next.personas,
       id,
+      undefined,
+      allowServerConflictPrompt,
     );
     if (!validacion.ok) return { ok: false, error: validacion.error };
     next.mesaIds = validacion.mesaIds;
@@ -895,7 +908,7 @@ export function desplazarReserva(
 
 // Edita datos básicos de una reserva (personas, hora y/o mesa) sin cambiar su estado.
 export function editReserva(
-  id: string, cambios: { personas?: number; hora?: string; mesaIds?: string[] },
+  id: string, cambios: { personas?: number; hora?: string; mesaIds?: string[] }, allowServerConflictPrompt = false,
 ): { ok: true } | { ok: false; error: string } {
   const list = loadReservas();
   const idx = list.findIndex((r) => r.id === id);
@@ -925,23 +938,11 @@ export function editReserva(
       next.personas,
       id,
       undefined,
-      mesaCambiada,
+      mesaCambiada || allowServerConflictPrompt,
     );
     if (!validacion.ok) return { ok: false, error: validacion.error };
     next.mesaIds = validacion.mesaIds;
-    if (mesaCambiada) {
-      const mesas = loadMesas();
-      const capacidad = next.mesaIds
-        .map((mid) => mesas.find((m) => m.id === mid))
-        .filter((m): m is MesaLocal => Boolean(m))
-        .reduce((total, mesa) => total + mesa.capacidad, 0);
-      if (capacidad < next.personas) {
-        return {
-          ok: false,
-          error: `Las mesas seleccionadas tienen ${capacidad} plazas para ${next.personas} personas.`,
-        };
-      }
-    }
+
   }
   list[idx] = next;
   saveReservas(list);

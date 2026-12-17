@@ -6,7 +6,7 @@ export async function postReservaMutation(
   fallbackError = "No se pudo sincronizar la reserva.",
 ): Promise<ReservaMutationResult> {
   try {
-    const response = await fetch(url, {
+    const response = await fetchStaffReservation(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
@@ -19,4 +19,16 @@ export async function postReservaMutation(
   } catch {
     return { ok: false, error: fallbackError };
   }
+}
+
+/** One explicit staff confirmation per server-detected table conflict. */
+export async function fetchStaffReservation(url: string, init: RequestInit): Promise<Response> {
+  const initial = await fetch(url, init);
+  if (initial.status !== 409 || typeof init.body !== "string") return initial;
+  const result = await initial.clone().json().catch(() => null) as { requiereConfirmacion?: boolean; error?: string } | null;
+  if (!result?.requiereConfirmacion || !window.confirm(`${result.error ?? "Conflicto de mesas"}\n\n¿Continuar sin modificar las otras reservas?`)) return initial;
+  return fetch(url, {
+    ...init,
+    body: JSON.stringify({ ...JSON.parse(init.body), confirmarConflicto: true }),
+  });
 }

@@ -121,7 +121,7 @@
 .public-site .map-frame { border:0; min-height:440px; width:100%; height:100%; }
 @media(min-width:1600px) { .public-site .category-card { aspect-ratio:4/5; } }
 @media(max-width:1050px) { .public-site .public-links { gap:16px; }.public-site .category-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }.public-site .category-card { aspect-ratio:1; }.public-site .menu-summary { grid-template-columns:1fr 1fr; gap:30px 0; }.public-site .menu-summary-item:nth-child(3) { border-left:0; padding-left:0; }.public-site .signature-image { min-height:520px; }.public-site .hero-bottom { align-items:flex-start; flex-direction:column; gap:24px; }.public-site .public-footer { grid-template-columns:1fr 1fr; }.public-site .footer-meta { grid-column:1/-1; flex-direction:row; justify-content:space-between; align-items:center; } }
-@media(max-width:700px) {
+@media(max-width:760px) {
  .public-site { padding-bottom:calc(65px + env(safe-area-inset-bottom)); }
  .public-site .public-nav { grid-template-columns:1fr auto; min-height:74px; padding:16px 20px; }
  .public-site .public-wordmark { font-size:26px; }
@@ -187,4 +187,37 @@
 .public-site .category-sushi::before { background:linear-gradient(transparent 48%,rgba(48,35,30,.7)); }
 .public-site .about-banner { background-color:#101210; background-size:cover,auto 110%; background-repeat:no-repeat; background-position:center,right center; }
 .public-site .story-image { background-color:#eeeee5; background-repeat:no-repeat; background-size:contain; }
-@media(max-width:700px) { .public-site .home-hero { background-size:cover,auto 90%; background-position:center,center 25%; }.public-site .category-card { aspect-ratio:1; }.public-site .signature-image { min-height:390px; }.public-site .about-banner { background-size:cover,auto 100%; } }
+@media(max-width:760px) { .public-site .home-hero { background-size:cover,auto 90%; background-position:center,center 25%; }.public-site .category-card { aspect-ratio:1; }.public-site .signature-image { min-height:390px; }.public-site .about-banner { background-size:cover,auto 100%; } }
+
+/* Cartel de Navidad y Año Nuevo */
+.public-site .christmas-section { display:grid; grid-template-columns:minmax(0,460px) minmax(0,1fr); gap:clamp(28px,5vw,80px); align-items:center; background:#3b0d12; color:#f6ead2; }
+.public-site .christmas-poster { display:block; border-radius:6px; overflow:hidden; box-shadow:0 24px 60px rgba(0,0,0,.35); }
+.public-site .christmas-poster img { display:block; width:100%; height:auto; }
+.public-site .christmas-copy h2 { margin:12px 0 0; font-size:clamp(32px,3.6vw,56px); line-height:1.05; font-weight:400; color:#f3d48b; }
+.public-site .christmas-copy > p { max-width:520px; margin:20px 0 0; font-size:16px; line-height:1.7; }
+.public-site .christmas-copy ul { list-style:none; max-width:420px; margin:28px 0 0; padding:0; }
+.public-site .christmas-copy li { display:flex; justify-content:space-between; gap:16px; padding:12px 0; border-top:1px solid rgba(243,212,139,.25); font-size:15px; }
+.public-site .christmas-copy li span:last-child { color:#f3d48b; }
+.public-site .christmas-copy .christmas-price { margin:24px 0 28px; font-size:clamp(30px,3vw,44px); color:#f3d48b; }
+.public-site .christmas-copy .christmas-price small { font-size:14px; color:#f6ead2; }
+.public-site .christmas-copy .button { color:#f6ead2; border-color:#f3d48b; }
+@media (max-width:820px) { .public-site .christmas-section { grid-template-columns:1fr; } }
+
+.public-site .site-language {display:flex;flex-shrink:0;border:1px solid var(--line);border-radius:24px;padding:2px;background:#fff}
+[data-public-root] .site-language button {font:600 12px/1 Arial,sans-serif;cursor:pointer;padding:10px}
+[data-public-root] .site-language button[aria-pressed=true] {background:#593b37;color:white}
+@media(max-width:1050px) {
+  .public-site .nav-end {gap:10px}
+  .public-site .public-nav {gap:12px;grid-template-columns:auto 1fr auto}
+  .public-site .public-wordmark {justify-self:center}
+}
+@media(max-width:760px) {
+  .public-site .public-nav {grid-template-columns:1fr auto;padding-inline:14px}
+  .public-site .public-nav .public-wordmark {justify-self:start}
+  .public-site .public-links {display:none}
+  .public-site .public-menu {display:block}
+  .public-site .public-menu summary {display:flex;cursor:pointer;list-style:none}
+}
+@media(max-width:410px) {
+  .public-site .nav-end .nav-booking {display:none}
+}

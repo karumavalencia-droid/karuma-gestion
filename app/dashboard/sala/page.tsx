@@ -12,7 +12,7 @@ import { ReservasNav } from "@/components/reservas/ReservasNav";
 import { restaurantDate } from "@/lib/reservas/view-time";
 import { syncAndLoadReservas } from "@/lib/reservas/sync";
 import { getSupabaseClient } from "@/lib/supabase/client";
-import { postReservaMutation } from "@/lib/reservas/client-mutations";
+import { fetchStaffReservation, postReservaMutation } from "@/lib/reservas/client-mutations";
 import { getReservationGuests, isActiveReservation, isTableBlockReservation } from "@/lib/reservas/helpers";
 import { parseQuickReserva, nearestTimes } from "@/lib/reservas/quick-parse";
 import {
@@ -111,13 +111,14 @@ export default function SalaPage() {
     if (res && !res.ok) { aviso(res.error ?? "No se pudo actualizar."); return; }
     recalcMesas(loadReservas().filter((r) => r.fecha === fecha));
     if (url) {
-      const r = await postReservaMutation(url, body);
+      const mesaIds = body.estado === "sentada" ? loadReservas().find((r) => r.id === body.id)?.mesaIds.map((id) => Number(id.slice(1))) : undefined;
+      const r = await postReservaMutation(url, { ...body, ...(mesaIds ? { mesaIds } : {}) });
       if (!r.ok) { saveReservas(snapshot); recalcMesas(loadReservas().filter((x) => x.fecha === fecha)); aviso(r.error); return; }
     }
     aviso(ok);
     void reload();
   }
-  const sentar = (r: ReservaLocal) => mutar(() => sentarReserva(r.id), r.origen ? "/api/reservas/actualizar-estado" : null, { id: r.id, estado: "sentada" }, `${r.nombre} · en mesa`);
+  const sentar = (r: ReservaLocal) => mutar(() => sentarReserva(r.id, undefined, Boolean(r.origen)), r.origen ? "/api/reservas/actualizar-estado" : null, { id: r.id, estado: "sentada" }, `${r.nombre} · en mesa`);
   const liberar = (r: ReservaLocal) => mutar(() => liberarMesa(r.id), r.origen ? "/api/reservas/actualizar-estado" : null, { id: r.id, estado: "finished" }, `${mesaLabel(r.mesaIds)} libre`);
   const noShow = (r: ReservaLocal) => { if (window.confirm(`¿${r.nombre} (${r.hora}) no ha venido?`)) void mutar(() => updateEstado(r.id, "no-show"), r.origen ? "/api/reservas/actualizar-estado" : null, { id: r.id, estado: "no-show" }, "Marcado como no show"); };
 
@@ -127,7 +128,7 @@ export default function SalaPage() {
     if (!p || !(personas >= 1)) return;
     const hora = nowHora();
     const servicio = servicioParaHora(hora);
-    const res = await fetch("/api/reservas/crear", {
+    const res = await fetchStaffReservation("/api/reservas/crear", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ fecha: restaurantDate(), hora, servicio, personas, nombre: "Walk-In", telefono: "", notas: "", origen: "walkin", forceMesaIds: [m.numero] }),
     }).then((r) => r.json()).catch(() => ({ ok: false })) as { ok?: boolean; error?: string; reservaId?: string; mesaIds?: number[] };
@@ -394,7 +395,7 @@ function QuickBar({ fecha, onDone, aviso }: { fecha: string; onDone: (fecha?: st
     const servicio: ServicioLocal = servicioParaHora(p.time!);
     setEnviando(true);
     try {
-      const r = await fetch("/api/reservas/crear", {
+      const r = await fetchStaffReservation("/api/reservas/crear", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ fecha: fechaR, hora: p.time, servicio, personas: p.party, nombre: p.name, telefono: p.phone, notas: "", origen: "telefono", ...(p.durationMin ? { duracionMin: p.durationMin } : {}) }),
       });

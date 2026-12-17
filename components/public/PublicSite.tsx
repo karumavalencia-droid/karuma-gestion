@@ -1,3 +1,4 @@
+import ReservationLanguage from "@/app/reservas/ReservationLanguage";
 import "./public-site.css";
 import Link from "next/link";
 import { GoogleTagManager } from "./GoogleTagManager";
@@ -12,7 +13,7 @@ export const RESTAURANT = {
 const navItems = [
   ["Inicio", "/#inicio"],
   ["Nuestra carta", "/carta"],
-  ["Reservas", "/reservas"],
+  ["Precios", "/grupos"], ["Reservas", "/reservas"],
   ["El restaurante", "/restaurante"],
   ["Contacto", "/contacto"],
 ] as const;
@@ -21,12 +22,12 @@ export function PublicNav() {
   return (
     <header className="public-nav">
       <nav className="public-links" aria-label="Navegación principal">
-        <Link href="/carta">Carta</Link><Link href="/restaurante">Restaurante</Link><Link href="/contacto">Contacto</Link>
+        <Link href="/carta">Carta</Link><Link href="/grupos">Precios</Link><Link href="/restaurante">Restaurante</Link><Link href="/contacto">Contacto</Link>
       </nav>
       <Link href="/#inicio" className="public-wordmark" aria-label="Karuma Sushi & Grill, inicio">
         <span>karuma<small>SUSHI &amp; GRILL</small></span>
       </Link>
-      <div className="nav-end"><Link href="/reservas" className="nav-booking">Reservar <ArrowRight size={15} /></Link>
+      <div className="nav-end"><ReservationLanguage inline /><Link href="/reservas" className="nav-booking">Reservar <ArrowRight size={15} /></Link>
         <details className="public-menu"><summary aria-label="Abrir navegación"><Menu size={23} /></summary><nav aria-label="Menú móvil">{navItems.map(([label, href]) => <Link key={href} href={href}>{label}</Link>)}</nav></details>
       </div>
     </header>
@@ -47,7 +48,7 @@ export function PublicFooter() {
 }
 
 export function PublicShell({ children }: { children: React.ReactNode }) {
-  return <><GoogleTagManager /><div className="public-site"><a className="public-skip" href="#public-content">Saltar al contenido</a><PublicNav /><div id="public-content">{children}</div><PublicFooter /><nav className="mobile-public-nav" aria-label="Navegación rápida"><Link href="/#inicio"><House size={19} />Inicio</Link><Link href="/carta"><UtensilsCrossed size={19} />Carta</Link><Link href="/reservas"><CalendarDays size={19} />Reservar</Link><Link href="/contacto"><MapPin size={19} />Contacto</Link></nav></div></>;
+  return <><GoogleTagManager /><div className="public-site" data-public-root><a className="public-skip" href="#public-content">Saltar al contenido</a><PublicNav /><div id="public-content">{children}</div><PublicFooter /><nav className="mobile-public-nav" aria-label="Navegación rápida"><Link href="/#inicio"><House size={19} />Inicio</Link><Link href="/carta"><UtensilsCrossed size={19} />Carta</Link><Link href="/reservas"><CalendarDays size={19} />Reservar</Link><Link href="/contacto"><MapPin size={19} />Contacto</Link></nav></div></>;
 }
 
 export function ReservationCta({ label = "Reservar una mesa" }: { label?: string }) {
@@ -55,5 +56,5 @@ export function ReservationCta({ label = "Reservar una mesa" }: { label?: string
 }
 
 export function RestaurantDetails() {
-  return <div className="detail-grid"><div><MapPin size={20} /><div><strong>Estamos en el centro</strong><a href={RESTAURANT.maps}>{RESTAURANT.address}</a></div></div><div><Clock3 size={20} /><div><strong>Abiertos todos los días</strong><span>13:00–23:30</span></div></div><div><Sparkles size={20} /><div><strong>La experiencia Karuma</strong><span>Sushi libre a la carta y cocina a la brasa</span></div></div></div>;
+  return <div className="detail-grid"><div><MapPin size={20} /><div><strong>Estamos en el centro</strong><a href={RESTAURANT.maps}>{RESTAURANT.address}</a></div></div><div><Clock3 size={20} /><div><strong>Abiertos todos los días</strong><span>13:00–17:00 y 19:00–23:30</span></div></div><div><Sparkles size={20} /><div><strong>La experiencia Karuma</strong><span>Sushi libre a la carta y cocina a la brasa</span></div></div></div>;
 }

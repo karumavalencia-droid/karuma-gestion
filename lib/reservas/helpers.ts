@@ -34,11 +34,34 @@ const INACTIVE_STATUSES = new Set([
   "finalizado",
 ]);
 
+/**
+ * Additional active turns after the main booking on the floor-plan card.
+ * The selected plan time can point into an earlier or later part of the service.
+ */
+export function tableCardFollowUps<T extends { id: string; hora: string; estado: unknown }>(
+  agenda: readonly T[], shown: Pick<T, "id" | "hora"> | undefined, planTime: string,
+): T[] {
+  const cutoff = shown && shown.hora > planTime ? shown.hora : planTime;
+  return agenda
+    .filter((r) => r.id !== shown?.id && r.hora >= cutoff && isActiveReservation(r.estado))
+    .sort((a, b) => a.hora.localeCompare(b.hora));
+}
+
 export function normalizeReservationStatus(status: unknown): string {
   return String(status ?? "")
     .trim()
     .toLowerCase()
     .replace(/[\s-]+/g, "_");
+}
+
+/** Only canceled reservations are sent to the end of the staff list. */
+export function compareReservationListOrder(
+  a: { estado: string; hora: string; servicio: string },
+  b: { estado: string; hora: string; servicio: string },
+): number {
+  const canceled = (status: string) => ["cancelada", "cancelled", "canceled"].includes(normalizeReservationStatus(status));
+  return Number(canceled(a.estado)) - Number(canceled(b.estado))
+    || a.hora.localeCompare(b.hora) || a.servicio.localeCompare(b.servicio);
 }
 
 export function isActiveReservation(status: unknown): boolean {
@@ -117,4 +140,11 @@ export function countReservedTables(reservations: ReservationLike[]): number {
     (total, reservation) => total + getReservationTableIds(reservation).length,
     0,
   );
+}
+
+/** A name override is scoped to one reservation, never to the shared client profile. */
+export function normalizeReservationName(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const name = value.trim();
+  return name.length >= 1 && name.length <= 120 ? name : null;
 }

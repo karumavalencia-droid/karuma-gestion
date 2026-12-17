@@ -17,7 +17,7 @@ import type { HorarioDia, Mesa, Reserva, ReservasConfig } from "@/lib/reservas/t
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-const MAX_DIAS = 7;
+const MAX_DIAS = 30;
 
 function madridAhora() {
   const s = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Madrid", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date());
@@ -78,7 +78,7 @@ export async function GET(req: NextRequest) {
     }
     const config = horarioEfectivo(configData as ReservasConfig, h);
     const otras = ((reservas ?? []) as Reserva[]).filter((x) => x.id !== r.id);
-    const slots = calcularSlotsDisponibles(mesas as Mesa[], otras, config, fecha, servicio, personas)
+    const slots = calcularSlotsDisponibles(mesas as Mesa[], otras, config, fecha, servicio, personas, false)
       .map((s) => ({ ...s, disponible: s.disponible && minutosHasta(fecha, s.hora) >= LIMITE_CAMBIO_CLIENTE_MIN }));
     return NextResponse.json({ ok: true, slots });
   }
@@ -154,10 +154,10 @@ export async function POST(req: NextRequest) {
 
   // Si la misma mesa sigue libre en el nuevo horario y cabe, se conserva.
   const capacidadActual = (mesas as Mesa[]).filter((m) => r.mesa_ids.includes(m.id)).reduce((a, m) => a + m.capacidad, 0);
-  const ocupadas = mesasOcupadasEnSlot(otras, fecha, hora, duracion, config.turno_gap_min ?? 30);
+  const ocupadas = mesasOcupadasEnSlot(otras, fecha, hora, duracion, config.turno_gap_min ?? 30, servicio);
   const libreConMisMesas = r.mesa_ids.every((id) => !ocupadas.has(id));
   let mesaIds: number[] | null = r.mesa_ids.length && capacidadActual >= personas && libreConMisMesas ? r.mesa_ids : null;
-  if (!mesaIds) mesaIds = asignarMesa(mesas as Mesa[], otras, fecha, hora, duracion, personas, config);
+  if (!mesaIds) mesaIds = asignarMesa(mesas as Mesa[], otras, fecha, hora, duracion, personas, config, servicio);
   if (!mesaIds) return err("No queda mesa libre a esa hora. Prueba otra.", 409);
 
   const { error } = await sb.from("reservas").update({

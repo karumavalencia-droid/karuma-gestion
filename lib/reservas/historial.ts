@@ -31,7 +31,7 @@ export async function actorPersonal(req: NextRequest): Promise<string> {
 }
 
 const ESTADOS: Record<string, string> = {
-  Confirmada: "Reservada", Sentado: "En mesa", Finalizada: "Se fue", Cancelada: "Cancelada", NoShow: "No show", WalkIn: "Walk-in",
+  Confirmada: "Reservada", EnEspera: "En espera", Sentado: "En mesa", Finalizada: "Se fue", Cancelada: "Cancelada", NoShow: "No show", WalkIn: "Walk-in",
 };
 export function estadoLegible(e: string | null | undefined): string {
   return (e && ESTADOS[e]) || String(e ?? "");

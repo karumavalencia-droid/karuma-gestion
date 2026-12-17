@@ -1,18 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
-import type { EstadoReserva } from "@/lib/reservas/types";
+import { staffTableConflicts, staffTableIds } from "@/lib/reservas/staff-tables";
+import { canMoveReservation, isTableBlockReservation } from "@/lib/reservas/helpers";
+import type { EstadoReserva, Reserva } from "@/lib/reservas/types";
 import { isReservationStaffRequest } from "@/lib/reservas/security";
 import { actorPersonal, estadoLegible, registrarEvento } from "@/lib/reservas/historial";
 
-function mapLocalToSb(estado: string): EstadoReserva {
+function mapLocalToSb(estado: string): EstadoReserva | null {
   switch (estado) {
     case "confirmada":  return "Confirmada";
+    case "llegada":     return "EnEspera";
     case "sentada":     return "Sentado";
     case "finished":    return "Finalizada";
     case "cancelada":   return "Cancelada";
     case "no-show":     return "NoShow";
     case "walkin":      return "WalkIn";
-    default:            return "Confirmada";
+    default:            return null;
   }
 }
 
@@ -20,38 +23,72 @@ export async function POST(req: NextRequest) {
   if (!(await isReservationStaffRequest(req))) {
     return NextResponse.json({ error: "No autorizado" }, { status: 401 });
   }
-  const { id, estado } = await req.json() as { id: string; estado: string };
+  const { id, estado, mesaIds, confirmarConflicto } = await req.json() as { id: string; estado: string; mesaIds?: unknown; confirmarConflicto?: boolean };
   if (!id || !estado) return NextResponse.json({ error: "id y estado requeridos" }, { status: 400 });
 
   const sb = getSupabaseAdmin();
   if (!sb) return NextResponse.json({ ok: false, error: "no admin" });
 
   const nuevoEstado = mapLocalToSb(estado);
+  if (!nuevoEstado) return NextResponse.json({ error: "Estado no válido" }, { status: 400 });
 
   const { data: actual } = await sb
     .from("reservas")
-    .select("estado, cliente_id")
+    .select("*")
     .eq("id", id)
     .single();
+
+  if (!actual) return NextResponse.json({ ok: false, error: "Reserva no encontrada" }, { status: 404 });
+  if (nuevoEstado === "EnEspera" && (isTableBlockReservation(actual) || !["Confirmada", "EnEspera"].includes(actual.estado))) {
+    return NextResponse.json({ ok: false, error: "Esta reserva no puede pasar a En espera" }, { status: 409 });
+  }
+
+  let assigned: number[] | undefined;
+  if (nuevoEstado === "Sentado" || nuevoEstado === "WalkIn") {
+    const reserva = actual as Reserva;
+    if (isTableBlockReservation(reserva) || !canMoveReservation(reserva.estado)) {
+      return NextResponse.json({ error: "Esta reserva no se puede sentar" }, { status: 409 });
+    }
+    const ids = staffTableIds(typeof mesaIds === "undefined" ? reserva.mesa_ids : mesaIds);
+    if (!ids) return NextResponse.json({ error: "Selecciona la mesa donde se sentará al cliente" }, { status: 400 });
+    const [{ data: tables, error: tableError }, { data: bookings, error: bookingError }] = await Promise.all([
+      sb.from("mesas").select("id").eq("activa", true).in("id", ids),
+      sb.from("reservas").select("*").eq("fecha", reserva.fecha).eq("servicio", reserva.servicio),
+    ]);
+    if (tableError || bookingError) return NextResponse.json({ error: "No se pudieron validar las mesas" }, { status: 500 });
+    if (tables?.length !== ids.length) return NextResponse.json({ error: "Mesa no válida" }, { status: 400 });
+    const horaMadrid = new Intl.DateTimeFormat("es-ES", { timeZone: "Europe/Madrid", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date());
+    if (staffTableConflicts((bookings ?? []) as Reserva[], reserva.fecha, reserva.servicio, horaMadrid, 15, ids, reserva.id, true) && confirmarConflicto !== true) {
+      return NextResponse.json({ error: "La mesa sigue ocupada o bloqueada.", requiereConfirmacion: true }, { status: 409 });
+    }
+    assigned = ids;
+  }
 
   const seatedAtUpdate =
     nuevoEstado === "Sentado" || nuevoEstado === "WalkIn"
       ? { seated_at: new Date().toISOString() }
-      : nuevoEstado === "Confirmada"
+      : nuevoEstado === "Confirmada" || nuevoEstado === "EnEspera"
         ? { seated_at: null }
         : {};
 
-  const { error } = await sb
+  const { data: saved, error } = await sb
     .from("reservas")
-    .update({ estado: nuevoEstado, ...seatedAtUpdate })
-    .eq("id", id);
+    .update({
+      estado: nuevoEstado,
+      ...seatedAtUpdate,
+      ...(assigned ? { mesa_ids: assigned } : {}),
+      ...(nuevoEstado === "Finalizada" ? { finished_at: new Date().toISOString() } : {}),
+    })
+    .eq("id", id).eq("updated_at", actual.updated_at)
+    .select("id").maybeSingle();
+  if (error) return NextResponse.json({ ok: false, error: "No se pudo actualizar la reserva" }, { status: 500 });
+  if (!saved) return NextResponse.json({ ok: false, error: "La reserva cambió. Actualiza el tablero e inténtalo de nuevo." }, { status: 409 });
 
-  if (error) return NextResponse.json({ ok: false, error: error.message });
-  if (actual?.estado !== nuevoEstado) {
+  if (actual?.estado !== nuevoEstado || assigned) {
     await registrarEvento(sb, {
       reservaId: id,
       accion: nuevoEstado === "Cancelada" ? "cancelada" : "estado",
-      detalle: `${estadoLegible(actual?.estado)} → ${estadoLegible(nuevoEstado)}`,
+      detalle: `${estadoLegible(actual?.estado)} → ${estadoLegible(nuevoEstado)}${assigned ? ` · mesa ${assigned.join("+")}` : ""}${confirmarConflicto === true ? " · conflicto confirmado" : ""}`,
       actor: await actorPersonal(req),
     });
   }

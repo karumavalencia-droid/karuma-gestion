@@ -1,11 +1,17 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
+import { compareReservationListOrder, tableCardFollowUps } from "../lib/reservas/helpers";
 import {
   getMesasConEstado,
+  loadMesas,
+  canonicalMesaIds,
+  cambiarMesas,
   saveReservas,
   createTableBlock,
   createReserva,
   editReserva,
+  renombrarReserva,
+  updateEstado,
   loadReservas,
   servicioParaHora,
   storeCreatedReservation,
@@ -180,4 +186,79 @@ test("historical occupancy does not round a later arrival back into an earlier s
   saveReservas(loadReservas().map(r => ({ ...r, seatedAt: "2026-08-26T17:37:00Z" })));
   assert.equal(getMesasConEstado("2026-08-26", "cena", "19:30").find(m => m.id === "T1")?.status, "available");
   assert.equal(getMesasConEstado("2026-08-26", "cena", "19:45").find(m => m.id === "T1")?.status, "occupied");
+});
+
+test("renaming a reservation only changes that reservation even with a shared phone", () => {
+  const fecha = futureDate();
+  const common = { fecha, hora: "19:00", servicio: "cena" as const, personas: 2, telefono: "600000001", nombre: "Nombre común", origen: "online" as const };
+  storeCreatedReservation({ ...common, id: "booking-a", mesaIds: ["T1"] });
+  storeCreatedReservation({ ...common, id: "booking-b", mesaIds: ["T2"] });
+  assert.equal(renombrarReserva("booking-a", "  Ana López  ").ok, true);
+  assert.equal(renombrarReserva("booking-b", "  ").ok, false);
+  assert.equal(loadReservas().find((r) => r.id === "booking-a")?.nombre, "Ana López");
+  assert.equal(loadReservas().find((r) => r.id === "booking-b")?.nombre, "Nombre común");
+});
+
+test("En espera does not seat the guest and preserves the reserved table", () => {
+  const fecha = futureDate();
+  storeCreatedReservation({
+    id: "arrived", fecha, hora: "19:00", servicio: "cena", personas: 2,
+    mesaIds: ["T1"], nombre: "Ana", origen: "online",
+  });
+  updateEstado("arrived", "llegada");
+  const booking = loadReservas().find((r) => r.id === "arrived");
+  assert.equal(booking?.estado, "llegada");
+  assert.equal(booking?.seatedAt, undefined);
+  assert.deepEqual(booking?.mesaIds, ["T1"]);
+  assert.equal(getMesasConEstado(fecha, "cena", "19:00").find((m) => m.id === "T1")?.status, "reserved");
+});
+
+test("the reservations list sorts canceled bookings last without hiding them or reordering other statuses", () => {
+  const rows = [
+    { id: "canceled-later", estado: "cancelada", hora: "13:15", servicio: "comida" },
+    { id: "confirmed-evening", estado: "confirmada", hora: "19:00", servicio: "cena" },
+    { id: "canceled-first", estado: "Cancelada", hora: "13:00", servicio: "comida" },
+    { id: "no-show", estado: "no-show", hora: "14:00", servicio: "comida" },
+    { id: "confirmed-first", estado: "confirmada", hora: "13:00", servicio: "comida" },
+  ];
+  assert.deepEqual([...rows].sort(compareReservationListOrder).map((r) => r.id),
+    ["confirmed-first", "no-show", "confirmed-evening", "canceled-first", "canceled-later"]);
+});
+
+test("T21 replaces stale tablet T28 and legacy bookings still mark the same table", () => {
+  localStorage.setItem("karuma_tables_v4", JSON.stringify([
+    { id: "T28", numero: 28, capacidad: 2, zona: "Interior" },
+  ]));
+  assert.deepEqual(loadMesas().map((m) => m.numero), Array.from({ length: 21 }, (_, i) => i + 1));
+  assert.deepEqual(canonicalMesaIds(["T28", "T12", "T64", "T21"]), ["T21", "T12"]);
+
+  const fecha = futureDate();
+  const booking = createReserva(reservaInput({ fecha, forceMesaIds: ["T21"] }));
+  assert.ok(booking.ok);
+  saveReservas([{ ...booking.reserva, mesaIds: ["T64"] }]);
+  assert.equal(getMesasConEstado(fecha, "comida", "13:45").find((m) => m.id === "T21")?.reserva?.id, booking.reserva.id);
+});
+
+test("staff can block T21 and move a reservation to it after the block is canceled", () => {
+  const fecha = futureDate();
+  const block = createTableBlock({ fecha, hora: "13:30", servicio: "comida", duracionMin: 90, mesaIds: ["T21"] });
+  assert.ok(block.ok);
+  const booking = createReserva(reservaInput({ fecha }));
+  assert.ok(booking.ok);
+  updateEstado(block.reserva.id, "cancelada");
+  assert.ok(cambiarMesas(booking.reserva.id, ["T21"]).ok);
+  assert.deepEqual(loadReservas().find((r) => r.id === booking.reserva.id)?.mesaIds, ["T21"]);
+});
+
+test("floor-plan cards show the next turn time and party size without repeating the current booking", () => {
+  const current = { id: "in-service", hora: "13:07", estado: "walkin", personas: 7 };
+  const future = { id: "next", hora: "15:15", estado: "confirmada", personas: 2 };
+  const later = { id: "third", hora: "16:00", estado: "confirmada", personas: 4 };
+  const canceled = { id: "canceled", hora: "14:30", estado: "cancelada", personas: 3 };
+  const earlier = { id: "earlier", hora: "13:30", estado: "confirmada", personas: 1 };
+  const agenda = [later, current, canceled, earlier, future];
+  assert.deepEqual(tableCardFollowUps(agenda, current, "14:00").map((r) => [r.hora, r.personas]),
+    [["15:15", 2], ["16:00", 4]]);
+  assert.deepEqual(tableCardFollowUps(agenda, future, "14:00"), [later]);
+  assert.deepEqual(tableCardFollowUps(agenda, later, "16:00"), []);
 });

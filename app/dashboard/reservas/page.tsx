@@ -1,5 +1,6 @@
 "use client";
 
+import { fetchStaffReservation } from "@/lib/reservas/client-mutations";
 import { restaurantDate } from "@/lib/reservas/view-time";
 import { useEffect, useState, useCallback } from "react";
 import { Plus, Search, AlertCircle, X, CheckCircle, RefreshCw, Printer, Clock, Mail, MessageCircle } from "lucide-react";
@@ -8,6 +9,7 @@ import { ResumenServicios } from "@/components/reservas/ResumenServicios";
 import { TimeSlotPicker } from "@/components/reservas/TimeSlotPicker";
 import {
   canMoveReservation,
+  compareReservationListOrder,
   countReservedTables,
   getReservationGuests,
   getReservationService,
@@ -25,6 +27,7 @@ import {
   cambiarMesas,
   mesasDisponiblesParaCambio,
   desplazarReserva,
+  renombrarReserva,
   getMesasConEstado,
   slotsPlano,
   defaultHoraPlano,
@@ -55,7 +58,7 @@ import { MesCalendar } from "./MesCalendar";
 const ESTADO_STYLE: Record<EstadoLocal, { bg: string; text: string; label: string }> = {
   pendiente:  { bg: "bg-yellow-100",  text: "text-yellow-700",  label: "Pendiente"  },
   confirmada: { bg: "bg-emerald-100", text: "text-emerald-700", label: "Confirmada" },
-  llegada:    { bg: "bg-purple-100",  text: "text-purple-700",  label: "Llegada"    },
+  llegada:    { bg: "bg-pink-100",    text: "text-pink-800",    label: "En espera"  },
   sentada:    { bg: "bg-emerald-700", text: "text-white",       label: "En mesa"    },
   walkin:     { bg: "bg-emerald-700", text: "text-white",       label: "Walk-In"    },
   finished:   { bg: "bg-gray-100",    text: "text-gray-500",    label: "Finalizada" },
@@ -92,7 +95,7 @@ function autoServicio(): ServicioLocal {
 function toMin(hora: string) { const [h, m] = hora.split(":").map(Number); return h * 60 + m; }
 
 function canMoveLocalReservation(reserva: ReservaLocal): boolean {
-  return !isTableBlockReservation(reserva) && canMoveReservation(reserva.estado) && reserva.mesaIds.length > 0;
+  return !isTableBlockReservation(reserva) && canMoveReservation(reserva.estado);
 }
 
 function duracionBloqueoLabel(minutos?: number) {
@@ -256,6 +259,9 @@ export default function ReservasPage() {
   const [horaPanel, setHoraPanel] = useState(() => defaultHoraPlano(getSharedFecha(), "cena"));
 
   const [toast, setToast] = useState("");
+  const [renameR, setRenameR] = useState<ReservaLocal | null>(null);
+  const [renameName, setRenameName] = useState("");
+  const [renameSaving, setRenameSaving] = useState(false);
   const [cancelId, setCancelId] = useState<string | null>(null);
   const [confirmationSendingId, setConfirmationSendingId] = useState<string | null>(null);
   const [reviewSendingId, setReviewSendingId] = useState<string | null>(null);
@@ -328,6 +334,7 @@ export default function ReservasPage() {
   const [changeErr, setChangeErr] = useState("");
 
   const showToast = (msg: string) => { setToast(msg); setTimeout(() => setToast(""), 3000); };
+
   const selectVistaServicio = (servicio: VistaServicio) => {
     setVistaServicio(servicio);
     if (servicio === "comida" || servicio === "cena") {
@@ -407,7 +414,7 @@ export default function ReservasPage() {
     if (horaInicio && toMin(r.hora) < toMin(horaInicio)) return false;
     if (horaFin   && toMin(r.hora) > toMin(horaFin))     return false;
     return true;
-  }).sort((a, b) => a.hora.localeCompare(b.hora) || a.servicio.localeCompare(b.servicio));
+  }).sort(compareReservationListOrder);
 
   // ── Actions ────────────────────────────────────────────────────────────────
   async function handleResendConfirmation(r: ReservaLocal) {
@@ -502,16 +509,32 @@ export default function ReservasPage() {
     }
   }
 
+  async function submitRename() {
+    if (!renameR || renameSaving) return;
+    const current = renameR;
+    setRenameSaving(true);
+    try {
+      const ok = await mutateLocal(() => renombrarReserva(current.id, renameName), current.origen ? () => fetchStaffReservation("/api/reservas/actualizar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "renombrar", id: current.id, nombre: renameName.trim() }),
+      }) : null, "Nombre de la reserva actualizado");
+      if (ok) setRenameR(null);
+    } finally {
+      setRenameSaving(false);
+    }
+  }
+
   async function handleEstado(r: ReservaLocal, estado: EstadoLocal) {
     setCancelId(null);
-    await mutateLocal(() => updateEstado(r.id, estado), r.origen ? () => fetch("/api/reservas/actualizar-estado", {
+    await mutateLocal(() => updateEstado(r.id, estado), r.origen ? () => fetchStaffReservation("/api/reservas/actualizar-estado", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id: r.id, estado }),
       }) : null, "Estado actualizado");
   }
 
   async function handleLiberar(r: ReservaLocal) {
-    await mutateLocal(() => liberarMesa(r.id), r.origen ? () => fetch("/api/reservas/actualizar-estado", {
+    await mutateLocal(() => liberarMesa(r.id), r.origen ? () => fetchStaffReservation("/api/reservas/actualizar-estado", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id: r.id, estado: "finished" }),
       }) : null, "Mesa liberada");
@@ -524,7 +547,7 @@ export default function ReservasPage() {
       // Esperar la respuesta antes de recargar: si no, la sincronización lee el
       // estado antiguo de Supabase y revierte el cambio local.
       try {
-        await fetch("/api/reservas/actualizar-estado", {
+        await fetchStaffReservation("/api/reservas/actualizar-estado", {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ id: r.id, estado: "confirmada" }),
         });
@@ -537,9 +560,9 @@ export default function ReservasPage() {
   async function submitSeat() {
     if (!seatR) return;
     const current = seatR;
-    const ok = await mutateLocal(() => sentarReserva(current.id, seatIds.length ? seatIds : undefined), current.origen ? () => fetch("/api/reservas/actualizar-estado", {
+    const ok = await mutateLocal(() => sentarReserva(current.id, seatIds.length ? seatIds : undefined, Boolean(current.origen)), current.origen ? () => fetchStaffReservation("/api/reservas/actualizar-estado", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: current.id, estado: "sentada" }),
+        body: JSON.stringify({ id: current.id, estado: "sentada", mesaIds: loadReservas().find((r) => r.id === current.id)?.mesaIds.map((id) => Number(id.slice(1))) }),
       }) : null, "Cliente sentado");
     if (ok) setSeatR(null);
   }
@@ -550,7 +573,7 @@ export default function ReservasPage() {
   async function submitDesplazar() {
     if (!desplazarR || !despHora) return;
     const current = desplazarR;
-    const ok = await mutateLocal(() => desplazarReserva(current.id, despHora, despFecha !== current.fecha ? despFecha : undefined), current.origen ? () => fetch("/api/reservas/actualizar", {
+    const ok = await mutateLocal(() => desplazarReserva(current.id, despHora, despFecha !== current.fecha ? despFecha : undefined, Boolean(current.origen)), current.origen ? () => fetchStaffReservation("/api/reservas/actualizar", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "editar",
@@ -567,7 +590,7 @@ export default function ReservasPage() {
     if (!changeR) return;
     if (!changeIds.length) { setChangeErr("Selecciona al menos una mesa."); return; }
     const current = changeR;
-    const ok = await mutateLocal(() => cambiarMesas(current.id, changeIds), current.origen ? () => fetch("/api/reservas/actualizar", {
+    const ok = await mutateLocal(() => cambiarMesas(current.id, changeIds), current.origen ? () => fetchStaffReservation("/api/reservas/actualizar", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -594,7 +617,7 @@ export default function ReservasPage() {
     if (!nTelefono.trim()) { setNError("El teléfono es obligatorio para sincronizar la reserva."); return; }
 
     try {
-      const response = await fetch("/api/reservas/crear", {
+      const response = await fetchStaffReservation("/api/reservas/crear", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -658,7 +681,7 @@ export default function ReservasPage() {
     setWError("");
     if (wPersonas < 1) { setWError("Indica el número de personas."); return; }
     try {
-      const response = await fetch("/api/reservas/crear", {
+      const response = await fetchStaffReservation("/api/reservas/crear", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -710,7 +733,7 @@ export default function ReservasPage() {
     setBlockSaving(true);
     setBlockError("");
     try {
-      const response = await fetch("/api/reservas/crear", {
+      const response = await fetchStaffReservation("/api/reservas/crear", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -788,7 +811,7 @@ export default function ReservasPage() {
     if (!wiInlineMesaIds.length) { setWiInlineError("Selecciona al menos una mesa"); return; }
     setWiInlineError("");
     try {
-      const response = await fetch("/api/reservas/crear", {
+      const response = await fetchStaffReservation("/api/reservas/crear", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -987,6 +1010,7 @@ export default function ReservasPage() {
             { val: "" as const,   label: "Todas"      },
             { val: "confirmada",  label: "Confirmadas" },
             { val: "pendiente",   label: "Pendientes"  },
+            { val: "llegada",     label: "En espera"   },
             { val: "sentada",     label: "En mesa"     },
             { val: "walkin",      label: "Walk-In"     },
             { val: "finished",    label: "Finalizadas" },
@@ -1032,7 +1056,8 @@ export default function ReservasPage() {
             {filtradas.map((r) => {
               const isBlock = isTableBlockReservation(r);
               const st = isBlock ? BLOCK_ESTADO_STYLE : ESTADO_STYLE[r.estado];
-              const mesa = mesaLabel(r.mesaIds);
+              const mesa = r.origen === "online" && isActiveReservation(r.estado) && !r.mesaIds.length
+                ? "Pendiente de asignar mesa" : mesaLabel(r.mesaIds);
               const isAct = isActiveReservation(r.estado);
               const canMove = canMoveLocalReservation(r);
               const canReview = !isBlock && canRequestReview(r);
@@ -1040,7 +1065,7 @@ export default function ReservasPage() {
               const canConfirmationEmail = !isBlock && Boolean(r.email) && (r.estado === "pendiente" || r.estado === "confirmada");
               const confirmationSent = Boolean(r.confirmationEmailSentAt);
               const reviewSent = Boolean(r.reviewEmailSentAt);
-              const showActions = isAct || canReview || canWhats || reviewSent || canConfirmationEmail;
+              const showActions = !isBlock || isAct;
               const visitas = isBlock ? 0 : getVisitasCliente(r.telefono);
               return (
                 <div key={r.id} className="rounded-xl border border-gray-200 bg-white px-3 py-2.5 shadow-sm">
@@ -1052,6 +1077,9 @@ export default function ReservasPage() {
                         <span className="text-sm font-semibold">{isBlock ? duracionBloqueoLabel(r.duracionMin) : `${r.personas} pax`}</span>
                         <span className="text-sm font-bold text-karuma-600">{mesa}</span>
                         <span className={`rounded-full px-2 py-1 text-xs font-bold ${st.bg} ${st.text}`}>{st.label}</span>
+                        {isAct && !isBlock && r.attendanceConfirmedAt && (
+                          <span className="rounded-full bg-emerald-100 px-2 py-1 text-xs font-bold text-emerald-800">Asistencia confirmada</span>
+                        )}
                         {vistaServicio === "dia" && <span className="text-xs text-gray-500">{r.servicio}</span>}
                         {visitas > 1 && <span className="text-xs text-blue-600" title="Visitas">{visitas} visitas</span>}
                       </div>
@@ -1094,10 +1122,10 @@ export default function ReservasPage() {
                                 Confirmar
                               </button>
                             )}
-                            {r.estado === "confirmada" && (
+                            {(r.estado === "confirmada" || r.estado === "pendiente") && (
                               <button onClick={() => handleEstado(r, "llegada")}
-                                className="rounded-lg bg-purple-700 px-2.5 py-1 text-xs font-semibold text-purple-200 hover:bg-purple-600">
-                                Llegada
+                                className="rounded-lg bg-pink-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-pink-600">
+                                En espera
                               </button>
                             )}
                             {r.estado === "llegada" && (
@@ -1154,6 +1182,12 @@ export default function ReservasPage() {
                               </div>
                             </details>
                           </>
+                        )}
+                        {!isBlock && (
+                          <button type="button" onClick={() => { setRenameR(r); setRenameName(r.nombre); }}
+                            className="rounded-lg bg-gray-100 px-2.5 py-1 text-xs font-semibold text-gray-700 hover:bg-gray-200">
+                            Editar nombre
+                          </button>
                         )}
                         {canConfirmationEmail && (
                           <button
@@ -1742,6 +1776,18 @@ export default function ReservasPage() {
         </div>
       </Modal>
 
+      <Modal open={!!renameR} title="Editar nombre" onClose={() => { if (!renameSaving) setRenameR(null); }}>
+        <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); void submitRename(); }}>
+          <Field label="Nombre de esta reserva">
+            <input autoFocus required maxLength={120} value={renameName} onChange={(event) => setRenameName(event.target.value)} className={inp} />
+          </Field>
+          <button type="submit" disabled={renameSaving || !renameName.trim()}
+            className="w-full rounded-xl bg-karuma-600 py-3 font-bold text-white disabled:opacity-50">
+            {renameSaving ? "Guardando…" : "Guardar nombre"}
+          </button>
+        </form>
+      </Modal>
+
       {/* ── Sentar modal ──────────────────────────────────────────────────────── */}
       <Modal open={!!seatR} title="Sentar cliente" onClose={() => setSeatR(null)}>
         {seatR && (
@@ -1788,7 +1834,7 @@ export default function ReservasPage() {
               </p>
             )}
             <button onClick={() => submitChange()}
-              disabled={!changeIds.length || capacidad < changeR.personas}
+              disabled={!changeIds.length}
               className="w-full rounded-xl bg-emerald-700 py-3 font-bold text-white hover:bg-emerald-600 disabled:cursor-not-allowed disabled:bg-gray-300">
               Guardar cambio
             </button>
