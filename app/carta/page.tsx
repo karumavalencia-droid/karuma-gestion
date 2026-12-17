@@ -1,5 +1,6 @@
 "use client";
 
+import ReservationLanguage from "@/app/reservas/ReservationLanguage";
 import Link from "next/link";
 import { ChevronDown, ArrowRight } from "lucide-react";
 import { useState } from "react";
@@ -9,18 +10,19 @@ export default function CartaPage() {
   const [abierta, setAbierta] = useState<string | null>(CARTA[0]?.cat ?? null);
 
   return (
-    <div className="mx-auto min-h-[100dvh] max-w-6xl px-4 py-5 sm:px-6 lg:px-8">
+    <div data-public-root className="mx-auto min-h-[100dvh] max-w-6xl px-4 py-5 sm:px-6 lg:px-8">
       <header className="flex items-center justify-between border-b border-[#ddd4c1] pb-5">
         <Link href="/" className="flex items-center gap-2 text-stone-900" aria-label="Karuma Sushi & Grill, inicio">
-          <span className="grid h-9 w-9 place-items-center rounded-full bg-[#263f35] font-serif text-lg text-white">K</span>
-          <span className="font-semibold tracking-[0.16em]">karuma<small className="ml-2 text-[0.6rem] tracking-[0.22em] text-stone-500">SUSHI &amp; GRILL</small></span>
+          <span className="hidden sm:grid h-9 w-9 place-items-center rounded-full bg-[#263f35] font-serif text-lg text-white">K</span>
+          <span className="font-semibold tracking-[0.16em]">karuma<small className="hidden lg:inline ml-2 text-[0.6rem] tracking-[0.22em] text-stone-500">SUSHI &amp; GRILL</small></span>
         </Link>
-        <nav className="hidden items-center gap-5 text-sm text-stone-600 sm:flex">
+        <ReservationLanguage inline />
+        <nav className="hidden items-center gap-5 text-sm text-stone-600 lg:flex">
           <Link href="/#inicio" className="hover:text-stone-900">Inicio</Link>
           <Link href="/carta" className="font-semibold text-stone-900">Nuestra carta</Link>
           <Link href="/reservas" className="hover:text-stone-900">Reservas</Link>
         </nav>
-        <Link href="/reservas" className="rounded-full bg-[#263f35] px-4 py-2 text-sm font-semibold text-white">Reservar</Link>
+        <Link href="/reservas" className="rounded-full bg-[#263f35] px-2 sm:px-4 py-2 text-sm font-semibold text-white">Reservar</Link>
       </header>
 
       <main>

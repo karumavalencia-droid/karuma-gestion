@@ -34,6 +34,19 @@ const INACTIVE_STATUSES = new Set([
   "finalizado",
 ]);
 
+/**
+ * Additional active turns after the main booking on the floor-plan card.
+ * The selected plan time can point into an earlier or later part of the service.
+ */
+export function tableCardFollowUps<T extends { id: string; hora: string; estado: unknown }>(
+  agenda: readonly T[], shown: Pick<T, "id" | "hora"> | undefined, planTime: string,
+): T[] {
+  const cutoff = shown && shown.hora > planTime ? shown.hora : planTime;
+  return agenda
+    .filter((r) => r.id !== shown?.id && r.hora >= cutoff && isActiveReservation(r.estado))
+    .sort((a, b) => a.hora.localeCompare(b.hora));
+}
+
 export function normalizeReservationStatus(status: unknown): string {
   return String(status ?? "")
     .trim()

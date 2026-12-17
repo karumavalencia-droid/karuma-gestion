@@ -12,7 +12,7 @@ import {
 
 export const RESERVAS_KEY = "karuma_reservas_v1";
 export const CLIENTES_KEY = "karuma_clientes_v1";
-export const TABLES_KEY   = "karuma_tables_v4"; // v4: 21 mesas (vuelve T28), zonas Terraza/Privado
+export const TABLES_KEY   = "karuma_tables_v5"; // v5: T21 reemplaza la entrada antigua T28
 export const HORARIO_KEY  = "karuma_horario_v1";
 export const ESPERA_KEY   = "karuma_espera_v1";
 export const RESERVAS_CONFIG_KEY = "karuma_reservas_config_v1";
@@ -49,7 +49,7 @@ export type ServicioLocal = "comida" | "cena";
 export type TipoReserva = "reservation" | "walk_in" | "table_block";
 
 export interface MesaLocal {
-  id: string;       // 'T1'..'T20' + 'T28'
+  id: string;       // 'T1'..'T21'
   numero: number;
   capacidad: number;
   zona: string;
@@ -146,7 +146,7 @@ export const MESAS_SEED: MesaLocal[] = [
   { id: "T18", numero: 18, capacidad: 2, zona: "Privado" },
   { id: "T19", numero: 19, capacidad: 2, zona: "Privado" },
   { id: "T20", numero: 20, capacidad: 4, zona: "Privado" },
-  { id: "T28", numero: 28, capacidad: 2, zona: "Interior" },
+  { id: "T21", numero: 21, capacidad: 2, zona: "Interior" },
 ];
 
 // ─── Storage helpers ──────────────────────────────────────────────────────────
@@ -166,8 +166,18 @@ export function loadMesas(): MesaLocal[] {
   return stored;
 }
 
+// The same physical table was stored as its old display number (28) or
+// database ID (64). Read old cached/history data without losing table groups.
+export function canonicalMesaIds(ids: string[]): string[] {
+  return [...new Set(ids.map((id) => id === "T28" || id === "T64" ? "T21" : id))];
+}
+
 export function loadReservas(): ReservaLocal[] {
-  return read<ReservaLocal[]>(RESERVAS_KEY, []);
+  return read<ReservaLocal[]>(RESERVAS_KEY, []).map((r) =>
+    r.mesaIds.some((id) => id === "T28" || id === "T64")
+      ? { ...r, mesaIds: canonicalMesaIds(r.mesaIds) }
+      : r,
+  );
 }
 export function saveReservas(data: ReservaLocal[]) { write(RESERVAS_KEY, data); }
 

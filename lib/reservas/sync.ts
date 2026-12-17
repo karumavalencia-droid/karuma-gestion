@@ -6,6 +6,7 @@
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { isTableBlockReservation, stripTableBlockNotes } from "@/lib/reservas/helpers";
 import {
+  canonicalMesaIds,
   loadReservas,
   saveReservas,
   type ReservaLocal,
@@ -48,7 +49,7 @@ function mapSbRow(r: SbRow): ReservaLocal {
     duracionMin: r.duracion_min as number,
     servicio: r.servicio as ServicioLocal,
     personas: isBlock ? 0 : r.personas as number,
-    mesaIds: ((r.mesa_ids as number[]) ?? []).map((n) => `T${n}`),
+    mesaIds: canonicalMesaIds(((r.mesa_ids as number[]) ?? []).map((n) => `T${n}`)),
     nombre: isBlock ? "Bloqueo mesa" : (r.nombre_reserva as string | null) ?? cliente.nombre ?? "Online",
     telefono: isBlock ? "" : cliente.telefono ?? "",
     email: cliente.email ?? null,

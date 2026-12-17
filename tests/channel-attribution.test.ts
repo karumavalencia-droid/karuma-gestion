@@ -1,0 +1,50 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { NextRequest } from "next/server";
+import { createSessionToken } from "../lib/auth/session";
+import {GET,POST} from "../app/api/profit/attribution/route";
+import {getSource, validSource} from "../lib/marketing/source";
+import {bookingOrigin,consent,confirmed,pageView} from "../components/public/measurement";
+
+test("source buckets reject arbitrary referrers and sensitive values",()=>{
+  assert.equal(getSource("?gclid=abcdefghi",""),"google_ads");
+  assert.equal(getSource("?utm_source=google&utm_medium=cpc",""),"google_ads");
+  assert.equal(getSource("?utm_source=gbp",""),"google_maps");
+  assert.equal(getSource("","https://www.google.es/search?q=foo"),"organic_search");
+  assert.equal(getSource("","https://instagram.com.example.org"),"other");
+  assert.equal(getSource("","https://chatgpt.com/"),"ai");
+  assert.equal(validSource("name@example.com"),false);
+});
+test("consented journey persists channel through booking, clears on rejection and expires",()=>{
+  const storage=new Map<string,string>();
+  const api={getItem:(k:string)=>storage.get(k),setItem:(k:string,v:string)=>storage.set(k,v),removeItem:(k:string)=>storage.delete(k)};
+  const loc={hostname:"www.karuma.es",pathname:"/carta",origin:"https://www.karuma.es",search:"?gclid=private123"};
+  const dataLayer:unknown[]=[];
+  Object.assign(globalThis,{localStorage:api,sessionStorage:api,location:loc,document:{referrer:""},window:{dataLayer}});
+  assert.equal(bookingOrigin(),undefined);
+  consent(true);pageView();
+  loc.pathname="/reservas";loc.search="";pageView();
+  assert.equal(bookingOrigin(),"google_ads");
+  confirmed({ok:true,reservaId:"private-id"});
+  confirmed({ok:true,reservaId:"private-id"});
+  assert.equal(dataLayer.length,3);
+  assert.doesNotMatch(JSON.stringify(dataLayer),/private/);
+  storage.set("karuma.origin","1:google_ads");
+  assert.equal(bookingOrigin(),"direct_unknown");
+  consent(false);
+  assert.equal(storage.has("karuma.origin"),false);
+  assert.equal(bookingOrigin(),undefined);
+});
+test("owner session, validated inputs, same-origin writes only",async()=>{
+ process.env.KARUMA_AUTH_SECRET="attribution-only-test";
+ process.env.NEXT_PUBLIC_SUPABASE_URL="https://test.supabase.co";
+ process.env.SUPABASE_SERVICE_ROLE_KEY="test";
+ const url="https://karuma.es/api/profit/attribution?mes=2026-12";
+ assert.equal((await GET(new NextRequest(url))).status,401);
+ const token=async (email:string)=>"karuma_session="+await createSessionToken({name:"Test",email,role:"owner",employeeId:null});
+ assert.equal((await GET(new NextRequest(url,{headers:{cookie:await token("office@example.org")}}))).status,403);
+ const cookie=await token("admin@karuma.local");
+ const post=(origin:string)=>POST(new NextRequest(url,{method:"POST",headers:{cookie,origin,"content-type":"application/json"},body:'{"action":"spend","channel":"bad"}'}));
+ assert.equal((await post("https://example.org")).status,403);
+ assert.equal((await post("https://karuma.es")).status,400);
+});

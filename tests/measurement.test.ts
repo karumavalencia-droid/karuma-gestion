@@ -1,0 +1,27 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {consent,pageView,confirmed,measure} from "../components/public/measurement";
+test("Public pages and successful, unique reservations only",()=>{
+  const dataLayer:unknown[]=[];
+  const loc={hostname:"www.karuma.es",origin:"https://www.karuma.es",pathname:"/reservas",search:"?utm_campaign=search2&email=private"};
+  Object.assign(globalThis,{window:{dataLayer},location:loc});
+  pageView();
+  assert.equal(dataLayer.length,0);
+  consent(true);
+  pageView();pageView();
+  confirmed({ok:false,reservaId:"fail"});
+  confirmed({ok:true,duplicate:true,reservaId:"reused"});
+  confirmed({ok:true,reservaId:"unique"});
+  confirmed({ok:true,reservaId:"unique"});
+  loc.pathname="/reservas/gestionar/private";
+  pageView();
+  assert.deepEqual(dataLayer.map(x=>(x as {event:string}).event),["karuma_page_view","reservation_completed"]);
+  assert.match(JSON.stringify(dataLayer),/search2/);
+  assert.doesNotMatch(JSON.stringify(dataLayer),/private|unique/);
+  loc.pathname="/grupos";
+  pageView();measure("whatsapp_click");
+  assert.equal(dataLayer.length,5);
+  assert.equal((dataLayer[4] as string[])[1],"whatsapp_click");
+  consent(false);measure("phone_click");
+  assert.equal(dataLayer.length,5);
+});

@@ -2,11 +2,23 @@
 
 import { useEffect, useState } from "react";
 
+import { publicEnglish } from "@/components/public/english";
+import { menuEnglish } from "@/components/public/menuEnglish";
+
 type Locale = "es" | "en";
 
 const STORAGE_KEY = "karuma-reservation-language";
 
 const TEXT_EN: Record<string, string> = {
+  ...publicEnglish,
+  "Karuma Sushi y Grill":"Karuma Sushi & Grill",
+  "En menos de un minuto · hasta":"In under a minute · up to",
+  "personas online":"guests online",
+  "¿Sois más de":"More than",
+  "? Para grupos grandes, llámanos o escríbenos por WhatsApp.":"? For large groups, call us or message us on WhatsApp.",
+  "o escríbenos por":"or message us on",
+  "Mes anterior":"Previous month", "Mes siguiente":"Next month",
+  ...menuEnglish,
   "Cocina japonesa, brasa y buffet libre en el corazón de Valencia.": "Japanese cuisine, charcoal grill and all-you-can-eat buffet in the heart of Valencia.",
   "Todos los días · 13:00–17:00 · 19:00–23:30": "Every day · 13:00–17:00 · 19:00–23:30",
   "Reserva": "Booking",
@@ -53,6 +65,9 @@ const TEXT_EN: Record<string, string> = {
   "Fecha de reserva": "Booking date",
   "Pers.": "Guests",
   "Fin de semana y festivos · 26,50 €": "Weekends & public holidays · 26,50 €",
+  "Comidas de Nochebuena y Nochevieja 2026": "Christmas Eve and New Year’s Eve lunch 2026",
+  "Mediodía del 24 y 31 de dic.": "Lunch on 24 & 31 Dec",
+  "Comida del 24 y 31 de dic. de 2026 · 24,90 €": "Lunch on 24 & 31 Dec 2026 · 24,90 €",
   "Navidad y Año Nuevo": "Christmas & New Year",
   "Noche del 24 y 31 de dic. · 25 de dic. y 1 de ene. todo el día": "Evening of 24 & 31 Dec · 25 Dec & 1 Jan all day",
   "Noche del 24 y 31 de dic., 25 de dic. y 1 de ene. · 29,90 €": "Evening of 24 & 31 Dec, 25 Dec & 1 Jan · 29,90 €",
@@ -134,22 +149,31 @@ const DAYS: Record<string, string> = {
   Domingo: "Sunday", Lunes: "Monday", Martes: "Tuesday", Miércoles: "Wednesday", Jueves: "Thursday", Viernes: "Friday", Sábado: "Saturday",
 };
 
-const originalText = new WeakMap<Text, string>();
-const originalAttributes = new WeakMap<Element, Map<string, string>>();
+const originalText = new WeakMap<Text, { source: string; rendered: string }>();
+const originalAttributes = new WeakMap<Element, Map<string, { source: string; rendered: string }>>();
 
+let sessionLocale: Locale | undefined;
 function detectLocale(): Locale {
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
     if (saved === "es" || saved === "en") return saved;
   } catch { /* ignore storage errors */ }
+  if (sessionLocale) return sessionLocale;
   const preferred = navigator.languages?.[0] ?? navigator.language ?? "";
   return preferred.toLowerCase().startsWith("es") ? "es" : "en";
 }
 
 function englishText(value: string): string {
   const exact = TEXT_EN[value];
-  if (exact) return exact;
+  if (typeof exact === "string") return exact;
 
+  const month = MONTHS[value.toLowerCase()];
+  if (typeof month === "string") return month;
+  const shortDate = value.match(/^(\d+) (ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic)$/);
+  if (shortDate) {
+    const key = Object.keys(MONTHS).find(name => name.startsWith(shortDate[2]));
+    if (key) return shortDate[1] + " " + MONTHS[key].slice(0, 3);
+  }
   let text = value;
   text = text.replace(/^En menos de un minuto · hasta (\d+) personas online$/, "In under a minute · up to $1 guests online");
   text = text.replace(/^¿Sois más de (\d+)\? Para grupos grandes, llámanos o escríbenos por WhatsApp\.$/, "More than $1 guests? For large groups, call us or message us on WhatsApp.");
@@ -170,17 +194,20 @@ function englishText(value: string): string {
 }
 
 function translateNode(node: Text, locale: Locale) {
-  if (!originalText.has(node)) originalText.set(node, node.nodeValue ?? "");
-  const source = originalText.get(node) ?? "";
+  const current = node.data;
+  const previous = originalText.get(node);
+  const source = previous?.rendered === current ? previous.source : current;
   const leading = source.match(/^\s*/)?.[0] ?? "";
   const trailing = source.match(/\s*$/)?.[0] ?? "";
   const core = source.trim();
   if (!core) return;
-  node.nodeValue = locale === "en" ? `${leading}${englishText(core)}${trailing}` : source;
+  const rendered = locale === "en" ? `${leading}${englishText(core)}${trailing}` : source;
+  originalText.set(node, {source, rendered});
+  if (current !== rendered) node.data = rendered;
 }
 
 function translateElement(element: Element, locale: Locale) {
-  for (const attr of ["placeholder", "aria-label", "title"]) {
+  for (const attr of ["placeholder", "aria-label", "title", "alt"]) {
     const current = element.getAttribute(attr);
     if (current == null) continue;
     let saved = originalAttributes.get(element);
@@ -188,21 +215,23 @@ function translateElement(element: Element, locale: Locale) {
       saved = new Map();
       originalAttributes.set(element, saved);
     }
-    if (!saved.has(attr)) saved.set(attr, current);
-    const source = saved.get(attr) ?? current;
-    element.setAttribute(attr, locale === "en" ? englishText(source) : source);
+    const previous = saved.get(attr);
+    const source = previous?.rendered === current ? previous.source : current;
+    const rendered = locale === "en" ? englishText(source) : source;
+    saved.set(attr, {source, rendered});
+    if (rendered !== current) element.setAttribute(attr, rendered);
   }
 }
 
 function applyLocale(root: Element, locale: Locale) {
-  root.setAttribute("lang", locale);
+  translateElement(root, locale);
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   let node = walker.nextNode();
   while (node) {
     translateNode(node as Text, locale);
     node = walker.nextNode();
   }
-  root.querySelectorAll("input, textarea, button, a").forEach((el) => translateElement(el, locale));
+  root.querySelectorAll("[placeholder],[aria-label],[title],[alt]").forEach((el) => translateElement(el, locale));
 }
 
 function hideIndividualDishPrices(root: Element) {
@@ -220,49 +249,65 @@ function hideIndividualDishPrices(root: Element) {
   });
 }
 
-export default function ReservationLanguage() {
+export function useLanguage() {
   const [locale, setLocale] = useState<Locale>("es");
 
   useEffect(() => {
-    setLocale(detectLocale());
+    const sync = () => setLocale(detectLocale());
+    sync();
+    window.addEventListener("karuma-language", sync);
+    window.addEventListener("storage", sync);
+    return () => {
+      window.removeEventListener("karuma-language", sync);
+      window.removeEventListener("storage", sync);
+    };
   }, []);
 
+  return locale;
+}
+
+export default function ReservationLanguage({ inline = false }: { inline?: boolean }) {
+  const locale = useLanguage();
   useEffect(() => {
-    const root = document.querySelector("[data-reservation-root]");
+    const root = document.querySelector(inline ? "[data-public-root]" : "[data-reservation-root]");
     if (!root) return;
 
     document.documentElement.lang = locale;
+    root.setAttribute("lang", locale);
     applyLocale(root, locale);
-    hideIndividualDishPrices(root);
+    if (!inline) hideIndividualDishPrices(root);
 
     const observer = new MutationObserver((mutations) => {
       for (const mutation of mutations) {
+        if (mutation.type === "characterData") translateNode(mutation.target as Text, locale);
+        if (mutation.type === "attributes") translateElement(mutation.target as Element, locale);
         mutation.addedNodes.forEach((added) => {
           if (added.nodeType === Node.TEXT_NODE) translateNode(added as Text, locale);
           if (added.nodeType === Node.ELEMENT_NODE) applyLocale(added as Element, locale);
         });
       }
-      hideIndividualDishPrices(root);
+      if (!inline) hideIndividualDishPrices(root);
     });
-    observer.observe(root, { childList: true, subtree: true });
+    observer.observe(root, { childList: true, subtree: true, characterData: true, attributeFilter: ["aria-label","alt","title","placeholder"] });
     return () => observer.disconnect();
-  }, [locale]);
+  }, [locale, inline]);
 
   const choose = (next: Locale) => {
+    sessionLocale = next;
     try { localStorage.setItem(STORAGE_KEY, next); } catch { /* ignore storage errors */ }
-    setLocale(next);
+    window.dispatchEvent(new Event("karuma-language"));
   };
 
   return (
     <div
       data-reservation-language-control
-      className="fixed right-3 top-3 z-[100] flex overflow-hidden rounded-full border border-stone-300 bg-[#f6f3ec]/95 p-0.5 text-xs font-semibold shadow-sm backdrop-blur"
+      className={inline ? "site-language flex shrink-0 rounded-full border border-stone-200 p-0.5 text-xs font-semibold" : "fixed right-3 top-3 z-[100] flex overflow-hidden rounded-full border border-stone-300 bg-[#f6f3ec]/95 p-0.5 text-xs font-semibold shadow-sm backdrop-blur"}
       role="group"
       aria-label="Language / Idioma"
     >
       <button
         type="button"
-        onClick={() => choose("es")}
+        lang="es" title="Español" onClick={() => choose("es")}
         className={`rounded-full px-3 py-1.5 ${locale === "es" ? "bg-stone-900 text-white" : "text-stone-600"}`}
         aria-pressed={locale === "es"}
       >
@@ -270,7 +315,7 @@ export default function ReservationLanguage() {
       </button>
       <button
         type="button"
-        onClick={() => choose("en")}
+        lang="en" title="English" onClick={() => choose("en")}
         className={`rounded-full px-3 py-1.5 ${locale === "en" ? "bg-stone-900 text-white" : "text-stone-600"}`}
         aria-pressed={locale === "en"}
       >
