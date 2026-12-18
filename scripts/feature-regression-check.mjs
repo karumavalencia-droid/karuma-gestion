@@ -80,6 +80,7 @@ const INTENTIONALLY_UNLINKED = {
   "/dashboard/mesa-view": "subnav Reservas",
   "/dashboard/clientes": "subnav Reservas",
   "/dashboard/config": "subnav Reservas",
+  "/cocina/prevision": "subpágina de Cocina (enlace desde /cocina y portal del empleado)",
   "/dashboard/stock/upload-invoices": "subflujo de Stock",
   "/coach/reports": "subnav Coach",
   "/coach/knowledge": "subnav Coach",
