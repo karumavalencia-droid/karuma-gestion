@@ -1,5 +1,4 @@
 "use client";
-import { measure } from "@/components/public/measurement";
 import { useLanguage } from "@/app/reservas/ReservationLanguage";
 import Link from "next/link";
 import { CalendarDays } from "lucide-react";
@@ -65,7 +64,6 @@ export default function Quote(){
       </div>
     </details>
     <Link className="group-contact" href="/reservas"><CalendarDays size={20}/>Reservar mesa</Link>
-    <p>También puedes contactar por <a href={"https://wa.me/34676706776?text="+encodeURIComponent(message)}
-      onClick={() => measure("whatsapp_click")}>WhatsApp</a> o llamar al <a href="tel:+34676706776">676 706 776</a>.</p>
+    <p>También puedes contactar por <a href={"https://wa.me/34676706776?text="+encodeURIComponent(message)}>WhatsApp</a> o llamar al <a href="tel:+34676706776">676 706 776</a>.</p>
   </section>;
 }

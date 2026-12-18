@@ -64,7 +64,11 @@ export function measure(event:Action){
     // The deployed GTM v4 route filter excludes /grupos.
     if(path==="/grupos"){
       const id="G-RS4BBR1MKV";
-      if(event==="karuma_page_view") tag("config",id,{send_page_view:false,allow_google_signals:false,allow_ad_personalization_signals:false,...fields});
+      if(event==="karuma_page_view") {
+        const settings={allow_google_signals:false,allow_ad_personalization_signals:false,...fields};
+        tag("config",id,{...settings,send_page_view:false});
+        tag("config","AW-18139769854",{...settings,send_page_view:true});
+      }
       tag("event",event==="karuma_page_view"?"page_view":event,{...fields,campaign_source:fields.utm_source,campaign_medium:fields.utm_medium,send_to:id});
     } else layer().push({...fields,event});
   } catch { /* Measurement must not interrupt a booking. */ }

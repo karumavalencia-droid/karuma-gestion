@@ -4,7 +4,7 @@ import {channels} from "@/lib/marketing/source";
 
 const names:Record<string,string>={google_ads:"Google Ads",google_maps:"Maps / ficha etiquetada",organic_search:"Búsqueda orgánica",instagram:"Instagram",facebook:"Facebook",tiktok:"TikTok",thefork:"TheFork",ai:"Asistente IA",direct_unknown:"Directo o sin referencia",other:"Otra referencia",web_unknown:"Web sin atribución",walkin:"Sin reserva",staff_unknown:"Registro de sala"};
 type ChannelRow={ch:string;bookings:number;seated:number;linked:number;revenue:number|null;first_paid:number;repeats:number;repeat_cents:number|null;spend:number|null;days:number|null};
-type Receipt={day:string;opened:string;table_no:number;guests:number;ticket:string;booking:string;cents:number;seated?:string};
+type Receipt={channel?:string|null;day:string;opened:string;table_no:number;guests:number;ticket:string;booking:string;cents:number;seated?:string};
 type Data={reconciled:boolean;cohorts:{ch:string;hosts:number;returning_hosts:number;first_cents:number|null;subsequent_cents:number|null}[];channels:ChannelRow[];sales:number|null;receiptCents:number|null;tickets:number;pending:number;review:Receipt[]|null;verified:Receipt[]|null;costs:{channel:string;first_day:string;last_day:string;cents:number}[]|null};
 const eur=(c:number|null)=>c==null?"—":(c/100).toLocaleString("es-ES",{style:"currency",currency:"EUR"});
 const endpoint="/api/profit/attribution";
@@ -52,11 +52,23 @@ export function ChannelPanel({month}:{month:string}){
       <p>Primeras visitas de este mes y regresos en días posteriores hasta hoy. Solo ventas verificadas. No sumar al total mensual.</p>
       {data.cohorts.map(c=><p key={c.ch}>{names[c.ch]} · {c.hosts} titulares · {c.returning_hosts} regresaron · Primera compra {eur(c.first_cents)} · Compras posteriores {eur(c.subsequent_cents)}</p>)}
     </details>
+    {data.review?.some(r=>r.channel) && <div className="rounded border border-amber-300 bg-amber-50 p-3">
+      <strong>Posibles ventas por canal · sin verificar</strong>
+      <p>Coincidencias por mesa, personas y hora. No computan como ventas ni adquisiciones hasta su verificación.</p>
+      {channels.map(ch=>{
+        const matches=data.review?.filter(r=>r.channel===ch)??[];
+        return matches.length ? <button className="mr-3 underline" type="button" key={ch} onClick={e=>{
+          search(names[ch]);
+          const details=e.currentTarget.parentElement?.nextElementSibling;
+          if(details instanceof HTMLDetailsElement) details.open=true;
+        }}>{names[ch]} · {matches.length} · {eur(matches.reduce((n,r)=>n+r.cents,0))}</button>:null;
+      })}
+    </div>}
     <details><summary className="cursor-pointer">Conciliar · {data.pending} propuestas sin contabilizar · {data.verified?.length??0} verificadas</summary>
       <p>Comprueba el ticket original y la reserva. Coincidencia única por mesa, fecha, personas y apertura ±15 min. No vincules cuentas divididas, anuladas o con devoluciones.</p>
-      <input className="my-2 rounded border p-2" placeholder="Fecha, ticket o reserva" value={filter} onChange={e=>search(e.target.value)}/>
-      <div className="max-h-80 overflow-auto">{[...(data.review??[]),...(data.verified??[])].filter(r=>[r.ticket,r.booking,r.day].some(s=>s.includes(filter))).map(r=><div key={r.ticket} className="flex flex-wrap justify-between gap-2 border-t py-2">
-        <span className="break-all">{r.day} · Mesa {r.table_no} · {r.guests} pax · {r.opened.slice(11,16)} · {eur(r.cents)}<br/>POS {r.ticket} · Reserva {r.booking} {r.seated?.slice(11,16)}</span>
+      <input className="my-2 rounded border p-2" placeholder="Canal, fecha, ticket o reserva" value={filter} onChange={e=>search(e.target.value)}/>
+      <div className="max-h-80 overflow-auto">{[...(data.review??[]),...(data.verified??[])].filter(r=>[r.ticket,r.booking,r.day,names[r.channel??""]??""].some(s=>s.toLowerCase().includes(filter.toLowerCase()))).map(r=><div key={r.ticket} className="flex flex-wrap justify-between gap-2 border-t py-2">
+        <span className="break-all">{r.channel && <strong>{names[r.channel]} · </strong>}{r.day} · Mesa {r.table_no} · {r.guests} pax · {r.opened.slice(11,16)} · {eur(r.cents)}<br/>POS {r.ticket} · Reserva {r.booking} {r.seated?.slice(11,16)}</span>
         <button disabled={saving} className="text-teal-800 underline" onClick={()=>{if(window.confirm((r.seated?"¿Confirmar vínculo verificado? ":"¿Desvincular? ")+r.ticket))void save({action:r.seated?"verify":"undo",ticket:r.ticket,booking:r.booking})}}>{r.seated?"Confirmar":"Desvincular"}</button>
       </div>)}</div>
     </details>
