@@ -66,6 +66,7 @@ const INTENTIONALLY_UNLINKED = {
   "/contacto": "web pública del restaurante (sin sidebar)",
   "/carta": "carta pública del restaurante (sin sidebar)",
   "/grupos": "reservas públicas de empresa y grupos",
+  "/play": "KARUMA PLAY: juegos públicos por QR de mesa (sin sidebar)",
   "/reservas/gestionar":
     "autogestión del cliente (sin id, sin sidebar)",
   "/reservas/gestionar/:id":
@@ -86,6 +87,7 @@ const INTENTIONALLY_UNLINKED = {
   "/tablet": "plano de mesas a pantalla completa para la tablet del local",
   "/dashboard/mesa-view": "subnav Reservas",
   "/dashboard/clientes": "subnav Reservas",
+  "/dashboard/club": "subnav Reservas (Club KARUMA y estadística de KARUMA PLAY)",
   "/dashboard/config": "subnav Reservas",
   "/dashboard/stock/upload-invoices": "subflujo de Stock",
   "/coach/reports": "subnav Coach",
