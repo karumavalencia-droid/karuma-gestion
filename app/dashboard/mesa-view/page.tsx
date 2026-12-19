@@ -149,14 +149,31 @@ function Modal({ open, onClose, children }: { open: boolean; onClose: () => void
 
 // ─── Mesa picker ──────────────────────────────────────────────────────────────
 
+// Keep rapid taps local to the dialog. Modal unmounts its children on close.
+function ReservationSelection({ guests, tables, children }: {
+  guests: number;
+  tables: string[];
+  children: (count: number, change: (delta: number) => void, ids: string[], toggle: (id: string) => void) => React.ReactNode;
+}) {
+  const [count, setCount] = useState(guests);
+  const [ids, setIds] = useState(tables);
+  function change(delta: number) {
+    setCount(prev => Math.max(1, prev + delta));
+  }
+  function toggle(id: string) {
+    setIds(prev => prev.includes(id) ? prev.filter(item => item !== id) : [...prev, id]);
+  }
+  return <>{children(count, change, ids, toggle)}</>;
+}
+
 function MesaPicker({ mesas, selectedIds, onToggle }: { mesas: MesaLocal[]; selectedIds: string[]; onToggle: (id: string) => void }) {
   return (
     <div className="grid grid-cols-5 gap-1.5">
       {mesas.map((m) => {
         const sel = selectedIds.includes(m.id);
         return (
-          <button key={m.id} onClick={() => onToggle(m.id)}
-            className={`rounded-lg border-2 px-2 py-1.5 text-center transition-colors ${
+          <button type="button" aria-pressed={sel} key={m.id} onClick={() => onToggle(m.id)}
+            className={`min-h-12 touch-manipulation select-none rounded-lg border-2 px-2 py-1.5 text-center ${
               sel ? "border-karuma-600 bg-karuma-50 text-karuma-700 font-bold"
                   : "border-gray-200 bg-gray-50 text-gray-700 hover:border-gray-400"
             }`}>
@@ -406,7 +423,7 @@ export default function MesaViewPage() {
     setNServicio(servicio); setNMesaIds([m.id]);
     setNNotas(""); setNError(""); setShowNueva(true);
   }
-  async function submitNueva() {
+  async function submitNueva(nPersonas: number, nMesaIds: string[]) {
     // useRef closes the tiny gap before React applies the disabled state, so a
     // fast double click cannot start a second request.
     if (nSubmittingRef.current) return;
@@ -459,9 +476,6 @@ export default function MesaViewPage() {
       nSubmittingRef.current = false;
       setNSubmitting(false);
     }
-  }
-  function toggleNMesa(id: string) {
-    setNMesaIds((p) => p.includes(id) ? p.filter((x) => x !== id) : [...p, id]);
   }
 
   // ── Bloquear mesa ───────────────────────────────────────────────────────────
@@ -1472,6 +1486,8 @@ export default function MesaViewPage() {
 
       {/* ── Nueva Reserva modal ──────────────────────────────────────────────── */}
       <Modal open={showNueva} onClose={() => setShowNueva(false)}>
+        <ReservationSelection guests={nPersonas} tables={nMesaIds}>
+          {(guests, changeGuests, tables, toggleTable) => (
         <div className="space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-black text-gray-900">Nueva Reserva</h2>
@@ -1494,11 +1510,11 @@ export default function MesaViewPage() {
           <div>
             <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-gray-400">Personas</label>
             <div className="flex items-center gap-2">
-              <button onClick={() => setNPersonas(Math.max(1, nPersonas - 1))}
-                className="flex h-9 w-9 items-center justify-center rounded-lg bg-gray-100 font-bold hover:bg-gray-200">−</button>
-              <span className="flex-1 text-center text-xl font-black">{nPersonas}</span>
-              <button onClick={() => setNPersonas(nPersonas + 1)}
-                className="flex h-9 w-9 items-center justify-center rounded-lg bg-gray-100 font-bold hover:bg-gray-200">+</button>
+              <button type="button" aria-label="Quitar persona" onClick={() => changeGuests(-1)}
+                className="flex h-12 w-12 touch-manipulation select-none items-center justify-center rounded-lg bg-gray-100 font-bold hover:bg-gray-200">−</button>
+              <span className="flex-1 text-center text-xl font-black">{guests}</span>
+              <button type="button" aria-label="Añadir persona" onClick={() => changeGuests(1)}
+                className="flex h-12 w-12 touch-manipulation select-none items-center justify-center rounded-lg bg-gray-100 font-bold hover:bg-gray-200">+</button>
             </div>
           </div>
           <div>
@@ -1525,17 +1541,19 @@ export default function MesaViewPage() {
           </div>
           <div>
             <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-gray-400">Mesa (opcional — auto si vacío)</label>
-            <MesaPicker mesas={mesasList} selectedIds={nMesaIds} onToggle={toggleNMesa} />
+            <MesaPicker mesas={mesasList} selectedIds={tables} onToggle={toggleTable} />
           </div>
           <div>
             <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-gray-400">Notas</label>
             <textarea className={inp} rows={2} value={nNotas} onChange={(e) => setNNotas(e.target.value)} />
           </div>
-          <button onClick={submitNueva} disabled={nSubmitting}
+          <button onClick={() => submitNueva(guests, tables)} disabled={nSubmitting}
             className="w-full rounded-xl bg-karuma-600 py-3 font-bold text-white hover:bg-karuma-700 disabled:cursor-not-allowed disabled:opacity-50">
             {nSubmitting ? "Guardando…" : "Crear reserva"}
           </button>
         </div>
+          )}
+        </ReservationSelection>
       </Modal>
 
       {/* ── Bloquear mesa modal ─────────────────────────────────────────────── */}
