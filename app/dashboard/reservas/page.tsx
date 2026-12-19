@@ -1,8 +1,9 @@
 "use client";
 
+import { CancelledBookings, useGuestHistory } from "@/components/reservas/GuestHistory";
 import { fetchStaffReservation } from "@/lib/reservas/client-mutations";
 import { restaurantDate } from "@/lib/reservas/view-time";
-import { useEffect, useState, useCallback } from "react";
+import { useMemo, useEffect, useState, useCallback, useRef } from "react";
 import { Plus, Search, AlertCircle, X, CheckCircle, RefreshCw, Printer, Clock, Mail, MessageCircle } from "lucide-react";
 import { ReservasNav } from "@/components/reservas/ReservasNav";
 import { ResumenServicios } from "@/components/reservas/ResumenServicios";
@@ -41,7 +42,6 @@ import {
   addEspera,
   loadEspera,
   updateEspera,
-  getVisitasCliente,
   type MesaConEstado,
   type ReservaLocal,
   type EstadoLocal,
@@ -238,7 +238,6 @@ export default function ReservasPage() {
   const [reservas, setReservas] = useState<ReservaLocal[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [espera, setEspera] = useState<EsperaLocal[]>([]);
-  const [mesas, setMesas] = useState<MesaConEstado[]>([]);
 
   // Mesa-panel inline state (walk-in desde el plano)
   const [mesaSel, setMesaSel] = useState<MesaConEstado | null>(null);
@@ -342,34 +341,42 @@ export default function ReservasPage() {
     }
   };
 
+  const guestBadge = useGuestHistory(fecha, reservas);
+  const loadVersion = useRef(0);
   // ── Load ───────────────────────────────────────────────────────────────────
   const servicioPlano: ServicioLocal = vistaServicio === "cena" ? "cena" : "comida";
 
   const refreshLocal = useCallback(() => {
     const all = loadReservas().filter((r) => r.fecha === fecha);
     setReservas(all);
-    setMesas(getMesasConEstado(fecha, servicioPlano, horaPanel));
     setLoaded(true);
-  }, [fecha, servicioPlano, horaPanel]);
+  }, [fecha]);
 
   const reload = useCallback(async () => {
+    const version = ++loadVersion.current;
     // Espera compartida primero (Supabase); localStorage como respaldo.
     void fetchEsperaRemota(fecha).then((remota) => {
+      if (version !== loadVersion.current) return;
       setEspera(remota ?? loadEspera().filter((e) => e.fecha === fecha));
     });
     return syncAndLoadReservas(fecha).then((all) => {
+      if (version !== loadVersion.current) return;
       setReservas(all);
-      setMesas(getMesasConEstado(fecha, servicioPlano, horaPanel));
       setLoaded(true);
     }).catch(() => {
+      if (version !== loadVersion.current) return;
       const all = loadReservas().filter((r) => r.fecha === fecha);
       setReservas(all);
-      setMesas(getMesasConEstado(fecha, servicioPlano, horaPanel));
       setLoaded(true);
     });
-  }, [fecha, servicioPlano, horaPanel]);
+  }, [fecha]);
 
-  useEffect(() => { reload(); }, [reload]);
+  const mesas = useMemo(() => getMesasConEstado(fecha, servicioPlano, horaPanel, [], reservas), [fecha, servicioPlano, horaPanel, reservas]);
+  useEffect(() => {
+    refreshLocal();
+    void reload();
+    return () => { loadVersion.current++; };
+  }, [refreshLocal, reload]);
 
   useEffect(() => {
     fetch("/api/reservas/config", { cache: "no-store" })
@@ -391,11 +398,16 @@ export default function ReservasPage() {
     const sb = getSupabaseClient();
     if (!sb) return;
     const ch = sb.channel("reservas_admin_sync");
+    let pending: ReturnType<typeof setTimeout>;
+    const schedule = () => {
+      clearTimeout(pending);
+      pending = setTimeout(() => { void reload(); }, 100);
+    };
     for (const table of ["reservas", "mesas", "table_sessions"] as const) {
-      ch.on("postgres_changes", { event: "*", schema: "public", table }, () => { void reload(); });
+      ch.on("postgres_changes", { event: "*", schema: "public", table }, schedule);
     }
     ch.subscribe();
-    return () => { void ch.unsubscribe(); };
+    return () => { clearTimeout(pending); void ch.unsubscribe(); };
   }, [reload]);
 
   // ── Derived stats per service ──────────────────────────────────────────────
@@ -1066,7 +1078,6 @@ export default function ReservasPage() {
               const confirmationSent = Boolean(r.confirmationEmailSentAt);
               const reviewSent = Boolean(r.reviewEmailSentAt);
               const showActions = !isBlock || isAct;
-              const visitas = isBlock ? 0 : getVisitasCliente(r.telefono);
               return (
                 <div key={r.id} className="rounded-xl border border-gray-200 bg-white px-3 py-2.5 shadow-sm">
                   <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
@@ -1081,7 +1092,7 @@ export default function ReservasPage() {
                           <span className="rounded-full bg-emerald-100 px-2 py-1 text-xs font-bold text-emerald-800">Asistencia confirmada</span>
                         )}
                         {vistaServicio === "dia" && <span className="text-xs text-gray-500">{r.servicio}</span>}
-                        {visitas > 1 && <span className="text-xs text-blue-600" title="Visitas">{visitas} visitas</span>}
+                        {guestBadge(r)}
                       </div>
                       <details className="mt-1 text-xs text-gray-500">
                         <summary className="cursor-pointer w-fit">Datos de la reserva</summary>
@@ -1299,6 +1310,7 @@ export default function ReservasPage() {
                 );
               })}
             </div>
+            <CancelledBookings rows={reservas} service={servicioPlano} />
             <div className="mt-2 flex gap-2 text-[10px] text-gray-400">
               <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm border border-gray-300 bg-white"/>&nbsp;Libre</span>
               <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-emerald-200"/>&nbsp;Reservada</span>

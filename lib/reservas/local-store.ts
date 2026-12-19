@@ -277,9 +277,9 @@ function isReserved(r: ReservaLocal): boolean {
 // ─── Turno / rotación de mesas ────────────────────────────────────────────────
 // Cuánto tiempo ocupa una mesa una reserva, según el tamaño del grupo.
 // Debe coincidir con reservas_config (duracion_1_2_min / duracion_3_4_min / duracion_5_6_min).
-export const DURACION_1_2_MIN = 90;   // 1-2 personas → 90 min
-export const DURACION_3_4_MIN = 120;  // 3-4 personas → 120 min
-export const DURACION_5_6_MIN = 150;  // 5-6 personas → 150 min
+export const DURACION_1_2_MIN = 75;
+export const DURACION_3_4_MIN = 90;
+export const DURACION_5_6_MIN = 105; // 5 o más
 const MESA_NO_DISPONIBLE_ERROR =
   "Esta mesa no está disponible: cada reserva bloquea la mesa al menos 1h30.";
 
@@ -370,12 +370,13 @@ export function getMesasConEstado(
   fecha: string, servicio: string,
   hora?: string,                    // si se pasa, estado "en ese momento"; si no, todo el servicio
   extra: ReservaLocal[] = [],
+  source: ReservaLocal[] = loadReservas(),
 ): MesaConEstado[] {
   const mesas = loadMesas();
   const tMin = hora ? toMin(hora) : null;
   const enMomento = (r: ReservaLocal) => tMin === null || cubreMomento(r, tMin);
   const delDia = [
-    ...loadReservas().filter((r) => r.fecha === fecha && r.servicio === servicio && isActive(r)),
+    ...source.filter((r) => r.fecha === fecha && r.servicio === servicio && isActive(r)),
     ...extra.filter((r) => r.fecha === fecha && r.servicio === servicio && isActive(r)),
   ];
   return mesas.map((m) => {
@@ -473,7 +474,7 @@ function validarMesasParaSentarManual(
     return { ok: false, error: "Una de las mesas seleccionadas no existe." };
   }
 
-  // Acción humana "Sentar": se ignora la ventana teórica de 90/120/150 min.
+  // Acción humana "Sentar": se ignora la ventana teórica de 75/90/105 min.
   // Solo se impide usar una mesa que ya esté físicamente ocupada por otro grupo.
   const ocupadasAhora = new Set<string>();
   for (const reserva of loadReservas()) {
@@ -708,7 +709,7 @@ export function sentarReserva(
   if (isTableBlockReservation(r)) return { ok: false, error: "Un bloqueo de mesa no se puede sentar." };
   let mesaIds = r.mesaIds;
 
-  // Sentar es una operación humana: no aplica la separación teórica de 90/120/150 min.
+  // Sentar es una operación humana: no aplica la separación teórica de 75/90/105 min.
   // Solo se bloquea si la mesa está físicamente ocupada por otro grupo.
   if (forceMesaIds && forceMesaIds.length) {
     const validacion = allowOccupied ? validarMesasLibres(forceMesaIds, r.fecha, r.hora, r.servicio, r.personas, reservaId, undefined, true) : validarMesasParaSentarManual(forceMesaIds, r.fecha, r.servicio, reservaId);

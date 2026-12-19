@@ -69,7 +69,10 @@ function mapSbRow(r: SbRow): ReservaLocal {
   };
 }
 
+const latest = new Map<string, symbol>();
 export async function syncAndLoadReservas(fecha: string): Promise<ReservaLocal[]> {
+  const request = Symbol();
+  latest.set(fecha, request);
   const sb = getSupabaseClient();
   if (sb) {
     try {
@@ -78,7 +81,7 @@ export async function syncAndLoadReservas(fecha: string): Promise<ReservaLocal[]
         .select("*, clientes_reservas(nombre, telefono, email)")
         .eq("fecha", fecha);
 
-      if (data && data.length > 0) {
+      if (data && data.length > 0 && latest.get(fecha) === request) {
         const local = loadReservas();
         const localMap = new Map(local.map((r) => [r.id, r]));
         let changed = false;
@@ -107,7 +110,7 @@ export async function syncAndLoadReservas(fecha: string): Promise<ReservaLocal[]
               Date.now() - seatedAtMs < LOCAL_OCCUPIED_SYNC_GRACE_MS;
             const keepFreshLocalOccupied = freshLocalSeat && !mappedOccupied && mapped.estado === "confirmada";
 
-            localMap.set(mapped.id, {
+            const updated = {
               ...existing,
               ...mapped,
               ...(keepFreshLocalOccupied ? { estado: existing.estado } : {}),
@@ -116,8 +119,13 @@ export async function syncAndLoadReservas(fecha: string): Promise<ReservaLocal[]
                 : mappedOccupied
                   ? (mapped.seatedAt ?? existing.seatedAt)
                   : undefined,
-            });
-            changed = true;
+            };
+            if ((Object.keys(updated) as (keyof ReservaLocal)[]).some(k =>
+              k === "mesaIds" ? existing.mesaIds.join(",") !== updated.mesaIds.join(",") : existing[k] !== updated[k]
+            )) {
+              localMap.set(mapped.id, updated);
+              changed = true;
+            }
           } else if (!existing.personas && mapped.personas) {
             // Migración: si la reserva local no tiene personas pero Supabase sí, actualizar
             localMap.set(mapped.id, { ...existing, personas: mapped.personas });
@@ -126,9 +134,9 @@ export async function syncAndLoadReservas(fecha: string): Promise<ReservaLocal[]
           // In all other cases local state wins (non-terminal Supabase never overwrites local)
         }
 
-        if (changed) {
-          saveReservas([...localMap.values()]);
-        }
+        const merged = changed ? [...localMap.values()] : local;
+        if (changed) saveReservas(merged);
+        return merged.filter(r => r.fecha === fecha);
       }
     } catch {
       // Network/RLS error — fall back to localStorage only
