@@ -370,12 +370,13 @@ export function getMesasConEstado(
   fecha: string, servicio: string,
   hora?: string,                    // si se pasa, estado "en ese momento"; si no, todo el servicio
   extra: ReservaLocal[] = [],
+  source: ReservaLocal[] = loadReservas(),
 ): MesaConEstado[] {
   const mesas = loadMesas();
   const tMin = hora ? toMin(hora) : null;
   const enMomento = (r: ReservaLocal) => tMin === null || cubreMomento(r, tMin);
   const delDia = [
-    ...loadReservas().filter((r) => r.fecha === fecha && r.servicio === servicio && isActive(r)),
+    ...source.filter((r) => r.fecha === fecha && r.servicio === servicio && isActive(r)),
     ...extra.filter((r) => r.fecha === fecha && r.servicio === servicio && isActive(r)),
   ];
   return mesas.map((m) => {
