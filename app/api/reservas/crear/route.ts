@@ -137,6 +137,8 @@ export async function POST(req: NextRequest) {
 
   // Online allocation happens atomically in the database after the customer
   // upsert. Staff flows keep their existing manual/automatic assignment.
+  const manualPriority = !isTableBlock && (origen === "manual" || origen === "telefono");
+  let manualOverlap = false;
   let mesaIds: number[] = reusedReserva?.mesa_ids ?? [];
   if (reusedReserva) {
     mesaIds = reusedReserva.mesa_ids ?? [];
@@ -146,7 +148,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Mesa no válida" }, { status: 400 });
     }
     const conflicto = staffTableConflicts((reservasExistentes ?? []) as Reserva[], fecha, servicio, hora, duracion, ids, undefined, isWalkIn && !isTableBlock, isTableBlock);
-    if (conflicto && (isTableBlock || confirmarConflicto !== true)) {
+    manualOverlap = manualPriority && Boolean(conflicto);
+    if (conflicto && !manualPriority && (isTableBlock || confirmarConflicto !== true)) {
       return NextResponse.json({
         error: "La mesa solapa con una reserva o una ocupación. Las otras reservas se conservarán.",
         ...(isTableBlock ? {} : { requiereConfirmacion: true }),
@@ -168,10 +171,10 @@ export async function POST(req: NextRequest) {
       servicio,
       true,
     );
-    if (!assigned) {
+    if (!assigned && !manualPriority) {
       return NextResponse.json({ error: "No hay disponibilidad para ese horario" }, { status: 409 });
     }
-    mesaIds = assigned;
+    mesaIds = assigned ?? [];
   }
 
   const nombreReserva = typeof nombre === "string" ? nombre.trim() : "";
@@ -271,7 +274,7 @@ export async function POST(req: NextRequest) {
       accion: "creada",
       detalle: isTableBlock
         ? `Bloqueo ${fecha} ${hora} · mesa ${mesaIds.join("+")}`
-        : `${fecha} ${hora} · ${personasReserva} pers.${mesaIds.length ? ` · mesa ${mesaIds.join("+")}` : " · pendiente de mesa"}${confirmarConflicto === true && origen !== "online" ? " · conflicto confirmado" : ""} · ${origen === "online" ? "web" : origen === "walkin" ? "walk-in" : origen === "telefono" ? "teléfono" : "manual"}`,
+        : `${fecha} ${hora} · ${personasReserva} pers.${mesaIds.length ? ` · mesa ${mesaIds.join("+")}` : " · pendiente de mesa"}${manualOverlap ? " · solapamiento manual" : confirmarConflicto === true && origen !== "online" ? " · conflicto confirmado" : ""} · ${origen === "online" ? "web" : origen === "walkin" ? "walk-in" : origen === "telefono" ? "teléfono" : "manual"}`,
       actor: origen === "online" ? "cliente (web)" : await actorPersonal(req),
     });
   }
