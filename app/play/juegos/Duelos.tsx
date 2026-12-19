@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { vibrar, type JuegoProps, type T } from "../comun";
 import { TXT } from "./textos-duelos";
+import { BotonSonido, useSonido } from "./sonido";
 
 
 const ARRIBA = "#4f7a52";
@@ -62,6 +63,7 @@ function Resultado({ t, titulo, marcador, revancha, terminar }: { t: T; titulo: 
 type Pieza = { x: number; y: number; chile: boolean; emoji: string };
 
 export function Palillos({ t, idiomas, onInicio, onCompletada, onFinal, onSalir }: JuegoProps) {
+  const { activo, alternar, sonar } = useSonido();
   const [fase, setFase] = useState<"intro" | "juego" | "fin">("intro");
   const [marcador, setMarcador] = useState<[number, number]>([0, 0]);
   const [partida, setPartida] = useState(0);
@@ -127,6 +129,7 @@ export function Palillos({ t, idiomas, onInicio, onCompletada, onFinal, onSalir 
       s[jugador] = Math.max(0, s[jugador] + v);
       fx.push({ x: p.x, y: p.y, v, t: sec });
       vibrar(p.chile ? 120 : 20);
+      sonar(p.chile ? "chile" : "toque");
     };
     c.addEventListener("pointerdown", tocar);
 
@@ -142,6 +145,7 @@ export function Palillos({ t, idiomas, onInicio, onCompletada, onFinal, onSalir 
         onCompletada({ puntos: [s[0], s[1]], ganador: s[0] === s[1] ? "empate" : s[0] > s[1] ? "abajo" : "arriba" });
         setFase("fin");
         vibrar([80, 60, 200]);
+        sonar("victoria");
         return;
       }
       caja(0, 0, W, H / 2 - 4, ARRIBA, 18);
@@ -180,7 +184,7 @@ export function Palillos({ t, idiomas, onInicio, onCompletada, onFinal, onSalir 
       ro.disconnect();
       c.removeEventListener("pointerdown", tocar);
     };
-  }, [fase, partida, onInicio, onCompletada]);
+  }, [fase, partida, onInicio, onCompletada, sonar]);
 
   if (fase === "intro") {
     return (
@@ -195,6 +199,7 @@ export function Palillos({ t, idiomas, onInicio, onCompletada, onFinal, onSalir 
     <div className="kp-arena">
       <canvas ref={canvas} className="kp-canvas" />
       <button type="button" className="kp-arena-x" onClick={onSalir}>{t(TXT.salir)}</button>
+      <BotonSonido activo={activo} alternar={alternar} className="kp-sound-arena" />
       {fase === "fin" && (
         <Resultado
           t={t}
@@ -212,6 +217,7 @@ export function Palillos({ t, idiomas, onInicio, onCompletada, onFinal, onSalir 
 type Estado = "off" | "listos" | "espera" | "sushi" | "bomba" | "pausa" | "fin" | "oculto";
 
 export function Duelo({ t, idiomas, onInicio, onCompletada, onFinal, onSalir }: JuegoProps) {
+  const { activo, alternar, sonar } = useSonido();
   const [solo, setSolo] = useState<boolean | null>(null);
   const [puntos, setPuntos] = useState<[number, number]>([0, 0]);
   const [pieza, setPieza] = useState<{ icono: string; msg: string; n: number }>({ icono: "", msg: "", n: 0 });
@@ -240,16 +246,17 @@ export function Duelo({ t, idiomas, onInicio, onCompletada, onFinal, onSalir }: 
     setPuntos(pts.current);
     setDestello(w);
     vibrar(ok ? 30 : 150);
+    sonar(ok ? "punto" : "fallo");
     mostrar(w ? "🟢" : "🟤", `${porque}  +1`);
     if (pts.current[w] >= 5) {
       estado.current = "fin";
       onCompletada({ puntos: [pts.current[0], pts.current[1]], ganador: soloRef.current ? (w === 0 ? "abajo" : "cpu") : w === 0 ? "abajo" : "arriba" });
-      luego(() => setGanador(w), 700);
+      luego(() => { setGanador(w); sonar("victoria"); }, 700);
     } else {
       luego(() => esperar(), 1100);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mostrar, t, onCompletada]);
+  }, [mostrar, t, onCompletada, sonar]);
 
   const esperar = useCallback(() => {
     estado.current = "espera";
@@ -259,15 +266,17 @@ export function Duelo({ t, idiomas, onInicio, onCompletada, onFinal, onSalir }: 
       if (ronda.current > 0 && Math.random() < 0.32) {
         estado.current = "bomba";
         mostrar("💣", "✕");
+        sonar("bomba");
         luego(() => esperar(), 950);
       } else {
         estado.current = "sushi";
         mostrar("🍣", "⚡");
+        sonar("sushi");
         cuando.current = performance.now();
         if (soloRef.current) luego(() => golpe(1), Math.max(360, 680 - ronda.current * 44) + Math.random() * 180);
       }
     }, 650 + Math.random() * 1450);
-  }, [golpe, mostrar, t]);
+  }, [golpe, mostrar, t, sonar]);
 
   const empezar = (cpu: boolean) => {
     soloRef.current = cpu;
@@ -326,6 +335,7 @@ export function Duelo({ t, idiomas, onInicio, onCompletada, onFinal, onSalir }: 
       {pad(1)}
       <div className="mid">
         <button type="button" className="kp-arena-x" onClick={() => { clearTimeout(reloj.current); estado.current = "off"; onSalir(); }}>{t(TXT.salir)}</button>
+        <BotonSonido activo={activo} alternar={alternar} className="kp-sound-mid" />
         <div key={pieza.n} className="pieza">{pieza.icono}</div>
         <div className="msg" aria-live="polite">{pieza.msg}</div>
       </div>

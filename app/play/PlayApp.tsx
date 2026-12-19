@@ -20,7 +20,7 @@ function guardar(store: "local" | "session", key: string, v: string) {
   try { (store === "local" ? localStorage : sessionStorage).setItem(key, v); } catch { /* modo privado */ }
 }
 
-export default function PlayApp({ mesa }: { mesa: number | null }) {
+export default function PlayApp({ mesa, clubActivo }: { mesa: number | null; clubActivo: boolean }) {
   const [lang, setLang] = useState<Lang>("es");
   const [pantalla, setPantalla] = useState<Pantalla>("home");
   const [escena, setEscena] = useState<Escena>("amigos");
@@ -84,7 +84,7 @@ export default function PlayApp({ mesa }: { mesa: number | null }) {
   if (pantalla === "juego") {
     const Juego = JUEGOS[eleccion.juego].componente as React.ComponentType<JuegoProps>;
     vista = <Juego key={partida} t={t} lang={lang} idiomas={idiomas} modo={eleccion.modo} {...ciclo} />;
-  } else if (pantalla === "club") {
+  } else if (pantalla === "club" && clubActivo) {
     vista = <Club t={t} idiomas={idiomas} lang={lang} volver={() => ir("home")} mesa={mesa} juego={eleccion.juego} origen={clubDesde}
       alta={() => { setSocio(true); guardar("local", CLUB_KEY, "1"); }} />;
   } else if (pantalla === "fin") {
@@ -100,7 +100,7 @@ export default function PlayApp({ mesa }: { mesa: number | null }) {
           <button type="button" className="kp-outline" onClick={() => ir("escena")}>{t(UI.masJuegos)}</button>
         </div>
         <p className="kp-small" style={{ margin: "14px 0 0" }}>{t(UI.endTip)} <strong style={{ color: "var(--brand)" }}>{INSTAGRAM}</strong></p>
-        {!socio && <ClubTeaser t={t} onClick={() => abrirClub("play_result")} />}
+        {clubActivo && !socio && <ClubTeaser t={t} onClick={() => abrirClub("play_result")} />}
         <Feedback t={t} lang={lang} mesa={mesa} />
       </section>
     );
@@ -136,7 +136,7 @@ export default function PlayApp({ mesa }: { mesa: number | null }) {
             ))}
           </ul>
         </details>
-        {!socio && <ClubTeaser t={t} onClick={() => abrirClub("play_home")} />}
+        {clubActivo && !socio && <ClubTeaser t={t} onClick={() => abrirClub("play_home")} />}
       </section>
     );
   } else {
@@ -160,7 +160,7 @@ export default function PlayApp({ mesa }: { mesa: number | null }) {
             </button>
           ))}
         </div>
-        {socio
+        {!clubActivo ? null : socio
           ? <p className="kp-small" style={{ textAlign: "center", marginTop: 20 }}>Club KARUMA ✓</p>
           : <ClubTeaser t={t} onClick={() => abrirClub("play_home")} />}
         <p className="kp-small" style={{ textAlign: "center", marginTop: 18 }}>{t(UI.test)}</p>

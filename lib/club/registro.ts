@@ -1,6 +1,8 @@
 // Validación del alta en Club KARUMA y de los datos anónimos de KARUMA PLAY.
 // Sin dependencias de servidor: se usa en las API y en los tests.
 
+import { MESAS_TOTAL } from "./config";
+
 export const CLUB_IDIOMAS = ["es", "en", "zh", "fr", "it", "de", "ru", "ar"] as const;
 export type ClubIdioma = (typeof CLUB_IDIOMAS)[number];
 
@@ -58,9 +60,11 @@ function entero(v: unknown): number | null {
   return Number.isInteger(n) ? n : NaN;
 }
 
+/** Número de mesa válido (1–21) o null = mesa desconocida. Nunca bloquea el juego. */
 export function mesaValida(v: unknown): number | null {
-  const n = entero(v);
-  return n !== null && !Number.isNaN(n) && n >= 1 && n <= 99 ? n : null;
+  if (typeof v === "string" && !/^\d{1,2}$/.test(v.trim())) return null;
+  const n = entero(typeof v === "string" ? v.trim() : v);
+  return n !== null && !Number.isNaN(n) && n >= 1 && n <= MESAS_TOTAL ? n : null;
 }
 
 function corto(v: unknown, re: RegExp): string | null {

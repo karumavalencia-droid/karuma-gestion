@@ -3,6 +3,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { MARKETING_VERSION, PRIVACIDAD_VERSION, validarRegistro } from "@/lib/club/registro";
 import { altaLimitada } from "@/lib/club/limite";
+import { clubRegistroActivo } from "@/lib/club/config";
+import { insertarConReintento } from "@/lib/club/escritura";
 
 // Alta pública en Club KARUMA desde /play.
 //
@@ -15,6 +17,9 @@ import { altaLimitada } from "@/lib/club/limite";
 // - El teléfono queda sin verificar (telefono_verificado_at = null) hasta que
 //   se compruebe con un código.
 export async function POST(req: NextRequest) {
+  // Interruptor independiente: con el alta apagada no se guarda nada.
+  if (!clubRegistroActivo()) return NextResponse.json({ error: "cerrado" }, { status: 403 });
+
   let body: unknown;
   try {
     body = await req.json();
@@ -88,13 +93,15 @@ export async function POST(req: NextRequest) {
   }
   // El evento de alta lo genera el servidor y solo para socios realmente nuevos,
   // así un reenvío o un número repetido no infla la estadística.
-  await sb.from("play_eventos").insert({
+  // Si este evento no se guarda, el socio sí queda creado: el fallo se anota en
+  // play_errores y el panel compara socios nuevos con eventos de alta por día.
+  await insertarConReintento(sb, "play_eventos", {
     evento: "club_registered",
     sesion: d.sesion ?? "servidor",
     mesa: d.mesa,
     idioma: d.idioma,
     juego: d.juego,
     categoria: d.origen,
-  });
+  }, "evento_alta");
   return NextResponse.json({ ok: true });
 }

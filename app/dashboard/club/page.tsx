@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Copy, ExternalLink, Search } from "lucide-react";
 import { ReservasNav } from "@/components/reservas/ReservasNav";
+import type { Metricas } from "@/lib/club/metricas";
 
 interface Miembro {
   id: string;
@@ -39,15 +40,11 @@ function pasa(m: Miembro, f: Filtro) {
 /** Lista de envío de ofertas: activo, aceptó, no retiró y teléfono verificado. */
 const enviable = (m: Miembro) => !m.baja_at && m.acepta_marketing && !m.marketing_revocado_at && Boolean(m.telefono_verificado_at);
 
-interface Resumen {
-  dias: number;
-  embudo: Record<"abiertas" | "escena" | "juego" | "completado" | "clubVisto" | "clubAlta", number>;
-  porJuego: Record<string, number>;
-  porIdioma: Record<string, number>;
-  mesasDistintas: number;
-  conocido: Record<string, number>;
-  primeraVez: { si: number; no: number };
-}
+type Resumen = Metricas & { dias: number; clubRegistroActivo: boolean; recortado: boolean };
+const IDIOMA: Record<string, string> = { es: "Español", en: "English", zh: "中文", fr: "Français", it: "Italiano", de: "Deutsch", ru: "Русский", ar: "العربية" };
+const SERVICIO: Record<string, string> = { comida: "Comida (13–17 h)", cena: "Cena (19–23:30 h)", fuera: "Fuera de servicio" };
+const SEMANA: Record<string, string> = { Mon: "Lunes", Tue: "Martes", Wed: "Miércoles", Thu: "Jueves", Fri: "Viernes", Sat: "Sábado", Sun: "Domingo" };
+const fmtPct = (v: number | null) => (v === null ? "—" : `${v}%`);
 
 const ORIGEN: Record<string, string> = {
   reservation: "Reserva web",
@@ -171,7 +168,6 @@ export default function ClubPage() {
   }
 
   const e = resumen?.embudo;
-  const pct = (a: number, b: number) => (b > 0 ? `${Math.round((a / b) * 100)}%` : "—");
 
   return (
     <div className="tema-fijo-claro -m-3 min-h-[calc(100dvh)] bg-gray-950 p-4 text-gray-100 sm:-m-4 md:-m-6 md:p-6">
@@ -187,29 +183,84 @@ export default function ClubPage() {
           </a>
         </div>
 
-        {e && (
+        {resumen && e && (
           <section className="mb-6 rounded-xl border border-gray-800 bg-gray-900 p-4">
-            <h2 className="mb-1 font-semibold">KARUMA PLAY · últimos {resumen.dias} días</h2>
-            <p className="mb-4 text-xs text-gray-500">Sesiones de navegador, no mesas ni personas: una recarga cuenta como sesión nueva. {resumen.mesasDistintas} mesas distintas han abierto los juegos.</p>
-            <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-5">
-              {[
-                ["Abren", e.abiertas, ""],
-                ["Empiezan un juego", e.juego, pct(e.juego, e.abiertas)],
-                ["Lo terminan", e.completado, pct(e.completado, e.juego)],
-                ["Ven el club", e.clubVisto, pct(e.clubVisto, e.abiertas)],
-                ["Se hacen socios", e.clubAlta, pct(e.clubAlta, e.clubVisto)],
-              ].map(([l, v, p]) => (
-                <div key={l as string} className="rounded-lg bg-gray-950 p-3">
-                  <div className="text-2xl font-bold tabular-nums">{v}</div>
-                  <div className="text-xs text-gray-400">{l}{p ? ` · ${p}` : ""}</div>
+            <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-semibold">KARUMA PLAY · últimos {resumen.dias} días</h2>
+              <span className={`rounded-full px-2.5 py-1 text-xs ${resumen.clubRegistroActivo ? "bg-emerald-900 text-emerald-300" : "bg-gray-800 text-gray-400"}`}>
+                Alta en el club: {resumen.clubRegistroActivo ? "activada" : "desactivada"}
+              </span>
+            </div>
+            <p className="mb-4 text-xs text-gray-500">
+              Cuenta sesiones de navegador, no mesas ni personas: una recarga es una sesión nueva. {resumen.mesas.distintas} mesas distintas · {resumen.mesas.sesionesSinMesa} sesiones sin mesa válida.
+              {resumen.recortado && " Hay demasiados eventos: las cifras están recortadas, reduce el periodo."}
+            </p>
+            <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {([
+                ["Sesiones (escaneos)", e.abiertas, null],
+                ["Participación", e.juego, resumen.tasas.participacion],
+                ["Terminan la partida", e.completado, resumen.tasas.finalizacion],
+                ["Juegan otra vez", e.repiten, resumen.tasas.repeticion],
+                ["Ven el club", e.clubVisto, null],
+                ["Socios desde el juego", e.clubAlta, resumen.tasas.conversionClubVisto],
+                ["Conversión sobre sesiones", e.clubAlta, resumen.tasas.conversionClubTotal],
+                ["Primera visita", resumen.primeraVez.si, resumen.tasas.primeraVez],
+              ] as [string, number, number | null][]).map(([l, v, p]) => (
+                <div key={l} className="rounded-lg bg-gray-950 p-3">
+                  <div className="text-2xl font-bold tabular-nums">{p === null ? v : fmtPct(p)}</div>
+                  <div className="text-xs text-gray-400">{l}{p !== null ? ` · ${v}` : ""}</div>
                 </div>
               ))}
             </div>
+            <p className="mb-5 text-xs text-gray-500">
+              Participación = sesiones que empiezan un juego ÷ sesiones. Terminan y juegan otra vez = sobre las que empiezan. Socios desde el juego = altas ÷ sesiones que ven el club. Primera visita = sobre quien responde la encuesta.
+            </p>
             <div className="grid gap-6 md:grid-cols-3">
-              <div><h3 className="mb-2 text-sm font-semibold">¿Cómo nos han conocido?</h3><Barras datos={resumen.conocido} nombres={CONOCIDO} />
-                <p className="mt-2 text-xs text-gray-500">Primera vez: {resumen.primeraVez.si} · Ya habían venido: {resumen.primeraVez.no}. Solo responde quien juega: no es toda la clientela.</p></div>
-              <div><h3 className="mb-2 text-sm font-semibold">Juegos que se empiezan</h3><Barras datos={resumen.porJuego} nombres={JUEGO} /></div>
-              <div><h3 className="mb-2 text-sm font-semibold">Idioma</h3><Barras datos={resumen.porIdioma} nombres={{ es: "Español", en: "English", zh: "中文" }} /></div>
+              <div>
+                <h3 className="mb-2 text-sm font-semibold">¿Cómo nos han conocido?</h3><Barras datos={resumen.conocido} nombres={CONOCIDO} />
+                <p className="mt-2 text-xs text-gray-500">Primera vez: {resumen.primeraVez.si} · Ya habían venido: {resumen.primeraVez.no}. Solo responde quien juega: no es toda la clientela.</p>
+              </div>
+              <div><h3 className="mb-2 text-sm font-semibold">Idioma</h3><Barras datos={resumen.porIdioma} nombres={IDIOMA} /></div>
+              <div>
+                <h3 className="mb-2 text-sm font-semibold">Servicio y día</h3><Barras datos={resumen.porServicio} nombres={SERVICIO} />
+                <div className="mt-3"><Barras datos={resumen.porDiaSemana} nombres={SEMANA} /></div>
+              </div>
+            </div>
+            <div className="mt-6">
+              <h3 className="mb-2 text-sm font-semibold">Sesiones por hora (hora de Valencia)</h3>
+              <div className="flex h-28 items-end gap-1">
+                {Object.entries(resumen.porHora).map(([h, v]) => {
+                  const max = Math.max(1, ...Object.values(resumen.porHora));
+                  return (
+                    <div key={h} className="flex flex-1 flex-col items-center gap-1" title={`${h}:00 · ${v}`}>
+                      <div className="w-full rounded-t bg-karuma-600" style={{ height: `${(v / max) * 88}px`, minHeight: v ? 3 : 0 }} />
+                      <span className="text-[10px] text-gray-500">{h}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+            <div className="mt-6 overflow-x-auto">
+              <h3 className="mb-2 text-sm font-semibold">Por juego</h3>
+              <table className="w-full text-sm">
+                <thead className="text-left text-xs text-gray-400"><tr><th className="py-1">Juego</th><th>Empezadas</th><th>Terminadas</th><th>Abandonadas</th><th>Finalización</th></tr></thead>
+                <tbody>
+                  {Object.entries(resumen.porJuego).sort((a, b) => b[1].empezadas - a[1].empezadas).map(([k, j]) => (
+                    <tr key={k} className="border-t border-gray-800 tabular-nums">
+                      <td className="py-1.5">{JUEGO[k] ?? k}</td><td>{j.empezadas}</td><td>{j.terminadas}</td><td>{j.abandonadas}</td><td>{fmtPct(j.finalizacion)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className={`mt-6 rounded-lg p-3 text-sm ${resumen.descuadres || Object.keys(resumen.errores).length ? "bg-amber-950 text-amber-200" : "bg-gray-950 text-gray-400"}`}>
+              <strong>Comprobación de datos.</strong>{" "}
+              {resumen.descuadres === 0 && Object.keys(resumen.errores).length === 0
+                ? "Altas del club y eventos de alta coinciden. Sin errores de escritura."
+                : <>
+                    {resumen.descuadres > 0 && `${resumen.descuadres} día(s) donde las altas no coinciden con los eventos: ${resumen.cuadre.filter((c) => c.diferencia).map((c) => `${c.dia} (${c.socios} socios / ${c.eventos} eventos)`).join(", ")}. Las cifras de socios del panel usan la tabla de socios, que es la fuente correcta. `}
+                    {Object.keys(resumen.errores).length > 0 && `Errores de escritura: ${Object.entries(resumen.errores).map(([k, v]) => `${k} ${v}`).join(", ")}.`}
+                  </>}
             </div>
           </section>
         )}

@@ -163,3 +163,8 @@
 .kp button{touch-action:manipulation}
 .kp-arena,.kp-duelo,.kp-ronda{overscroll-behavior:none}
 .kp-club ul,.kp-screen>ul{list-style:disc}
+/* Botón de sonido de los duelos (empieza siempre en silencio). */
+.kp .kp-sound{position:absolute;z-index:3;min-height:40px!important;min-width:40px;border-radius:100px;background:rgba(37,33,31,.85)!important;color:#fff;font-size:18px;line-height:1}
+.kp .kp-sound[aria-pressed=true]{background:var(--brand)!important}
+.kp .kp-sound-arena{top:50%;right:22px;transform:translateY(-50%)}
+.kp .kp-sound-mid{top:12px;left:12px}

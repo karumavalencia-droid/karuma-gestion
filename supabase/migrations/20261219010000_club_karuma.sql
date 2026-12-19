@@ -103,3 +103,16 @@ CREATE TABLE IF NOT EXISTS play_feedback (
 );
 CREATE INDEX IF NOT EXISTS idx_play_feedback_fecha ON play_feedback (created_at DESC);
 ALTER TABLE play_feedback ENABLE ROW LEVEL SECURITY;
+
+-- ── 6. Errores de escritura de KARUMA PLAY ──────────────────────────────────
+-- Si un evento o una respuesta no se pueden guardar (tras reintentar), queda
+-- constancia aquí para cuadrar los datos. Sin datos personales.
+CREATE TABLE IF NOT EXISTS play_errores (
+  id          BIGSERIAL PRIMARY KEY,
+  tipo        TEXT NOT NULL,          -- p. ej. evento_alta, eventos_lote, feedback
+  detalle     TEXT,                   -- mensaje técnico recortado
+  cantidad    INTEGER NOT NULL DEFAULT 1,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_play_errores_fecha ON play_errores (created_at DESC);
+ALTER TABLE play_errores ENABLE ROW LEVEL SECURITY;

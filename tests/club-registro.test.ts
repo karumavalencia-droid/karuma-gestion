@@ -67,6 +67,7 @@ test("eventos: solo nombres acordados y sin datos personales", () => {
   const ev = validarEventos({
     eventos: [
       { evento: "play_open", sesion: "abc123def456", mesa: 12, idioma: "es" },
+      { evento: "play_open", sesion: "abc123def456", mesa: 40 },
       { evento: "game_started", sesion: "abc123def456", juego: "probable", modo: "valencia" },
       { evento: "hackeo", sesion: "abc123def456" },
       { evento: "play_open", sesion: "corta" },
@@ -74,9 +75,10 @@ test("eventos: solo nombres acordados y sin datos personales", () => {
     ],
   });
   // club_registered lo escribe solo el servidor: se descarta si llega del móvil.
-  assert.equal(ev.length, 2);
+  assert.equal(ev.length, 3);
+  assert.equal(ev[1].mesa, null); // mesa 40 → desconocida, pero el evento se guarda
   assert.equal(ev[0].mesa, 12);
-  assert.equal(ev[1].modo, "valencia");
+  assert.equal(ev[2].modo, "valencia");
   assert.equal(validarEventos({ eventos: [{ evento: "game_exited", sesion: "abc123def456", juego: "Juego Raro!", telefono: "+34612345678" }] })[0].juego, null);
   assert.equal("telefono" in validarEventos({ eventos: [{ evento: "game_exited", sesion: "abc123def456", telefono: "1" }] })[0], false);
   assert.equal(validarEventos({ eventos: Array.from({ length: 50 }, () => ({ evento: "play_open", sesion: "abc123def456" })) }).length, 30);
