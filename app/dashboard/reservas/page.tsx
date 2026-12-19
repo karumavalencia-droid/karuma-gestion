@@ -1,5 +1,7 @@
 "use client";
 
+import { registrars } from "@/lib/reservas/registrars";
+
 import { fetchStaffReservation } from "@/lib/reservas/client-mutations";
 import { restaurantDate } from "@/lib/reservas/view-time";
 import { useEffect, useState, useCallback } from "react";
@@ -66,6 +68,22 @@ const ESTADO_STYLE: Record<EstadoLocal, { bg: string; text: string; label: strin
   cancelada:  { bg: "bg-gray-100",    text: "text-gray-400",    label: "Cancelada"  },
 };
 const BLOCK_ESTADO_STYLE = { bg: "bg-rose-100", text: "text-rose-700", label: "Bloqueo" };
+
+function RegistrarField({ value, choose }: { value: string; choose: (name: string) => void }) {
+  return (
+    <Field label="¿Quién registra la reserva?" required>
+      <div className="grid grid-cols-2 gap-2">
+        {registrars.map(name => (
+          <button type="button" key={name} aria-pressed={value === name}
+            onClick={() => choose(name)}
+            className={`rounded-lg border py-2 text-sm font-semibold ${value === name ? "bg-gray-900 text-white" : "bg-white text-gray-800"}`}>
+            {name}
+          </button>
+        ))}
+      </div>
+    </Field>
+  );
+}
 
 type OriginInfo = { channel?: string; creator?: string };
 
@@ -260,6 +278,7 @@ export default function ReservasPage() {
   const [wiInlineMesa, setWiInlineMesa] = useState<MesaConEstado | null>(null);
   const [wiInlineMesaIds, setWiInlineMesaIds] = useState<string[]>([]); // varias mesas para grupos grandes
   const [wiInlinePersonas, setWiInlinePersonas] = useState(2);
+  const [wiInlineRegistrar, setWiInlineRegistrar] = useState("");
   const [wiInlineNombre, setWiInlineNombre] = useState("");
   const [wiInlineError, setWiInlineError] = useState("");
 
@@ -295,6 +314,7 @@ export default function ReservasPage() {
   const [nHora, setNHora] = useState(() => defaultHoraPlano(hoy(), autoServicio()));
   const [nServicio, setNServicio] = useState<ServicioLocal>(autoServicio);
   const [nPersonas, setNPersonas] = useState(2);
+  const [nRegistrar, setNRegistrar] = useState("");
   const [nNombre, setNNombre] = useState("");
   const [nTelefono, setNTelefono] = useState("");
   const [nEmail, setNEmail] = useState("");
@@ -314,6 +334,7 @@ export default function ReservasPage() {
   // ── Walk-In ────────────────────────────────────────────────────────────────
   const [showWI, setShowWI] = useState(false);
   const [wPersonas, setWPersonas] = useState(2);
+  const [wRegistrar, setWRegistrar] = useState("");
   const [wNombre, setWNombre] = useState("");
   const [wTelefono, setWTelefono] = useState("");
   const [wNotas, setWNotas] = useState("");
@@ -637,11 +658,12 @@ export default function ReservasPage() {
     const servicio = servicioPlano;
     setNFecha(fecha); setNServicio(servicio);
     setNHora(defaultHoraPlano(fecha, servicio));
-    setNError(""); setNExito(null); setShowNueva(true);
+    setNError(""); setNExito(null); setNRegistrar(""); setShowNueva(true);
   }
 
   async function submitNueva() {
     setNError("");
+    if (!nRegistrar) { setNError("Selecciona quién registra la reserva."); return; }
     if (!nFecha || !nHora) { setNError("Fecha y hora son obligatorias."); return; }
     if (nPersonas < 1)     { setNError("Indica el número de personas."); return; }
     if (!nTelefono.trim()) { setNError("El teléfono es obligatorio para sincronizar la reserva."); return; }
@@ -655,6 +677,7 @@ export default function ReservasPage() {
           hora: nHora,
           servicio: nServicio,
           personas: nPersonas,
+          registrar: nRegistrar,
           nombre: nNombre || "Sin nombre",
           telefono: nTelefono.trim(),
           email: nEmail.trim() || undefined,
@@ -709,6 +732,7 @@ export default function ReservasPage() {
   // ── Walk-In ────────────────────────────────────────────────────────────────
   async function submitWI() {
     setWError("");
+    if (!wRegistrar) { setWError("Selecciona quién registra la reserva."); return; }
     if (wPersonas < 1) { setWError("Indica el número de personas."); return; }
     try {
       const response = await fetchStaffReservation("/api/reservas/crear", {
@@ -719,6 +743,7 @@ export default function ReservasPage() {
           hora: new Date().toTimeString().slice(0, 5),
           servicio: autoServicio(),
           personas: wPersonas,
+          registrar: wRegistrar,
           nombre: wNombre || "Walk-In",
           telefono: wTelefono.trim(),
           notas: wNotas,
@@ -838,6 +863,7 @@ export default function ReservasPage() {
 
   async function submitInlineWalkIn() {
     if (!wiInlineMesa) return;
+    if (!wiInlineRegistrar) { setWiInlineError("Selecciona quién registra la reserva."); return; }
     if (!wiInlineMesaIds.length) { setWiInlineError("Selecciona al menos una mesa"); return; }
     setWiInlineError("");
     try {
@@ -849,6 +875,7 @@ export default function ReservasPage() {
           hora: new Date().toTimeString().slice(0, 5),
           servicio: autoServicio(),
           personas: wiInlinePersonas,
+          registrar: wiInlineRegistrar,
           nombre: wiInlineNombre || "Walk-In",
           telefono: "",
           notas: "",
@@ -924,7 +951,7 @@ export default function ReservasPage() {
               <Clock className="h-4 w-4" />
               {esperaActiva.length > 0 ? `Espera (${esperaActiva.length})` : "Lista de espera"}
             </button>
-            <button onClick={() => setShowWI(true)}
+            <button onClick={() => { setWRegistrar(""); setShowWI(true); }}
               className="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-600">
               Walk-In
             </button>
@@ -1412,7 +1439,7 @@ export default function ReservasPage() {
             )}
             {fecha === hoy() && mesaSel.status !== "occupied" &&
               !(mesaSel.status === "reserved" && mesaSel.reserva && isTableBlockReservation(mesaSel.reserva)) && (
-              <button onClick={() => { setWiInlineMesa(mesaSel); setWiInlineMesaIds([mesaSel.id]); setWiInlinePersonas(mesaSel.capacidad); setWiInlineNombre(""); setWiInlineError(""); }}
+              <button onClick={() => { setWiInlineRegistrar(""); setWiInlineMesa(mesaSel); setWiInlineMesaIds([mesaSel.id]); setWiInlinePersonas(mesaSel.capacidad); setWiInlineNombre(""); setWiInlineError(""); }}
                 className="w-full rounded-xl bg-emerald-700 py-3 font-bold text-white hover:bg-emerald-600">
                 + Walk-In directo{(mesaSel.agenda?.length ?? 0) > 0 ? " (mesa con reserva)" : ""}
               </button>
@@ -1556,6 +1583,7 @@ export default function ReservasPage() {
             <Field label="Nombre (opcional)">
               <input className={inp} value={wiInlineNombre} onChange={(e) => setWiInlineNombre(e.target.value)} placeholder="Walk-In" />
             </Field>
+            <RegistrarField value={wiInlineRegistrar} choose={setWiInlineRegistrar} />
             <button onClick={() => void submitInlineWalkIn()} className="w-full rounded-xl bg-emerald-700 py-3.5 font-black text-white hover:bg-emerald-600">
               Ocupar {wiInlineMesaIds.length ? mesaLabel(wiInlineMesaIds) : `T${wiInlineMesa.numero}`} ahora
             </button>
@@ -1671,6 +1699,7 @@ export default function ReservasPage() {
             <Field label="Nombre del cliente">
               <input placeholder="Ej. Ana García" value={nNombre} onChange={(e) => setNNombre(e.target.value)} className={inp} />
             </Field>
+            <RegistrarField value={nRegistrar} choose={setNRegistrar} />
             <Field label="Teléfono" required>
               <input type="tel" placeholder="+34 6XX XXX XXX" value={nTelefono} onChange={(e) => setNTelefono(e.target.value)} className={inp} />
             </Field>
@@ -1735,6 +1764,7 @@ export default function ReservasPage() {
             <Field label="Nombre (opcional)">
               <input value={wNombre} onChange={(e) => setWNombre(e.target.value)} className={inp} placeholder="Walk-In" />
             </Field>
+            <RegistrarField value={wRegistrar} choose={setWRegistrar} />
             <Field label="Teléfono (opcional)">
               <input type="tel" value={wTelefono} onChange={(e) => setWTelefono(e.target.value)} className={inp} placeholder="+34…" />
             </Field>
