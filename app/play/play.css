@@ -173,3 +173,12 @@
 .kp-blaster{background:#07040f}
 .kp-blaster .kp-canvas{inset:0;width:100%;height:100%}
 .kp .kp-blaster-x{top:50%;left:22px;transform:translateY(-50%)}
+
+/* Portadas ilustradas de los juegos */
+.kp-portada{display:block;width:100%;height:100%}
+.kp-card{overflow:hidden}
+.kp-card-img{display:block;margin:-18px -18px 14px;aspect-ratio:16/9;overflow:hidden;background:var(--soft)}
+.kp-card.first .kp-card-img{border-bottom:1px solid rgba(255,255,255,.25)}
+.kp-thumb{flex:0 0 64px;width:64px;height:64px;border-radius:14px;overflow:hidden;background:var(--soft)}
+.kp-more li button{justify-content:flex-start}
+.kp-more-txt{flex:1;min-width:0}

@@ -6,6 +6,7 @@ import { esRtl, LANGS, LOCALE, NOMBRE_IDIOMA, traducir, type Lang } from "./i18n
 import { iniciarTracking, sesionActual, setIdiomaTracking, track } from "./track";
 import { Cabecera, Marca, type JuegoProps, type T } from "./comun";
 import { ESCENAS, JUEGOS, type Eleccion, type Escena } from "./juegos";
+import { Portada } from "./juegos/Portadas";
 
 type Pantalla = "home" | "escena" | "juego" | "fin" | "club";
 
@@ -117,6 +118,7 @@ export default function PlayApp({ mesa, clubActivo }: { mesa: number | null; clu
         <div className="kp-reco">
           {e.reco.map((el, k) => (
             <button key={k} type="button" className={`kp-card${k === 0 ? " first" : ""}`} onClick={() => jugar(el)}>
+              <span className="kp-card-img"><Portada juego={el.juego} modo={el.modo} /></span>
               <strong>{etiqueta(el)}</strong>
               <span className="sub">{sub(el)}</span>
               <span className="go">{t(UI.start)}</span>
@@ -129,7 +131,8 @@ export default function PlayApp({ mesa, clubActivo }: { mesa: number | null; clu
             {e.mas.map((el, k) => (
               <li key={k}>
                 <button type="button" onClick={() => jugar(el)}>
-                  <span>{etiqueta(el)}<br /><small>{sub(el)}</small></span>
+                  <span className="kp-thumb"><Portada juego={el.juego} modo={el.modo} /></span>
+                  <span className="kp-more-txt">{etiqueta(el)}<br /><small>{sub(el)}</small></span>
                   <span aria-hidden className="kp-arr">→</span>
                 </button>
               </li>
