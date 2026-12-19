@@ -199,13 +199,14 @@ function tabletRules(p: string): string {
           ${p} .mesa-grid {
             min-height: 0;
             flex: 1 1 0%;
+            overflow-y: auto;
             grid-template-columns: repeat(5, minmax(0, 1fr));
-            grid-template-rows: repeat(5, minmax(0, 1fr));
+            grid-template-rows: repeat(5, minmax(min-content, 1fr));
             gap: 0.5rem;
           }
           ${p} .mesa-card {
-            min-height: 0;
-            overflow: hidden;
+            min-width: 0;
+            min-height: min-content;
             border-radius: 0.9rem;
             padding: 0.65rem;
           }
@@ -233,8 +234,8 @@ function tabletRules(p: string): string {
           ${p} .mesa-card-next {
             margin-top: 0.3rem;
             padding: 0.2rem 0.35rem;
-            font-size: 0.72rem;
-            line-height: 1rem;
+            font-size: 0.875rem;
+            line-height: 1.1rem;
           }
           ${p} .mesa-status-full {
             display: none;
@@ -822,7 +823,7 @@ ${tabletRules("")}
         @media (min-width: 768px) and (max-width: 1535px) and (orientation: landscape) {
           .mesa-grid {
             grid-template-columns: repeat(7, minmax(0, 1fr));
-            grid-template-rows: repeat(3, minmax(0, 1fr));
+            grid-template-rows: repeat(3, minmax(min-content, 1fr));
           }
         }
         ${isTablet ? `${tabletRules(".mesa-force-tablet")}
@@ -1089,8 +1090,16 @@ ${tabletRules("")}
                   </span>
                 </span>
                 <p className={`mesa-card-number text-2xl font-black ${occupied ? "text-white" : "text-gray-900"}`}>T{m.numero}</p>
+                {/* Make the following party readable without opening the card. */}
+                {nextGuest && (
+                  <span className={`mesa-card-next mt-1 block w-fit max-w-full rounded-lg px-1.5 py-0.5 text-sm font-bold tabular-nums ${occupied ? "bg-white text-emerald-950" : "bg-emerald-50 text-emerald-950 ring-1 ring-emerald-300"}`}
+                    title={followUps.filter((a) => !isTableBlockReservation(a)).map((a) => `${a.nombre} · ${a.hora} · ${a.personas} pers.`).join(" / ")}>
+                    <span className="whitespace-nowrap">Sig. {nextGuest.hora}</span>{" "}
+                    <strong className="whitespace-nowrap">{nextGuest.personas}p</strong>
+                  </span>
+                )}
                 <div className="flex items-center gap-1.5">
-                  {agenda.length > 1 && (
+                  {!nextGuest && agenda.length > 1 && (
                     <span className={`rounded-full px-1.5 py-0.5 text-[11px] font-bold text-white ${occupied ? "bg-white/20" : "bg-tinta"}`}
                       title={`${agenda.length} reservas hoy`}>
                       {agenda.length} turnos
@@ -1129,17 +1138,6 @@ ${tabletRules("")}
                         </p>
                       </div>
                     : <p className="mesa-card-detail mesa-card-detail-meta mt-2 text-sm text-gray-400">{fecha === hoy() ? "+ Walk-In · Reservar" : "+ Reservar · Bloquear"}</p>
-                )}
-                {/* Make the following party readable without opening the card. */}
-                {nextGuest && (
-                  <span className={`mesa-card-next mt-2 block w-fit max-w-full rounded-lg px-2 py-1 text-sm font-bold tabular-nums ${occupied ? "bg-white text-emerald-950" : "bg-emerald-50 text-emerald-950 ring-1 ring-emerald-300"}`}
-                    title={followUps.filter((a) => !isTableBlockReservation(a)).map((a) => `${a.nombre} · ${a.hora} · ${a.personas} pers.`).join(" / ")}>
-                    <span className="flex min-w-0 gap-1">
-                      <span className="shrink-0">Sig.</span>
-                      <span className="min-w-0 truncate">{nextGuest.nombre}</span>
-                    </span>
-                    <span className="block">{nextGuest.hora} · {nextGuest.personas} pers.</span>
-                  </span>
                 )}
                 {showBlock && (
                   <p className={`mt-1 text-xs font-semibold ${occupied ? "text-white" : "text-rose-900"}`}>

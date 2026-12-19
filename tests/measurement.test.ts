@@ -20,8 +20,12 @@ test("Public pages and successful, unique reservations only",()=>{
   assert.doesNotMatch(JSON.stringify(dataLayer),/private|unique/);
   loc.pathname="/grupos";
   pageView();measure("whatsapp_click");
-  assert.equal(dataLayer.length,5);
-  assert.equal((dataLayer[4] as string[])[1],"whatsapp_click");
+  assert.equal(dataLayer.length,6);
+  assert.equal((dataLayer[3] as string[])[0],"config");
+  assert.equal((dataLayer[3] as string[])[1],"AW-18139769854");
+  assert.equal((dataLayer[5] as string[])[1],"whatsapp_click");
+  confirmed({ok:true,reservaId:"never-on-groups"});
+  assert.equal(dataLayer.length,6);
   consent(false);measure("phone_click");
-  assert.equal(dataLayer.length,5);
+  assert.equal(dataLayer.length,6);
 });

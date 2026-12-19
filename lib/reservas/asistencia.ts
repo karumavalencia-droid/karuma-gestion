@@ -23,7 +23,7 @@ export function horaMinutos(hora: string): number {
 export function tocaEnviar(cita: Cita, ahora = madridNow()): boolean {
   const faltan = horaMinutos(cita.hora_inicio) - ahora.minutos;
   // Ejecutamos cada minuto. El pequeño margen permite recuperar un retraso del cron.
-  return ahora.finDeSemana && cita.fecha === ahora.fecha && faltan <= 60 && faltan >= 50;
+  return cita.fecha === ahora.fecha && faltan <= 120 && faltan >= 110;
 }
 
 export function tokenAsistencia(cita: Cita, action: Asistencia): string | null {

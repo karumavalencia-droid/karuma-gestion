@@ -45,13 +45,13 @@ export async function GET(req: Request) {
   if (!provider) return NextResponse.json({ ok: false, dryRun, error: "Proveedor de correo no configurado" }, { status: 503 });
 
   const ahora = madridNow();
-  if (!ahora.finDeSemana || ahora.minutos < 17 * 60 || ahora.minutos > 22 * 60) {
+  if (ahora.minutos < 10 * 60 || ahora.minutos > 22 * 60) {
     return NextResponse.json({ ok: true, dryRun, provider, candidates: 0, sent: 0 });
   }
 
   const { data, error } = await sb.from("reservas")
     .select("id,fecha,hora_inicio,personas,notas,nombre_reserva,attendance_slot_version,clientes_reservas(nombre,email)")
-    .eq("fecha", ahora.fecha).eq("servicio", "cena").in("estado", ["Confirmada", "EnEspera"])
+    .eq("fecha", ahora.fecha).in("estado", ["Confirmada", "EnEspera"])
     .is("attendance_confirmed_at", null).gt("personas", 0).order("hora_inicio").order("id").limit(1000);
   if (error) return NextResponse.json({ error: "No se pudieron leer reservas" }, { status: 503 });
 

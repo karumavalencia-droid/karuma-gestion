@@ -1,5 +1,6 @@
 "use client";
 
+import { ChannelPanel } from "./ChannelPanel";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Download, Plus, RefreshCw, Wallet, Users, ShoppingBag, TrendingUp } from "lucide-react";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -86,6 +87,7 @@ export function LiveProfitPanel() {
     <PageHeader title="Centro de Beneficio" description="Cuenta de resultados · Karuma Valencia">
       <Button onClick={() => { setForm({ fecha: `${month}-01`, categoria: "personal", concepto: "", importe: "", notas: "" }); setFormError(""); setOpen(true); }} className="gap-2"><Plus className="h-4 w-4" />Registrar coste</Button>
     </PageHeader>
+    {month && <ChannelPanel key={month} month={month}/>}
     <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-white p-4">
       <label className="text-sm font-medium">Mes <input aria-label="Mes del informe" type="month" min="2000-01" max="2100-12" value={month} onChange={e => { if (e.target.value) setMonth(e.target.value); }} className="ml-2 rounded-lg border p-2" /></label>
       <Button variant="outline" size="sm" onClick={() => void refresh()} disabled={busy} className="gap-2"><RefreshCw className={`h-4 w-4 ${busy ? "animate-spin" : ""}`} />Actualizar</Button>
