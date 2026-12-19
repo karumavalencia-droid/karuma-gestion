@@ -74,7 +74,7 @@ export function RecipesErpPanel() {
           {!loading && !error && visible.map((recipe) => (
             <article key={recipe.id} className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
               <h2 className="mb-3 text-lg font-semibold text-gray-900">{recipe.title}</h2>
-              <p className="whitespace-pre-wrap text-sm leading-6 text-gray-700">{recipe.content}</p>
+              <p className={`whitespace-pre-wrap text-gray-700 ${recipe.id === "a898d9da-7c4c-402f-b7b1-5be01eeb68e4" ? "text-base leading-7" : "text-sm leading-6"}`}>{recipe.content}</p>
             </article>
           ))}
         </div>
