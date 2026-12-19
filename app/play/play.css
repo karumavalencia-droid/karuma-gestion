@@ -1,0 +1,106 @@
+/* KARUMA PLAY: todo va bajo .kp para no tocar el resto del ERP. */
+.kp{--bg:#17110f;--card:#241a16;--ink:#f6ead8;--mute:#bba895;--red:#e0352b;--gold:#f1b941;--line:#3a2b24;
+  min-height:100dvh;background:var(--bg);color:var(--ink);font:17px/1.5 Rubik,"PingFang SC","Noto Sans SC",system-ui,sans-serif;
+  overflow-x:clip;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);color-scheme:dark}
+.kp *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+.kp h1,.kp h2,.kp .big{font-family:"Dela Gothic One",Rubik,"PingFang SC",sans-serif;font-weight:400;line-height:1.08;margin:0}
+.kp button,.kp input,.kp select{font:inherit;color:inherit}
+.kp button{border:0;cursor:pointer;min-height:48px;border-radius:14px;background:none}
+.kp button:focus-visible,.kp input:focus-visible,.kp select:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+.kp button:disabled{opacity:.45;cursor:default}
+.kp-screen{display:flex;flex-direction:column;min-height:100dvh;max-width:560px;margin:0 auto;padding:18px 18px 28px}
+.kp-primary{background:var(--red)!important;color:#fff;font-weight:700;font-size:19px;padding:16px 20px;width:100%}
+.kp-gold{background:var(--gold)!important;color:var(--bg)!important;font-weight:700;padding:14px 18px;width:100%}
+.kp-ghost{border:2px solid var(--line)!important;padding:12px 18px;width:100%}
+.kp-link{color:var(--mute);min-height:40px!important;padding:0 6px;font-size:14px}
+.kp-actions{margin-top:auto;padding-top:18px;display:grid;gap:10px}
+.kp-top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.kp-logo{font-family:"Dela Gothic One",sans-serif;font-size:15px}
+.kp-logo b{color:var(--red);font-weight:400}
+.kp-langs{display:flex;gap:4px;background:var(--card);border-radius:12px;padding:4px}
+.kp-langs button{min-height:36px;padding:0 11px;border-radius:9px;color:var(--mute);font-size:14px;font-weight:500}
+.kp-langs button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.kp-muted{color:var(--mute)}
+.kp-small{font-size:13px;color:var(--mute)}
+
+/* Portada */
+.kp-hero{position:relative;margin:18px -18px 12px;padding:24px 18px 28px;background:var(--red);overflow:hidden}
+.kp-hero h1{font-size:clamp(32px,9.5vw,48px);color:#fff;max-width:10ch;position:relative;z-index:1}
+.kp-hero p{position:relative;z-index:1;color:#ffe9d6;margin:10px 0 0;max-width:min(24ch,55%)}
+.kp-hero svg{position:absolute;right:-16px;bottom:-12px;width:min(48%,220px);height:auto}
+.kp-games{display:grid;gap:10px}
+.kp-game{display:flex;align-items:center;gap:14px;text-align:start;background:var(--card)!important;padding:14px 16px}
+.kp-game strong{display:block;font-size:17px;color:var(--ink)}
+.kp-game small{display:block;color:var(--mute);font-size:14px}
+.kp-ico{flex:none;width:44px;height:44px;border-radius:12px;display:grid;place-items:center;color:var(--bg);font-family:"Dela Gothic One",sans-serif;font-size:20px;font-weight:700}
+.kp-club{margin-top:14px;border:2px solid var(--gold);border-radius:16px;padding:16px;display:grid;gap:10px}
+.kp-club h2{font-size:22px;color:var(--gold)}
+.kp-club ul{margin:0;padding-left:20px;color:var(--ink);font-size:15px}
+
+/* Juegos */
+.kp-steps{display:flex;gap:4px;margin:12px 0 0}
+.kp-steps i{flex:1;height:5px;border-radius:3px;background:var(--line)}
+.kp-steps i.on{background:var(--gold)}
+.kp-q{flex:1;display:flex;flex-direction:column;justify-content:center;margin:20px 0}
+.kp-q .lead{font-size:17px;color:var(--gold);font-weight:700;margin-bottom:10px}
+.kp-q .big{font-size:clamp(28px,8.4vw,42px)}
+.kp-hint{color:var(--mute);font-size:15px;margin-top:16px}
+.kp-modes{display:grid;gap:8px;margin-top:14px}
+.kp-mode{display:flex;align-items:center;gap:12px;text-align:start;background:var(--card)!important;padding:12px 14px;border:2px solid transparent!important}
+.kp-mode[aria-pressed=true]{border-color:var(--gold)!important}
+.kp-mode i{flex:none;width:14px;height:14px;border-radius:50%}
+.kp-mode span{color:var(--mute);font-size:14px;margin-left:auto}
+.kp-box{background:var(--card);border-radius:14px;padding:14px 16px;margin-top:10px;font-size:15px}
+.kp-row{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.kp-row button{flex:1}
+.kp-stepper{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--card);border-radius:14px;padding:8px}
+.kp-stepper button{width:52px;background:var(--line)!important;font-size:24px}
+.kp-stepper strong{font-family:"Dela Gothic One",sans-serif;font-size:34px}
+.kp-chips{display:flex;flex-wrap:wrap;gap:8px}
+.kp-chips button{min-height:42px;padding:0 14px;border:2px solid var(--line)!important;font-size:15px}
+.kp-chips button[aria-pressed=true]{border-color:var(--gold)!important;color:var(--gold)}
+.kp-label{font-weight:700;margin:18px 0 8px}
+.kp-hold{flex:1;margin:20px 0;border-radius:22px;background:var(--card)!important;display:grid;place-items:center;text-align:center;padding:24px;user-select:none;-webkit-user-select:none;touch-action:none;min-height:260px!important}
+.kp-hold.on{background:var(--ink)!important;color:var(--bg)}
+.kp-hold.imp{background:var(--red)!important;color:#fff}
+.kp-hold .big{font-size:clamp(30px,9vw,46px)}
+.kp-verdict{font-family:"Dela Gothic One",sans-serif;font-size:clamp(40px,13vw,72px)}
+.kp-verdict.t{color:#8fd18f}.kp-verdict.f{color:var(--red)}
+
+/* Cuenta atrás */
+.kp-cd{position:fixed;inset:0;background:var(--red);display:grid;place-items:center;z-index:50;text-align:center;padding:24px}
+.kp-cd .big{font-size:min(44vw,240px);color:#fff;animation:kp-pop .5s ease-out}
+.kp-cd .big.go{font-size:clamp(40px,13vw,90px)}
+@keyframes kp-pop{from{transform:scale(1.6);opacity:0}to{transform:none;opacity:1}}
+
+/* Quién paga la ronda */
+.kp-ronda{position:fixed;inset:0;background:#120d0b;z-index:40;user-select:none;-webkit-user-select:none;touch-action:none}
+.kp-ronda .head{position:relative;z-index:2;padding:calc(18px + env(safe-area-inset-top)) 18px 0;max-width:560px;margin:0 auto;pointer-events:none}
+.kp-ronda .head button{pointer-events:auto}
+.kp-ronda .field{position:absolute;inset:0;z-index:1}
+.kp-f{position:absolute;width:96px;height:96px;margin:-48px 0 0 -48px;border-radius:50%;border:6px solid;transition:transform .3s,opacity .3s;animation:kp-ring 1s ease-in-out infinite;pointer-events:none}
+@keyframes kp-ring{50%{transform:scale(1.15)}}
+.kp-f.lose{opacity:0;transform:scale(.3)}
+.kp-f.win{transform:scale(1.8);animation:none}
+.kp-ronda .msg{position:absolute;left:0;right:0;bottom:calc(28px + env(safe-area-inset-bottom));z-index:2;text-align:center;padding:0 18px;pointer-events:none}
+.kp-ronda .msg .big{font-size:clamp(26px,8vw,40px);color:var(--gold)}
+.kp-ronda .msg button{pointer-events:auto;margin-top:14px;width:min(100%,360px)}
+
+/* Formulario del club */
+.kp-form{display:grid;gap:14px;margin-top:16px}
+.kp-form label{display:grid;gap:6px;font-size:15px;font-weight:500}
+.kp-form input[type=text],.kp-form input[type=tel],.kp-form input[type=email],.kp-form select{width:100%;min-height:50px;border-radius:12px;border:2px solid var(--line);background:var(--card);padding:0 14px;font-size:16px}
+.kp-form [aria-invalid=true]{border-color:var(--red)!important}
+.kp-check{display:flex!important;grid-template-columns:none!important;align-items:flex-start;gap:12px!important;font-weight:400!important;font-size:14px!important;line-height:1.45}
+.kp-check input{flex:none;width:24px;height:24px;margin:1px 0 0;accent-color:var(--gold)}
+.kp-bday{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:8px}
+.kp-err{color:#ff8f86;font-size:14px;margin:0}
+.kp-hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+.kp-form details{font-size:13px;color:var(--mute)}
+.kp-form summary{cursor:pointer;color:var(--ink);min-height:32px}
+.kp-ok{margin:28px 0 0;text-align:center}
+.kp-ok .big{font-size:clamp(32px,10vw,48px);color:var(--gold)}
+.kp-card{margin:20px auto 0;max-width:340px;border-radius:18px;padding:20px;background:linear-gradient(135deg,#2b1f19,#3d2a1d);border:2px solid var(--gold);text-align:start}
+.kp-card .big{font-size:22px;color:var(--ink)}
+
+@media (prefers-reduced-motion:reduce){.kp *,.kp *::before,.kp *::after{animation:none!important;transition:none!important}}
