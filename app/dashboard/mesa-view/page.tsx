@@ -1,9 +1,10 @@
 "use client";
 
+import { CancelledBookings, useGuestHistory } from "@/components/reservas/GuestHistory";
 import { fetchStaffReservation } from "@/lib/reservas/client-mutations";
 import { restaurantDate } from "@/lib/reservas/view-time";
 import Link from "next/link";
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useMemo, useState, useEffect, useCallback, useRef } from "react";
 import { X, Users, Clock, Plus, ArrowRightLeft, Lock } from "lucide-react";
 import { ReservasNav } from "@/components/reservas/ReservasNav";
 import { ResumenServicios } from "@/components/reservas/ResumenServicios";
@@ -178,7 +179,6 @@ export default function MesaViewPage() {
   const [servicio, setServicio] = useState<ServicioLocal>(autoServicio);
   const [horaPlano, setHoraPlano] = useState(() => defaultHoraPlano(getSharedFecha(), autoServicio()));
   const [reservas, setReservas]   = useState<ReservaLocal[]>([]);
-  const [mesas, setMesas]       = useState<MesaConEstado[]>([]);
   const [tick, setTick]         = useState(0);
   const [toast, setToast]       = useState("");
 
@@ -246,24 +246,32 @@ export default function MesaViewPage() {
   const [editMesaIds, setEditMesaIds]   = useState<string[]>([]);
   const [editError, setEditError]       = useState("");
 
+  const guestBadge = useGuestHistory(fecha, reservas);
+  const loadVersion = useRef(0);
   // ── Load ─────────────────────────────────────────────────────────────────────
   const reload = useCallback(() => {
+    const version = ++loadVersion.current;
     syncAndLoadReservas(fecha).then((all) => {
+      if (version !== loadVersion.current) return;
       setReservas(all);
-      setMesas(getMesasConEstado(fecha, servicio, horaPlano));
     }).catch(() => {
+      if (version !== loadVersion.current) return;
       setReservas(loadReservas().filter((r) => r.fecha === fecha));
-      setMesas(getMesasConEstado(fecha, servicio, horaPlano));
+
     });
-  }, [fecha, servicio, horaPlano]);
+  }, [fecha]);
 
   const refreshLocal = useCallback(() => {
     const all = loadReservas().filter((r) => r.fecha === fecha);
     setReservas(all);
-    setMesas(getMesasConEstado(fecha, servicio, horaPlano));
-  }, [fecha, servicio, horaPlano]);
+  }, [fecha]);
 
-  useEffect(() => { reload(); }, [reload]);
+  const mesas = useMemo(() => getMesasConEstado(fecha, servicio, horaPlano, [], reservas), [fecha, servicio, horaPlano, reservas]);
+  useEffect(() => {
+    refreshLocal();
+    void reload();
+    return () => { loadVersion.current++; };
+  }, [refreshLocal, reload]);
 
   // Al cambiar fecha o servicio, recolocar el visor del plano en su hora por defecto
   useEffect(() => { setHoraPlano(defaultHoraPlano(fecha, servicio)); }, [fecha, servicio]);
@@ -273,11 +281,16 @@ export default function MesaViewPage() {
     const sb = getSupabaseClient();
     if (!sb) return;
     const ch = sb.channel("mesa_view_sync");
+    let pending: ReturnType<typeof setTimeout>;
+    const schedule = () => {
+      clearTimeout(pending);
+      pending = setTimeout(() => { void reload(); }, 100);
+    };
     for (const table of ["reservas", "mesas", "table_sessions"] as const) {
-      ch.on("postgres_changes", { event: "*", schema: "public", table }, () => reload());
+      ch.on("postgres_changes", { event: "*", schema: "public", table }, schedule);
     }
     ch.subscribe();
-    return () => { void ch.unsubscribe(); };
+    return () => { clearTimeout(pending); void ch.unsubscribe(); };
   }, [reload]);
 
   // Auto-refresh 60s
@@ -1107,6 +1120,7 @@ export default function MesaViewPage() {
                       </div>
                     : <p className="mesa-card-detail mesa-card-detail-meta mt-2 text-sm text-gray-400">{fecha === hoy() ? "+ Walk-In · Reservar" : "+ Reservar · Bloquear"}</p>
                 )}
+                {shownReserva && guestBadge(shownReserva, true)}
                 {showBlock && (
                   <p className={`mt-1 text-xs font-semibold ${occupied ? "text-white" : "text-rose-900"}`}>
                     Próx. bloqueo · {nextBlock.hora}
@@ -1117,6 +1131,7 @@ export default function MesaViewPage() {
           })}
         </div>
 
+        <CancelledBookings rows={reservas} service={servicio} />
         {ocupadas > 0 && (
           <div className="mesa-tablet-hide mt-5 rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm shadow-sm">
             <span className="font-bold text-gray-900">
@@ -1167,7 +1182,7 @@ export default function MesaViewPage() {
                         className={`flex w-full items-center justify-between rounded-lg bg-white px-2.5 py-2 text-sm transition-all ${actual ? "ring-2 ring-karuma-400" : "border border-gray-100 hover:bg-gray-50"}`}>
                         <div className="flex min-w-0 items-center gap-2">
                           <span className="font-black text-gray-900">{a.hora}</span>
-                          <span className="truncate text-gray-600">{a.nombre}</span>
+                          <span className="truncate text-gray-600">{a.nombre}</span>{guestBadge(a, true)}
                         </div>
                         <span className="shrink-0 text-xs text-gray-400">
                           {isTableBlockReservation(a) ? "Bloqueo" : `${a.personas}p`} · {ESTADO_CORTO[a.estado] ?? a.estado}
@@ -1227,7 +1242,7 @@ export default function MesaViewPage() {
                 <div className={`rounded-xl p-4 space-y-2 text-sm ${focusOcc ? "bg-emerald-700 text-white" : focusBlock ? "bg-rose-100 text-rose-950" : "bg-emerald-100"}`}>
                   <div className="flex justify-between">
                     <span className={focusOcc ? "text-emerald-100" : focusBlock ? "text-rose-600" : "text-gray-500"}>{focusBlock ? "Tipo" : "Cliente"}</span>
-                    <span className="font-semibold">{focusBlock ? "Bloqueo mesa" : focusR.nombre}</span>
+                    <span className="font-semibold">{focusBlock ? "Bloqueo mesa" : focusR.nombre}</span> {guestBadge(focusR)}
                   </div>
                   <div className="flex justify-between"><span className={focusOcc ? "text-emerald-100" : focusBlock ? "text-rose-600" : "text-gray-500"}>{focusR.estado === "walkin" ? "Sentado a las" : "Hora"}</span><span className="font-semibold">{focusR.hora}</span></div>
                   {focusBlock ? (
