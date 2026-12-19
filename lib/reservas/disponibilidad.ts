@@ -26,7 +26,7 @@ export function generarSlots(inicio: string, fin: string, intervaloMin: number):
 }
 
 function configTurnoGapMin(config: ReservasConfig): number {
-  return Math.max(0, Number(config.turno_gap_min ?? 30));
+  return Math.max(0, Number(config.turno_gap_min ?? 0));
 }
 
 function sonAdyacentes(a: Mesa, b: Mesa): boolean {
