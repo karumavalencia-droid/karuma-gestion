@@ -8,19 +8,13 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#17110f",
+  themeColor: "#fbf8f6",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
 };
 
+// Mismas fuentes de sistema que karuma.es: no se descarga ninguna fuente.
 export default function PlayLayout({ children }: { children: React.ReactNode }) {
-  return (
-    <>
-      {/* React 19 sube estas etiquetas al <head>. */}
-      <link rel="preconnect" href="https://fonts.googleapis.com" />
-      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Rubik:wght@400;500;700&display=swap" precedence="default" />
-      <div className="kp">{children}</div>
-    </>
-  );
+  return <div className="kp">{children}</div>;
 }

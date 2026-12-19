@@ -91,7 +91,7 @@ export async function middleware(request: NextRequest) {
     pathname === "/grupos" ||
     // KARUMA PLAY: juegos de mesa y alta en Club KARUMA, sin sesión.
     pathname === "/play" ||
-    (pathname === "/api/club/registro" && request.method === "POST") ||
+    (request.method === "POST" && ["/api/club/registro", "/api/play/evento", "/api/play/feedback"].includes(pathname)) ||
     pathname.startsWith("/carta/") ||
     isPublicReservationApiRequest(pathname, request.method) ||
     pathname.startsWith("/api/cron/") ||

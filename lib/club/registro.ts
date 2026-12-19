@@ -1,13 +1,19 @@
-// Validación del alta en Club KARUMA desde KARUMA PLAY.
-// Sin dependencias de servidor: se usa en la API y en los tests.
+// Validación del alta en Club KARUMA y de los datos anónimos de KARUMA PLAY.
+// Sin dependencias de servidor: se usa en las API y en los tests.
 
 export const CLUB_IDIOMAS = ["es", "en", "zh"] as const;
 export type ClubIdioma = (typeof CLUB_IDIOMAS)[number];
 
-/** Cambia esta versión cada vez que cambie el texto legal del formulario. */
-export const CLUB_CONSENT_VERSION = "club-karuma-v1-2026-12";
+/** Cambia estas versiones cada vez que cambie el texto legal correspondiente. */
+export const PRIVACIDAD_VERSION = "club-privacidad-v1-2026-12";
+export const MARKETING_VERSION = "club-marketing-v1-2026-12";
 
-export const CLUB_JUEGOS = ["probable", "impostor", "trivia", "ronda"] as const;
+export const CLUB_ORIGENES = ["reservation", "confirmation_email", "play_home", "play_result", "staff", "other"] as const;
+export type ClubOrigen = (typeof CLUB_ORIGENES)[number];
+/** Orígenes que puede enviar la página pública /play. */
+const ORIGENES_PLAY: ClubOrigen[] = ["play_home", "play_result"];
+
+export const PLAY_JUEGOS = ["probable", "impostor", "trivia", "ronda"] as const;
 
 export interface ClubRegistroInput {
   nombre: string;
@@ -17,6 +23,7 @@ export interface ClubRegistroInput {
   cumpleMes: number | null;
   idioma: ClubIdioma;
   aceptaMarketing: boolean;
+  origen: ClubOrigen;
   mesa: number | null;
   juego: string | null;
 }
@@ -28,8 +35,8 @@ export type ClubValidation =
 const DIAS_MES = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 /**
- * Normaliza un teléfono a formato E.164. Un número español de 9 cifras
- * (empieza por 6, 7, 8 o 9) recibe +34; uno con prefijo internacional se deja.
+ * Normaliza un teléfono a E.164. Un móvil español de 9 cifras (6, 7, 8 o 9)
+ * recibe +34; uno con prefijo internacional se deja como está.
  */
 export function normalizarTelefono(raw: string): string | null {
   const limpio = raw.replace(/[\s().-]/g, "");
@@ -48,6 +55,11 @@ function entero(v: unknown): number | null {
   if (v === null || v === undefined || v === "") return null;
   const n = Number(v);
   return Number.isInteger(n) ? n : NaN;
+}
+
+export function mesaValida(v: unknown): number | null {
+  const n = entero(v);
+  return n !== null && !Number.isNaN(n) && n >= 1 && n <= 99 ? n : null;
 }
 
 export function validarRegistro(body: unknown): ClubValidation {
@@ -82,10 +94,8 @@ export function validarRegistro(body: unknown): ClubValidation {
   if (b.mayor14 !== true) return { ok: false, error: "edad", field: "edad" };
 
   const idioma = CLUB_IDIOMAS.includes(b.idioma as ClubIdioma) ? (b.idioma as ClubIdioma) : "es";
-
-  const mesaN = entero(b.mesa);
-  const mesa = mesaN !== null && !Number.isNaN(mesaN) && mesaN >= 1 && mesaN <= 99 ? mesaN : null;
-  const juego = CLUB_JUEGOS.includes(b.juego as (typeof CLUB_JUEGOS)[number]) ? (b.juego as string) : null;
+  const origen = ORIGENES_PLAY.includes(b.origen as ClubOrigen) ? (b.origen as ClubOrigen) : "play_home";
+  const juego = PLAY_JUEGOS.includes(b.juego as (typeof PLAY_JUEGOS)[number]) ? (b.juego as string) : null;
 
   return {
     ok: true,
@@ -97,26 +107,63 @@ export function validarRegistro(body: unknown): ClubValidation {
       cumpleMes: cumpleMes ?? null,
       idioma,
       aceptaMarketing: b.aceptaMarketing === true,
-      mesa,
+      origen,
+      mesa: mesaValida(b.mesa),
       juego,
     },
   };
 }
 
-// Límite simple por IP en memoria (igual que el de fichajes): frena abusos
-// obvios; no sustituye a un límite compartido entre instancias.
-const VENTANA_MS = 10 * 60 * 1000;
-const MAX_ALTAS = 5;
-const g = globalThis as typeof globalThis & { __karumaClubAltas?: Map<string, number[]> };
+// ── Eventos y respuestas anónimas de KARUMA PLAY ────────────────────────────
+export const PLAY_EVENTOS = [
+  "play_open", "category_selected", "game_started", "round_completed", "game_completed",
+  "game_exited", "club_viewed", "club_registered", "feedback_submitted", "reward_redeemed",
+] as const;
+export const PLAY_CONOCIDO = ["tiktok", "instagram", "google_maps", "google_search", "amigos", "pasando", "otros"] as const;
 
-export function clubRateLimited(key: string, now = Date.now()): boolean {
-  const store = (g.__karumaClubAltas ??= new Map<string, number[]>());
-  const recientes = (store.get(key) ?? []).filter((t: number) => now - t < VENTANA_MS);
-  if (recientes.length >= MAX_ALTAS) {
-    store.set(key, recientes);
-    return true;
+function corto(v: unknown, re: RegExp): string | null {
+  return typeof v === "string" && re.test(v) ? v : null;
+}
+
+const SESION_RE = /^[a-z0-9]{8,40}$/;
+const PALABRA_RE = /^[a-z_]{2,24}$/;
+
+export interface PlayEvento {
+  evento: string; sesion: string; mesa: number | null; idioma: string | null;
+  categoria: string | null; juego: string | null; modo: string | null; ronda: number | null;
+}
+
+/** Valida un lote de eventos. Descarta los que no cumplan, sin fallar el lote. */
+export function validarEventos(body: unknown): PlayEvento[] {
+  const lista = (body as { eventos?: unknown })?.eventos;
+  if (!Array.isArray(lista)) return [];
+  const out: PlayEvento[] = [];
+  for (const e of lista.slice(0, 30)) {
+    const r = (e && typeof e === "object" ? e : {}) as Record<string, unknown>;
+    const evento = PLAY_EVENTOS.includes(r.evento as (typeof PLAY_EVENTOS)[number]) ? (r.evento as string) : null;
+    const sesion = corto(r.sesion, SESION_RE);
+    if (!evento || !sesion) continue;
+    const ronda = entero(r.ronda);
+    out.push({
+      evento, sesion,
+      mesa: mesaValida(r.mesa),
+      idioma: corto(r.idioma, /^[a-z]{2}$/),
+      categoria: corto(r.categoria, PALABRA_RE),
+      juego: corto(r.juego, PALABRA_RE),
+      modo: corto(r.modo, PALABRA_RE),
+      ronda: ronda !== null && !Number.isNaN(ronda) && ronda >= 0 && ronda <= 99 ? ronda : null,
+    });
   }
-  recientes.push(now);
-  store.set(key, recientes);
-  return false;
+  return out;
+}
+
+export function validarFeedback(body: unknown):
+  | { ok: true; data: { sesion: string; mesa: number | null; idioma: string | null; conocido: string | null; primera_vez: boolean | null } }
+  | { ok: false } {
+  const r = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
+  const sesion = corto(r.sesion, SESION_RE);
+  const conocido = PLAY_CONOCIDO.includes(r.conocido as (typeof PLAY_CONOCIDO)[number]) ? (r.conocido as string) : null;
+  const primera_vez = typeof r.primeraVez === "boolean" ? r.primeraVez : null;
+  if (!sesion || (conocido === null && primera_vez === null)) return { ok: false };
+  return { ok: true, data: { sesion, mesa: mesaValida(r.mesa), idioma: corto(r.idioma, /^[a-z]{2}$/), conocido, primera_vez } };
 }

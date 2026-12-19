@@ -2,16 +2,47 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  CLUB_VENTAJAS, ERRORES, INSTAGRAM, LANGS, LI, MESES, MODOS, PREGUNTAS, RESPONSABLE,
+  CLUB_VENTAJAS, CONOCIDO, ERRORES, INSTAGRAM, LANGS, LI, MESES, MODOS, PREGUNTAS, RESPONSABLE,
   TEMAS_IMPOSTOR, TRIVIA, UI, type Lang, type ModoProbable, type Tri,
 } from "./content";
+import { iniciarTracking, sesionActual, setIdiomaTracking, track } from "./track";
 
 type Juego = "probable" | "impostor" | "trivia" | "ronda";
-type Pantalla = "home" | Juego | "fin" | "club";
+type Escena = "dos" | "amigos" | "familia";
+type Pantalla = "home" | "escena" | "juego" | "fin" | "club";
+type Eleccion = { juego: Juego; modo?: ModoProbable };
 
 const RONDAS = 10;
 const LANG_KEY = "kp-lang";
 const CLUB_KEY = "kp-club";
+const FB_KEY = "kp-fb";
+const FOTO = "/images/karuma/restosuite";
+
+// Qué se recomienda en cada escena (las dos primeras) y qué va en "Más juegos".
+const ESCENAS: Record<Escena, { nombre: Tri; desc: Tri; foto: string; reco: Eleccion[]; mas: Eleccion[] }> = {
+  dos: {
+    nombre: UI.escDos, desc: UI.escDosD, foto: `${FOTO}/035-nigiri-salmon.jpg`,
+    reco: [{ juego: "probable", modo: "pareja" }, { juego: "trivia" }],
+    mas: [{ juego: "probable", modo: "valencia" }, { juego: "ronda" }],
+  },
+  amigos: {
+    nombre: UI.escAmigos, desc: UI.escAmigosD, foto: `${FOTO}/052-dragon-roll.jpg`,
+    reco: [{ juego: "probable", modo: "valencia" }, { juego: "impostor" }],
+    mas: [{ juego: "probable", modo: "amigos" }, { juego: "probable", modo: "picante" }, { juego: "trivia" }, { juego: "ronda" }],
+  },
+  familia: {
+    nombre: UI.escFamilia, desc: UI.escFamiliaD, foto: `${FOTO}/079-takoyaki.jpeg`,
+    reco: [{ juego: "trivia" }, { juego: "probable", modo: "familia" }],
+    mas: [{ juego: "impostor" }, { juego: "ronda" }],
+  },
+};
+
+const NOMBRE: Record<Juego, [Tri, Tri]> = {
+  probable: [UI.g1, UI.g1d],
+  impostor: [UI.g2, UI.g2d],
+  trivia: [UI.g3, UI.g3d],
+  ronda: [UI.g4, UI.g4d],
+};
 
 function barajar<T>(a: T[]): T[] {
   const b = a.slice();
@@ -24,115 +55,155 @@ function barajar<T>(a: T[]): T[] {
 function vibrar(p: number | number[]) {
   try { navigator.vibrate?.(p); } catch { /* sin vibración */ }
 }
-function leer(key: string): string | null {
-  try { return localStorage.getItem(key); } catch { return null; }
+function leer(store: "local" | "session", key: string): string | null {
+  try { return (store === "local" ? localStorage : sessionStorage).getItem(key); } catch { return null; }
 }
-function guardar(key: string, v: string) {
-  try { localStorage.setItem(key, v); } catch { /* modo privado */ }
+function guardar(store: "local" | "session", key: string, v: string) {
+  try { (store === "local" ? localStorage : sessionStorage).setItem(key, v); } catch { /* modo privado */ }
 }
+
+type T = (v: Tri) => string;
 
 export default function PlayApp({ mesa }: { mesa: number | null }) {
   const [lang, setLang] = useState<Lang>("es");
   const [pantalla, setPantalla] = useState<Pantalla>("home");
-  const [ultimo, setUltimo] = useState<Juego>("probable");
+  const [escena, setEscena] = useState<Escena>("amigos");
+  const [eleccion, setEleccion] = useState<Eleccion>({ juego: "probable" });
+  const [partida, setPartida] = useState(0);
   const [socio, setSocio] = useState(false);
+  const [clubDesde, setClubDesde] = useState<"play_home" | "play_result">("play_home");
 
   useEffect(() => {
-    const l = leer(LANG_KEY) as Lang | null;
-    if (l && LANGS.includes(l)) setLang(l);
-    else if (navigator.language?.startsWith("en")) setLang("en");
-    else if (navigator.language?.startsWith("zh")) setLang("zh");
-    setSocio(leer(CLUB_KEY) === "1");
-  }, []);
+    const l = leer("local", LANG_KEY) as Lang | null;
+    const nav = navigator.language?.slice(0, 2);
+    const inicial: Lang = l && LANGS.includes(l) ? l : LANGS.includes(nav as Lang) ? (nav as Lang) : "es";
+    setLang(inicial);
+    setSocio(leer("local", CLUB_KEY) === "1");
+    iniciarTracking(mesa);
+    setIdiomaTracking(inicial);
+    track("play_open");
+  }, [mesa]);
 
-  const t = useCallback((v: Tri) => v[LI[lang]], [lang]);
+  const t: T = useCallback((v) => v[LI[lang]], [lang]);
   const ir = (p: Pantalla) => { setPantalla(p); window.scrollTo(0, 0); };
-  const jugar = (j: Juego) => { setUltimo(j); ir(j); };
-  const cambiarLang = (l: Lang) => { setLang(l); guardar(LANG_KEY, l); };
+  const cambiarLang = (l: Lang) => { setLang(l); guardar("local", LANG_KEY, l); setIdiomaTracking(l); };
+  const elegirEscena = (e: Escena) => { setEscena(e); track("category_selected", { categoria: e }); ir("escena"); };
+  const jugar = (el: Eleccion) => { setEleccion(el); setPartida((n) => n + 1); ir("juego"); };
+  const abrirClub = (desde: "play_home" | "play_result") => { setClubDesde(desde); track("club_viewed"); ir("club"); };
 
   const idiomas = (
-    <div className="kp-langs" role="group" aria-label="Idioma / Language">
-      {LANGS.map((l) => (
-        <button key={l} type="button" aria-pressed={l === lang} onClick={() => cambiarLang(l)}>
-          {l === "zh" ? "中文" : l.toUpperCase()}
-        </button>
-      ))}
-    </div>
+    <select className="kp-lang" aria-label="Idioma / Language" value={lang} onChange={(e) => cambiarLang(e.target.value as Lang)}>
+      {LANGS.map((l) => <option key={l} value={l}>{l === "zh" ? "中文" : l === "es" ? "Español" : "English"}</option>)}
+    </select>
   );
+  const marca = <div className="kp-word">KARUMA<small>PLAY</small></div>;
+  const comun = { t, lang, idiomas, volver: () => ir(pantalla === "juego" ? "escena" : "home") };
 
-  const p = { t, lang, ir, idiomas, mesa };
-
-  if (pantalla === "probable") return <Probable {...p} fin={() => ir("fin")} />;
-  if (pantalla === "impostor") return <Impostor {...p} fin={() => ir("fin")} />;
-  if (pantalla === "trivia") return <Trivia {...p} fin={() => ir("fin")} />;
-  if (pantalla === "ronda") return <Ronda {...p} />;
-  if (pantalla === "club") {
-    return <Club {...p} juego={ultimo} alta={() => { setSocio(true); guardar(CLUB_KEY, "1"); }} />;
+  if (pantalla === "juego") {
+    const fin = () => { track("game_completed", { juego: eleccion.juego, modo: eleccion.modo }); ir("fin"); };
+    const salir = () => { track("game_exited", { juego: eleccion.juego, modo: eleccion.modo }); ir("escena"); };
+    const props = { ...comun, volver: salir, fin, modo: eleccion.modo };
+    if (eleccion.juego === "probable") return <Probable key={partida} {...props} />;
+    if (eleccion.juego === "impostor") return <Impostor key={partida} {...props} />;
+    if (eleccion.juego === "trivia") return <Trivia key={partida} {...props} />;
+    return <Ronda key={partida} {...props} marca={marca} />;
   }
+
+  if (pantalla === "club") {
+    return <Club {...comun} volver={() => ir("home")} mesa={mesa} juego={eleccion.juego} origen={clubDesde}
+      alta={() => { setSocio(true); guardar("local", CLUB_KEY, "1"); track("club_registered"); }} />;
+  }
+
   if (pantalla === "fin") {
     return (
       <section className="kp-screen">
-        <div className="kp-top"><div className="kp-logo">KARUMA <b>PLAY</b></div>{idiomas}</div>
-        <h2 className="big" style={{ fontSize: "clamp(34px,10vw,50px)", marginTop: 28 }}>{t(UI.endT)}</h2>
+        <div className="kp-top">{marca}{idiomas}</div>
+        <h2 style={{ fontSize: "clamp(34px,10vw,48px)", marginTop: 28 }}>{t(UI.endT)}</h2>
         <p className="kp-muted">{t(UI.endP)}</p>
-        <div className="kp-box">{t(UI.endTip)} <strong style={{ color: "var(--gold)" }}>{INSTAGRAM}</strong></div>
-        {!socio && <ClubTeaser t={t} onClick={() => ir("club")} />}
+        <p className="kp-small" style={{ margin: 0 }}>{t(UI.endTip)} <strong style={{ color: "var(--brand)" }}>{INSTAGRAM}</strong></p>
+        <Feedback t={t} lang={lang} mesa={mesa} />
+        {!socio && <ClubTeaser t={t} onClick={() => abrirClub("play_result")} />}
         <div className="kp-actions">
-          <button type="button" className="kp-primary" onClick={() => jugar(ultimo)}>{t(UI.again)}</button>
-          <button type="button" className="kp-ghost" onClick={() => ir("home")}>{t(UI.home)}</button>
+          <button type="button" className="kp-primary" onClick={() => jugar(eleccion)}>{t(UI.again)}</button>
+          <button type="button" className="kp-outline" onClick={() => ir("escena")}>{t(UI.masJuegos)}</button>
         </div>
       </section>
     );
   }
 
-  const juegos: { id: Juego; n: Tri; d: Tri; c: string; i: string }[] = [
-    { id: "probable", n: UI.g1, d: UI.g1d, c: "var(--gold)", i: "?" },
-    { id: "impostor", n: UI.g2, d: UI.g2d, c: "#ff9aa8", i: "!" },
-    { id: "trivia", n: UI.g3, d: UI.g3d, c: "#8fd18f", i: "V" },
-    { id: "ronda", n: UI.g4, d: UI.g4d, c: "#6fb7ff", i: "☝" },
-  ];
+  if (pantalla === "escena") {
+    const e = ESCENAS[escena];
+    const etiqueta = (el: Eleccion) => (el.modo && el.juego === "probable" ? `${t(NOMBRE.probable[0])} · ${t(MODOS[el.modo].nombre)}` : t(NOMBRE[el.juego][0]));
+    const sub = (el: Eleccion) => (el.modo && el.juego === "probable" ? t(MODOS[el.modo].desc) : t(NOMBRE[el.juego][1]));
+    return (
+      <section className="kp-screen">
+        <div className="kp-top">
+          <button type="button" className="kp-link" onClick={() => ir("home")}>← {t(UI.cambiar)}</button>
+          {idiomas}
+        </div>
+        <p className="kp-eyebrow" style={{ marginTop: 18 }}>{t(UI.recomendado)}</p>
+        <h1 style={{ fontSize: "clamp(32px,9vw,44px)" }}>{t(e.nombre)}</h1>
+        <div className="kp-reco">
+          {e.reco.map((el, k) => (
+            <button key={k} type="button" className={`kp-card${k === 0 ? " first" : ""}`} onClick={() => jugar(el)}>
+              <strong>{etiqueta(el)}</strong>
+              <span className="sub">{sub(el)}</span>
+              <span className="go">{t(UI.start)}</span>
+            </button>
+          ))}
+        </div>
+        <details className="kp-more">
+          <summary>{t(UI.masJuegos)}</summary>
+          <ul>
+            {e.mas.map((el, k) => (
+              <li key={k}>
+                <button type="button" onClick={() => jugar(el)}>
+                  <span>{etiqueta(el)}<br /><small>{sub(el)}</small></span>
+                  <span aria-hidden style={{ color: "var(--brand)" }}>→</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </details>
+        {!socio && <ClubTeaser t={t} onClick={() => abrirClub("play_home")} />}
+      </section>
+    );
+  }
 
   return (
-    <section className="kp-screen">
-      <div className="kp-top">
-        <div className="kp-logo">KARUMA <b>PLAY</b>{mesa && <span className="kp-small"> · {t(UI.table)} {mesa}</span>}</div>
-        {idiomas}
+    <section className="kp-screen" style={{ paddingTop: 10 }}>
+      <div className="kp-top">{marca}{idiomas}</div>
+      <div className="kp-hero" style={{ backgroundImage: `url(${FOTO}/046-crazy-salmon.jpg)` }}>
+        <div>
+          {mesa && <span className="kp-mesa">{t(UI.table)} {mesa}</span>}
+          <h1>{t(UI.heroT)}</h1>
+          <p>{t(UI.heroP)}</p>
+        </div>
       </div>
-      <div className="kp-hero">
-        <h1>{t(UI.pick)}</h1>
-        <p>{t(UI.heroSub)}</p>
-        <Sushi />
-      </div>
-      <div className="kp-games">
-        {juegos.map((g) => (
-          <button key={g.id} type="button" className="kp-game" onClick={() => jugar(g.id)}>
-            <span className="kp-ico" style={{ background: g.c }} aria-hidden>{g.i}</span>
-            <span><strong>{t(g.n)}</strong><small>{t(g.d)}</small></span>
+      <div className="kp-scenes" style={{ marginTop: 16 }}>
+        {(Object.keys(ESCENAS) as Escena[]).map((k) => (
+          <button key={k} type="button" className="kp-scene" onClick={() => elegirEscena(k)}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={ESCENAS[k].foto} alt="" />
+            <span><strong>{t(ESCENAS[k].nombre)}</strong><small>{t(ESCENAS[k].desc)}</small></span>
+            <span className="arr" aria-hidden>→</span>
           </button>
         ))}
       </div>
-      {socio ? (
-        <p className="kp-small" style={{ textAlign: "center", marginTop: 16 }}>Club KARUMA ✓</p>
-      ) : (
-        <ClubTeaser t={t} onClick={() => ir("club")} />
-      )}
+      {socio
+        ? <p className="kp-small" style={{ textAlign: "center", marginTop: 20 }}>Club KARUMA ✓</p>
+        : <ClubTeaser t={t} onClick={() => abrirClub("play_home")} />}
       <p className="kp-small" style={{ textAlign: "center", marginTop: 18 }}>{t(UI.test)}</p>
     </section>
   );
 }
 
-type P = {
-  t: (v: Tri) => string;
-  lang: Lang;
-  ir: (p: Pantalla) => void;
-  idiomas: React.ReactNode;
-  mesa: number | null;
-};
+type JuegoProps = { t: T; lang: Lang; idiomas: React.ReactNode; volver: () => void; fin: () => void; modo?: ModoProbable };
 
-function Cabecera({ t, ir, idiomas }: Pick<P, "t" | "ir" | "idiomas">) {
+function Cabecera({ t, volver, idiomas }: { t: T; volver: () => void; idiomas: React.ReactNode }) {
   return (
     <div className="kp-top">
-      <button type="button" className="kp-link" onClick={() => ir("home")}>← {t(UI.home)}</button>
+      <button type="button" className="kp-link" onClick={volver}>← {t(UI.home)}</button>
       {idiomas}
     </div>
   );
@@ -142,29 +213,14 @@ function Pasos({ i, total }: { i: number; total: number }) {
   return <div className="kp-steps" aria-hidden>{Array.from({ length: total }, (_, k) => <i key={k} className={k <= i ? "on" : ""} />)}</div>;
 }
 
-function ClubTeaser({ t, onClick }: { t: P["t"]; onClick: () => void }) {
+function ClubTeaser({ t, onClick }: { t: T; onClick: () => void }) {
   return (
     <div className="kp-club">
       <h2>{t(UI.clubT)}</h2>
       <ul>{CLUB_VENTAJAS.map((v) => <li key={v[0]}>{t(v)}</li>)}</ul>
       <p className="kp-small" style={{ margin: 0 }}>{t(UI.clubP)}</p>
-      <button type="button" className="kp-gold" onClick={onClick}>{t(UI.clubBtn)}</button>
+      <button type="button" className="kp-primary" onClick={onClick}>{t(UI.clubBtn)}</button>
     </div>
-  );
-}
-
-function Sushi() {
-  return (
-    <svg viewBox="0 0 240 170" aria-hidden="true">
-      <ellipse cx="120" cy="150" rx="110" ry="16" fill="#b8251d" />
-      <rect x="40" y="86" width="160" height="58" rx="28" fill="#fff6ea" />
-      <rect x="52" y="60" width="136" height="46" rx="22" fill="#ff8a4c" />
-      <path d="M62 70q20-16 40 0t40 0t40 0" stroke="#ffd2b4" strokeWidth="7" fill="none" strokeLinecap="round" />
-      <rect x="112" y="60" width="18" height="84" fill="#1b1512" />
-      <circle cx="86" cy="118" r="4" fill="#1b1512" /><circle cx="154" cy="118" r="4" fill="#1b1512" />
-      <path d="M110 126q10 8 20 0" stroke="#1b1512" strokeWidth="4" fill="none" strokeLinecap="round" />
-      <g fill="#fff"><path d="M14 40l26 10-26 10z" /><path d="M226 30l-26 10 26 10z" /></g>
-    </svg>
   );
 }
 
@@ -178,33 +234,36 @@ function CuentaAtras({ final, onFin }: { final: string; onFin: () => void }) {
   }, [k, onFin]);
   return (
     <div className="kp-cd" aria-live="assertive">
-      <div key={k} className={`big${k === 3 ? " go" : ""}`}>{seq[k]}</div>
+      <div key={k} className={k === 3 ? "go" : ""}>{seq[k]}</div>
     </div>
   );
 }
 
 // ── 1. ¿Quién es más probable? ──────────────────────────────────────────────
-function Probable({ t, ir, idiomas, fin }: P & { fin: () => void }) {
-  const [modo, setModo] = useState<ModoProbable>("amigos");
+function Probable({ t, idiomas, volver, fin, modo: modoInicial }: JuegoProps) {
+  const [modo, setModo] = useState<ModoProbable>(modoInicial ?? "amigos");
   const [adultos, setAdultos] = useState(false);
-  const [orden, setOrden] = useState<number[] | null>(null);
+  // Con modo elegido desde la escena se empieza directamente (salvo el +18).
+  const [eligiendo, setEligiendo] = useState(!modoInicial || modoInicial === "picante");
+  const [orden, setOrden] = useState<number[]>(() => barajar(PREGUNTAS[modoInicial ?? "amigos"].map((_, k) => k)).slice(0, RONDAS));
   const [i, setI] = useState(0);
   const [visto, setVisto] = useState(false);
   const [contando, setContando] = useState(false);
   const terminarCuenta = useCallback(() => { setContando(false); setVisto(true); }, []);
 
-  if (!orden) {
+  useEffect(() => { if (!eligiendo) track("game_started", { juego: "probable", modo }); }, [eligiendo, modo]);
+
+  if (eligiendo) {
     const bloqueado = modo === "picante" && !adultos;
     return (
       <section className="kp-screen">
-        <Cabecera t={t} ir={ir} idiomas={idiomas} />
-        <h2 className="big" style={{ fontSize: "clamp(30px,9vw,44px)", marginTop: 20 }}>{t(UI.g1)}</h2>
-        <p className="kp-muted">{t(UI.g1d)}</p>
+        <Cabecera t={t} volver={volver} idiomas={idiomas} />
+        <h2 style={{ fontSize: "clamp(30px,9vw,42px)", marginTop: 20 }}>{t(UI.g1)}</h2>
         <div className="kp-modes">
           {(Object.keys(MODOS) as ModoProbable[]).map((m) => (
             <button key={m} type="button" className="kp-mode" aria-pressed={m === modo} onClick={() => setModo(m)}>
               <i style={{ background: MODOS[m].color }} />
-              <strong>{t(MODOS[m].nombre)}</strong>
+              <strong style={{ fontWeight: 400 }}>{t(MODOS[m].nombre)}</strong>
               <span>{t(MODOS[m].desc)}</span>
             </button>
           ))}
@@ -213,14 +272,14 @@ function Probable({ t, ir, idiomas, fin }: P & { fin: () => void }) {
           <div className="kp-box">
             {t(UI.ageQ)}
             <div className="kp-row">
-              <button type="button" className="kp-gold" onClick={() => setAdultos(true)}>{t(UI.ageYes)}</button>
-              <button type="button" className="kp-ghost" onClick={() => setModo("amigos")}>{t(UI.ageNo)}</button>
+              <button type="button" className="kp-primary" onClick={() => setAdultos(true)}>{t(UI.ageYes)}</button>
+              <button type="button" className="kp-outline" onClick={() => setModo("amigos")}>{t(UI.ageNo)}</button>
             </div>
           </div>
         )}
         <div className="kp-actions">
           <button type="button" className="kp-primary" disabled={bloqueado}
-            onClick={() => { setOrden(barajar(PREGUNTAS[modo].map((_, k) => k)).slice(0, RONDAS)); setI(0); setVisto(false); }}>
+            onClick={() => { setOrden(barajar(PREGUNTAS[modo].map((_, k) => k)).slice(0, RONDAS)); setI(0); setVisto(false); setEligiendo(false); }}>
             {t(UI.start)} · {RONDAS}
           </button>
         </div>
@@ -232,8 +291,9 @@ function Probable({ t, ir, idiomas, fin }: P & { fin: () => void }) {
   const q = PREGUNTAS[modo][orden[i]];
   return (
     <section className="kp-screen">
-      <Cabecera t={t} ir={ir} idiomas={idiomas} />
+      <Cabecera t={t} volver={volver} idiomas={idiomas} />
       <Pasos i={i} total={total} />
+      <div className="kp-chip">{t(UI.modo)}: {t(MODOS[modo].nombre)} <button type="button" onClick={() => setEligiendo(true)}>{t(UI.cambiar)}</button></div>
       <div className="kp-q">
         <div className="lead">{t(modo === "pareja" ? UI.leadPareja : UI.lead)}</div>
         <div className="big">{t(q)}</div>
@@ -242,7 +302,10 @@ function Probable({ t, ir, idiomas, fin }: P & { fin: () => void }) {
       {!visto ? (
         <button type="button" className="kp-primary" onClick={() => setContando(true)}>{t(UI.point)}</button>
       ) : (
-        <button type="button" className="kp-ghost" onClick={() => { if (i >= total - 1) fin(); else { setI(i + 1); setVisto(false); } }}>
+        <button type="button" className="kp-outline" onClick={() => {
+          track("round_completed", { juego: "probable", modo, ronda: i + 1 });
+          if (i >= total - 1) fin(); else { setI(i + 1); setVisto(false); }
+        }}>
           {t(UI.next)}
         </button>
       )}
@@ -252,7 +315,7 @@ function Probable({ t, ir, idiomas, fin }: P & { fin: () => void }) {
 }
 
 // ── 2. El Impostor (un solo móvil que se pasa) ─────────────────────────────
-function Impostor({ t, ir, idiomas, fin }: P & { fin: () => void }) {
+function Impostor({ t, idiomas, volver, fin }: JuegoProps) {
   const [jugadores, setJugadores] = useState(4);
   const [tema, setTema] = useState("comida");
   const [partida, setPartida] = useState<{ palabra: Tri; impostor: number; empieza: number } | null>(null);
@@ -263,8 +326,8 @@ function Impostor({ t, ir, idiomas, fin }: P & { fin: () => void }) {
   if (!partida) {
     return (
       <section className="kp-screen">
-        <Cabecera t={t} ir={ir} idiomas={idiomas} />
-        <h2 className="big" style={{ fontSize: "clamp(30px,9vw,44px)", marginTop: 20 }}>{t(UI.g2)}</h2>
+        <Cabecera t={t} volver={volver} idiomas={idiomas} />
+        <h2 style={{ fontSize: "clamp(30px,9vw,42px)", marginTop: 20 }}>{t(UI.g2)}</h2>
         <p className="kp-muted">{t(UI.g2d)}</p>
         <div className="kp-label">{t(UI.players)}</div>
         <div className="kp-stepper">
@@ -287,22 +350,22 @@ function Impostor({ t, ir, idiomas, fin }: P & { fin: () => void }) {
               empieza: Math.floor(Math.random() * jugadores),
             });
             setTurno(0); setMirando(false); setDesvelado(false);
+            track("game_started", { juego: "impostor", modo: tema });
           }}>{t(UI.start)}</button>
         </div>
       </section>
     );
   }
 
-  // Reparto de palabras, jugador a jugador.
   if (turno < jugadores) {
     const esImpostor = turno === partida.impostor;
     const soltar = () => setMirando(false);
     return (
       <section className="kp-screen">
-        <Cabecera t={t} ir={ir} idiomas={idiomas} />
+        <Cabecera t={t} volver={volver} idiomas={idiomas} />
         <Pasos i={turno} total={jugadores} />
-        <p className="kp-muted" style={{ marginTop: 18 }}>{t(UI.passTo)}</p>
-        <h2 className="big" style={{ fontSize: 56 }}>{turno + 1}</h2>
+        <p className="kp-muted" style={{ marginTop: 18, marginBottom: 0 }}>{t(UI.passTo)}</p>
+        <h2 style={{ fontSize: 60 }}>{turno + 1}</h2>
         <button
           type="button"
           className={`kp-hold${mirando ? (esImpostor ? " imp" : " on") : ""}`}
@@ -320,25 +383,25 @@ function Impostor({ t, ir, idiomas, fin }: P & { fin: () => void }) {
             <span><span className="kp-small" style={{ color: "inherit" }}>{t(UI.yourWord)}</span><br /><span className="big">{t(partida.palabra)}</span></span>
           )}
         </button>
-        <button type="button" className="kp-ghost" onClick={() => { setMirando(false); setTurno(turno + 1); }}>{t(UI.hidePass)}</button>
+        <button type="button" className="kp-outline" onClick={() => { setMirando(false); setTurno(turno + 1); }}>{t(UI.hidePass)}</button>
       </section>
     );
   }
 
   return (
     <section className="kp-screen">
-      <Cabecera t={t} ir={ir} idiomas={idiomas} />
+      <Cabecera t={t} volver={volver} idiomas={idiomas} />
       <div className="kp-q">
         {!desvelado ? (
           <>
             <div className="lead">{t(UI.describe)}</div>
-            <div className="big" style={{ fontSize: 72 }}>{partida.empieza + 1}</div>
+            <div className="big" style={{ fontSize: 76 }}>{partida.empieza + 1}</div>
             <p className="kp-hint">{t(UI.describe2)}</p>
           </>
         ) : (
           <>
             <div className="lead">{t(UI.impWas)}</div>
-            <div className="big" style={{ fontSize: 72, color: "var(--red)" }}>{partida.impostor + 1}</div>
+            <div className="big" style={{ fontSize: 76, color: "var(--no)" }}>{partida.impostor + 1}</div>
             <p className="kp-hint">{t(UI.wordWas)}: <strong style={{ color: "var(--ink)" }}>{t(partida.palabra)}</strong></p>
           </>
         )}
@@ -347,8 +410,8 @@ function Impostor({ t, ir, idiomas, fin }: P & { fin: () => void }) {
         <button type="button" className="kp-primary" onClick={() => { setDesvelado(true); vibrar([80, 60, 200]); }}>{t(UI.showImp)}</button>
       ) : (
         <div className="kp-actions" style={{ paddingTop: 0 }}>
-          <button type="button" className="kp-primary" onClick={() => setPartida(null)}>{t(UI.again)}</button>
-          <button type="button" className="kp-ghost" onClick={fin}>{t(UI.endT)}</button>
+          <button type="button" className="kp-primary" onClick={() => { track("round_completed", { juego: "impostor", modo: tema, ronda: 1 }); setPartida(null); }}>{t(UI.again)}</button>
+          <button type="button" className="kp-outline" onClick={fin}>{t(UI.endT)}</button>
         </div>
       )}
     </section>
@@ -356,25 +419,26 @@ function Impostor({ t, ir, idiomas, fin }: P & { fin: () => void }) {
 }
 
 // ── 3. ¿Verdad o mito? ──────────────────────────────────────────────────────
-function Trivia({ t, ir, idiomas, fin }: P & { fin: () => void }) {
+function Trivia({ t, idiomas, volver, fin }: JuegoProps) {
   const [orden] = useState(() => barajar(TRIVIA.map((_, k) => k)).slice(0, RONDAS));
   const [i, setI] = useState(0);
   const [visto, setVisto] = useState(false);
   const [contando, setContando] = useState(false);
   const terminarCuenta = useCallback(() => { setContando(false); setVisto(true); }, []);
+  useEffect(() => { track("game_started", { juego: "trivia" }); }, []);
   const item = TRIVIA[orden[i]];
   const total = orden.length;
 
   return (
     <section className="kp-screen">
-      <Cabecera t={t} ir={ir} idiomas={idiomas} />
+      <Cabecera t={t} volver={volver} idiomas={idiomas} />
       <Pasos i={i} total={total} />
       <div className="kp-q">
         <div className="lead">{t(UI.g3)}</div>
         <div className="big">{t(item.frase)}</div>
         {visto && (
           <>
-            <div className={`kp-verdict ${item.verdad ? "t" : "f"}`} style={{ marginTop: 18 }}>{t(item.verdad ? UI.truth : UI.myth)}</div>
+            <div className={`kp-verdict ${item.verdad ? "t" : "f"}`}>{t(item.verdad ? UI.truth : UI.myth)}</div>
             <p className="kp-hint" style={{ marginTop: 6 }}>{t(item.porque)}</p>
           </>
         )}
@@ -382,7 +446,10 @@ function Trivia({ t, ir, idiomas, fin }: P & { fin: () => void }) {
       {!visto ? (
         <button type="button" className="kp-primary" onClick={() => setContando(true)}>{t(UI.vote)}</button>
       ) : (
-        <button type="button" className="kp-ghost" onClick={() => { if (i >= total - 1) fin(); else { setI(i + 1); setVisto(false); } }}>
+        <button type="button" className="kp-outline" onClick={() => {
+          track("round_completed", { juego: "trivia", ronda: i + 1 });
+          if (i >= total - 1) fin(); else { setI(i + 1); setVisto(false); }
+        }}>
           {t(UI.next)}
         </button>
       )}
@@ -392,16 +459,16 @@ function Trivia({ t, ir, idiomas, fin }: P & { fin: () => void }) {
 }
 
 // ── 4. ¿Quién paga la ronda? ────────────────────────────────────────────────
-const COLORES = ["#e0352b", "#f1b941", "#8fd18f", "#6fb7ff", "#ff9aa8", "#c79bff", "#ffffff", "#ff8a4c", "#4fd1c5", "#e6e05a"];
+const COLORES = ["#f3d9cf", "#c9a27e", "#8fb894", "#8fb3d9", "#e59a8f", "#c4a6d9", "#ffffff", "#e8b56a", "#7fc4bb", "#d9cf7f"];
 
-function Ronda({ t, ir }: P) {
+function Ronda({ t, volver, marca }: JuegoProps & { marca: React.ReactNode }) {
   const campo = useRef<HTMLDivElement>(null);
   const [msg, setMsg] = useState("");
   const [hecho, setHecho] = useState(false);
   const [ronda, setRonda] = useState(0);
   const [tactil, setTactil] = useState(true);
 
-  useEffect(() => { setTactil("ontouchstart" in window); }, []);
+  useEffect(() => { setTactil("ontouchstart" in window); track("game_started", { juego: "ronda" }); }, []);
 
   useEffect(() => {
     const el = campo.current;
@@ -422,6 +489,7 @@ function Ronda({ t, ir }: P) {
       setMsg(t(UI.rWin));
       setHecho(true);
       vibrar([80, 60, 200]);
+      track("round_completed", { juego: "ronda", ronda: ronda + 1 });
     };
     const armar = () => {
       clearTimeout(timer);
@@ -477,28 +545,69 @@ function Ronda({ t, ir }: P) {
   return (
     <div className="kp-ronda">
       <div className="head">
-        <div className="kp-top">
-          <div className="kp-logo">KARUMA <b>PLAY</b></div>
-          <button type="button" className="kp-link" onClick={() => ir("home")}>{t(UI.home)}</button>
-        </div>
-        <h2 className="big" style={{ fontSize: "clamp(28px,8vw,40px)", marginTop: 16 }}>{t(UI.g4)}</h2>
-        <p className="kp-muted" style={{ margin: "8px 0 0" }}>{hecho ? t(UI.rSub) : t(UI.rHint)}</p>
+        <div className="kp-top">{marca}<button type="button" className="kp-link" onClick={volver}>← {t(UI.home)}</button></div>
+        <h2 style={{ fontSize: "clamp(28px,8vw,40px)", marginTop: 16, color: "#fff" }}>{t(UI.g4)}</h2>
+        <p style={{ margin: "8px 0 0", color: "#d9cbc7" }}>{hecho ? t(UI.rSub) : t(UI.rHint)}</p>
       </div>
       <div className="field" ref={campo} />
       <div className="msg">
-        <div className="big">{tactil ? msg : t(UI.rNoTouch)}</div>
+        <div className="serif">{tactil ? msg : t(UI.rNoTouch)}</div>
         {hecho && <button type="button" className="kp-primary" onClick={() => setRonda(ronda + 1)}>{t(UI.again)}</button>}
       </div>
     </div>
   );
 }
 
+// ── Pregunta de origen (una vez por sesión del navegador, se puede saltar) ──
+function Feedback({ t, lang, mesa }: { t: T; lang: Lang; mesa: number | null }) {
+  const [visible, setVisible] = useState(false);
+  const [conocido, setConocido] = useState<string | null>(null);
+  const [primera, setPrimera] = useState<boolean | null>(null);
+  const [hecho, setHecho] = useState(false);
+
+  useEffect(() => { setVisible(leer("session", FB_KEY) !== "1"); }, []);
+  if (!visible) return null;
+  const cerrar = () => { guardar("session", FB_KEY, "1"); setHecho(true); setTimeout(() => setVisible(false), 1500); };
+  if (hecho) return <div className="kp-fb"><h2>{t(UI.fbGracias)}</h2></div>;
+
+  const enviar = () => {
+    fetch("/api/play/feedback", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sesion: sesionActual(), mesa, idioma: lang, conocido, primeraVez: primera }),
+    }).catch(() => {});
+    track("feedback_submitted");
+    cerrar();
+  };
+
+  return (
+    <div className="kp-fb">
+      <p className="kp-eyebrow" style={{ margin: 0 }}>{t(UI.fbT)}</p>
+      <h2>{t(UI.fbQ)}</h2>
+      <div className="kp-chips">
+        {CONOCIDO.map((c) => <button key={c.id} type="button" aria-pressed={conocido === c.id} onClick={() => setConocido(c.id)}>{t(c.t)}</button>)}
+      </div>
+      <div style={{ fontSize: 15 }}>{t(UI.fbPrimera)}</div>
+      <div className="kp-chips">
+        <button type="button" aria-pressed={primera === true} onClick={() => setPrimera(true)}>{t(UI.si)}</button>
+        <button type="button" aria-pressed={primera === false} onClick={() => setPrimera(false)}>{t(UI.noOtra)}</button>
+      </div>
+      <div className="kp-row" style={{ marginTop: 0 }}>
+        <button type="button" className="kp-primary" disabled={conocido === null && primera === null} onClick={enviar}>{t(UI.fbEnviar)}</button>
+        <button type="button" className="kp-link" style={{ flex: "0 0 auto" }} onClick={cerrar}>{t(UI.fbSaltar)}</button>
+      </div>
+      <p className="kp-small" style={{ margin: 0 }}>{t(UI.fbAnon)}</p>
+    </div>
+  );
+}
+
 // ── Club KARUMA ─────────────────────────────────────────────────────────────
-function Club({ t, ir, idiomas, lang, mesa, juego, alta }: P & { juego: Juego; alta: () => void }) {
+function Club({ t, idiomas, volver, lang, mesa, juego, origen, alta }:
+  { t: T; idiomas: React.ReactNode; volver: () => void; lang: Lang; mesa: number | null; juego: Juego; origen: "play_home" | "play_result"; alta: () => void }) {
   const [f, setF] = useState({ nombre: "", telefono: "", email: "", dia: "", mes: "", privacidad: false, mayor14: false, marketing: false, web: "" });
   const [error, setError] = useState<{ msg: string; field?: string } | null>(null);
   const [enviando, setEnviando] = useState(false);
-  const [ok, setOk] = useState<null | { nuevo: boolean }>(null);
+  const [ok, setOk] = useState(false);
   const set = (k: keyof typeof f, v: string | boolean) => setF((x) => ({ ...x, [k]: v }));
 
   const enviar = async (e: React.FormEvent) => {
@@ -513,7 +622,7 @@ function Club({ t, ir, idiomas, lang, mesa, juego, alta }: P & { juego: Juego; a
           nombre: f.nombre, telefono: f.telefono, email: f.email,
           cumpleDia: f.dia || null, cumpleMes: f.mes || null,
           aceptaPrivacidad: f.privacidad, mayor14: f.mayor14, aceptaMarketing: f.marketing,
-          idioma: lang, mesa, juego, web: f.web,
+          idioma: lang, mesa, juego, origen, web: f.web,
         }),
       });
       const j = await r.json().catch(() => ({}));
@@ -523,7 +632,7 @@ function Club({ t, ir, idiomas, lang, mesa, juego, alta }: P & { juego: Juego; a
         return;
       }
       alta();
-      setOk({ nuevo: j.nuevo !== false });
+      setOk(true);
       window.scrollTo(0, 0);
     } catch {
       setError({ msg: t(ERRORES.red) });
@@ -535,17 +644,17 @@ function Club({ t, ir, idiomas, lang, mesa, juego, alta }: P & { juego: Juego; a
   if (ok) {
     return (
       <section className="kp-screen">
-        <div className="kp-top"><div className="kp-logo">KARUMA <b>PLAY</b></div>{idiomas}</div>
+        <div className="kp-top"><div className="kp-word">KARUMA<small>PLAY</small></div>{idiomas}</div>
         <div className="kp-ok">
-          <div className="big">{t(UI.okT)}</div>
-          <div className="kp-card">
-            <div className="kp-logo">CLUB <b>KARUMA</b></div>
-            <div className="big" style={{ marginTop: 14 }}>{f.nombre}</div>
-            <p className="kp-small" style={{ margin: "6px 0 0" }}>{new Date().toLocaleDateString(lang === "zh" ? "zh-CN" : lang)}</p>
+          <h2>{t(UI.okT)}</h2>
+          <div className="kp-member">
+            <div className="kp-word">CLUB KARUMA</div>
+            <h2>{f.nombre}</h2>
+            <p style={{ margin: "6px 0 0", color: "#f0e6e1", fontSize: 13 }}>{new Date().toLocaleDateString(lang === "zh" ? "zh-CN" : lang)}</p>
           </div>
-          <p className="kp-muted">{t(ok.nuevo ? UI.okP : UI.okAgain)}</p>
+          <p className="kp-muted">{t(UI.okP)}</p>
         </div>
-        <div className="kp-actions"><button type="button" className="kp-primary" onClick={() => ir("home")}>{t(UI.back)}</button></div>
+        <div className="kp-actions"><button type="button" className="kp-primary" onClick={volver}>{t(UI.back)}</button></div>
       </section>
     );
   }
@@ -555,8 +664,8 @@ function Club({ t, ir, idiomas, lang, mesa, juego, alta }: P & { juego: Juego; a
 
   return (
     <section className="kp-screen">
-      <Cabecera t={t} ir={ir} idiomas={idiomas} />
-      <h2 className="big" style={{ fontSize: "clamp(30px,9vw,44px)", marginTop: 20, color: "var(--gold)" }}>{t(UI.clubT)}</h2>
+      <Cabecera t={t} volver={volver} idiomas={idiomas} />
+      <h2 style={{ fontSize: "clamp(30px,9vw,42px)", marginTop: 20, color: "var(--brand-dark)" }}>{t(UI.clubT)}</h2>
       <ul style={{ margin: "12px 0 0", paddingLeft: 20 }}>{CLUB_VENTAJAS.map((v) => <li key={v[0]}>{t(v)}</li>)}</ul>
       <form className="kp-form" onSubmit={enviar} noValidate>
         <label>{t(UI.fName)}
@@ -569,7 +678,7 @@ function Club({ t, ir, idiomas, lang, mesa, juego, alta }: P & { juego: Juego; a
           <input id="kp-email" type="email" inputMode="email" autoComplete="email" maxLength={120} value={f.email} aria-invalid={inv("email")} onChange={(e) => set("email", e.target.value)} />
         </label>
         <div>
-          <div style={{ fontSize: 15, fontWeight: 500, marginBottom: 6 }}>{t(UI.fBday)}</div>
+          <div style={{ fontSize: 14, color: "var(--muted)", marginBottom: 6 }}>{t(UI.fBday)}</div>
           <div className="kp-bday">
             <select id="kp-dia" aria-label={t(UI.fDay)} value={f.dia} aria-invalid={inv("cumple")} onChange={(e) => set("dia", e.target.value)}>
               <option value="">{t(UI.fDay)}</option>
@@ -598,8 +707,8 @@ function Club({ t, ir, idiomas, lang, mesa, juego, alta }: P & { juego: Juego; a
           <span>{t(UI.fMkt)}</span>
         </label>
         {error && <p className="kp-err" role="alert">{error.msg}</p>}
-        <button type="submit" className="kp-gold" disabled={enviando}>{enviando ? t(UI.fSending) : t(UI.fSend)}</button>
-        <button type="button" className="kp-link" onClick={() => ir("home")}>{t(UI.fLater)}</button>
+        <button type="submit" className="kp-primary" disabled={enviando}>{enviando ? t(UI.fSending) : t(UI.fSend)}</button>
+        <button type="button" className="kp-link" onClick={volver}>{t(UI.fLater)}</button>
       </form>
     </section>
   );

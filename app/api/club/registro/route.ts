@@ -1,16 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
-import { CLUB_CONSENT_VERSION, clubRateLimited, validarRegistro } from "@/lib/club/registro";
+import { MARKETING_VERSION, PRIVACIDAD_VERSION, validarRegistro } from "@/lib/club/registro";
+import { altaLimitada } from "@/lib/club/limite";
 
-// Alta pública en Club KARUMA desde /play. Solo inserta o actualiza el propio
-// registro por teléfono; nunca devuelve datos de otros socios.
+// Alta pública en Club KARUMA desde /play.
+//
+// Seguridad:
+// - La respuesta es la misma tanto si el teléfono ya era socio como si no:
+//   así nadie puede averiguar si un número está registrado.
+// - Un teléfono que ya existe NUNCA cambia sus datos ni su consentimiento por
+//   esta vía (nombre, email, cumpleaños, marketing). Solo se anota la última
+//   interacción. Cambiar datos exigirá verificar el número.
+// - El teléfono queda sin verificar (telefono_verificado_at = null) hasta que
+//   se compruebe con un código.
 export async function POST(req: NextRequest) {
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
-  if (clubRateLimited(ip)) {
-    return NextResponse.json({ error: "demasiados" }, { status: 429 });
-  }
-
   let body: unknown;
   try {
     body = await req.json();
@@ -25,16 +29,22 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: v.error, field: v.field }, { status: 400 });
   }
 
-  const sb = getSupabaseAdmin();
-  if (!sb) return NextResponse.json({ error: "no_configurado" }, { status: 503 });
+  const admin = getSupabaseAdmin();
+  if (!admin) return NextResponse.json({ error: "no_configurado" }, { status: 503 });
+  // Tablas nuevas, aún fuera de los tipos generados de Supabase.
+  const sb = admin as unknown as SupabaseClient;
+
+  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+  if (await altaLimitada(sb, ip)) {
+    return NextResponse.json({ error: "demasiados" }, { status: 429 });
+  }
 
   const d = v.data;
   const ahora = new Date().toISOString();
-  // La tabla es nueva y aún no está en los tipos generados de Supabase.
-  const tabla = (sb as unknown as SupabaseClient).from("club_miembros");
 
-  const { data: existente, error: errBuscar } = await tabla
-    .select("id, visitas_registradas, acepta_marketing")
+  const { data: existente, error: errBuscar } = await sb
+    .from("club_miembros")
+    .select("id")
     .eq("telefono", d.telefono)
     .maybeSingle();
   if (errBuscar) {
@@ -42,49 +52,39 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "servidor" }, { status: 500 });
   }
 
-  const comunes = {
+  if (existente) {
+    const { error } = await sb
+      .from("club_miembros")
+      .update({ origen_ultimo: d.origen, ultima_interaccion_at: ahora })
+      .eq("id", existente.id);
+    if (error) console.error("[club] interacción", error.message);
+    return NextResponse.json({ ok: true });
+  }
+
+  const { error } = await sb.from("club_miembros").insert({
     nombre: d.nombre,
+    telefono: d.telefono,
     email: d.email,
     cumple_dia: d.cumpleDia,
     cumple_mes: d.cumpleMes,
     idioma: d.idioma,
     acepta_privacidad_at: ahora,
-    texto_consentimiento: CLUB_CONSENT_VERSION,
-    mesa: d.mesa,
-    juego: d.juego,
-    baja_at: null,
-  };
-
-  if (existente) {
-    // Un socio que ya existía: actualiza sus datos. El marketing solo cambia
-    // si ahora lo marca; desmarcarlo aquí no borra un sí anterior (la baja de
-    // comunicaciones se hace aparte, desde el enlace de cada envío).
-    const marketing = d.aceptaMarketing || existente.acepta_marketing;
-    const { error } = await tabla
-      .update({
-        ...comunes,
-        acepta_marketing: marketing,
-        ...(d.aceptaMarketing && !existente.acepta_marketing ? { acepta_marketing_at: ahora } : {}),
-        visitas_registradas: (existente.visitas_registradas ?? 1) + 1,
-      })
-      .eq("id", existente.id);
-    if (error) {
-      console.error("[club] actualizar", error.message);
-      return NextResponse.json({ error: "servidor" }, { status: 500 });
-    }
-    return NextResponse.json({ ok: true, nuevo: false });
-  }
-
-  const { error } = await tabla.insert({
-    ...comunes,
-    telefono: d.telefono,
+    privacidad_version: PRIVACIDAD_VERSION,
     acepta_marketing: d.aceptaMarketing,
-    acepta_marketing_at: d.aceptaMarketing ? ahora : null,
-    origen: "karuma_play",
+    marketing_at: d.aceptaMarketing ? ahora : null,
+    marketing_origen: d.aceptaMarketing ? d.origen : null,
+    marketing_version: d.aceptaMarketing ? MARKETING_VERSION : null,
+    origen_primero: d.origen,
+    origen_ultimo: d.origen,
+    ultima_interaccion_at: ahora,
+    mesa_alta: d.mesa,
+    juego_alta: d.juego,
   });
   if (error) {
+    // Dos altas simultáneas del mismo número: la segunda choca con UNIQUE.
+    if (error.code === "23505") return NextResponse.json({ ok: true });
     console.error("[club] insertar", error.message);
     return NextResponse.json({ error: "servidor" }, { status: 500 });
   }
-  return NextResponse.json({ ok: true, nuevo: true });
+  return NextResponse.json({ ok: true });
 }

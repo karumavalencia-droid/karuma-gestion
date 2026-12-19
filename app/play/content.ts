@@ -23,6 +23,29 @@ export const CLUB_VENTAJAS: Tri[] = [
 ];
 
 export const UI: Record<string, Tri> = {
+  // Portada por escenas
+  heroT: ["¿Quién juega hoy?", "Who's playing today?", "今天谁来玩？"],
+  heroP: ["Elige con quién estás y te proponemos un juego. Un solo móvil para toda la mesa.", "Tell us who you're with and we'll suggest a game. One phone for the whole table.", "选择今天和谁一起，我们推荐游戏。全桌只用一部手机。"],
+  escDos: ["Somos dos", "Just the two of us", "两个人"],
+  escDosD: ["En pareja o con tu mejor amigo", "As a couple or with your best friend", "情侣或好朋友"],
+  escAmigos: ["Con amigos", "With friends", "朋友聚会"],
+  escAmigosD: ["De 3 a 10 personas", "3 to 10 people", "3到10人"],
+  escFamilia: ["En familia", "With family", "家庭聚餐"],
+  escFamiliaD: ["Para todas las edades", "For all ages", "适合所有年龄"],
+  recomendado: ["Os recomendamos", "We recommend", "为你们推荐"],
+  masJuegos: ["Más juegos", "More games", "更多游戏"],
+  cambiar: ["Cambiar", "Change", "更换"],
+  modo: ["Modo", "Mode", "模式"],
+  // Pregunta de origen
+  fbT: ["Una pregunta rápida", "One quick question", "一个小问题"],
+  fbQ: ["¿Cómo nos has conocido?", "How did you hear about us?", "你是怎么知道我们的？"],
+  fbPrimera: ["¿Es tu primera vez en KARUMA?", "Is this your first time at KARUMA?", "这是你第一次来 KARUMA 吗？"],
+  si: ["Sí", "Yes", "是"],
+  noOtra: ["No, ya había venido", "No, I've been before", "不是，以前来过"],
+  fbEnviar: ["Enviar", "Send", "提交"],
+  fbSaltar: ["Saltar", "Skip", "跳过"],
+  fbGracias: ["¡Gracias!", "Thank you!", "谢谢！"],
+  fbAnon: ["Anónimo. No se vincula con tu nombre ni con el club.", "Anonymous. Not linked to your name or the club.", "匿名，不会和你的名字或会员资料关联。"],
   pick: ["Elige un juego", "Pick a game", "选一个游戏"],
   heroSub: ["Cuatro juegos para la mesa con un solo móvil.", "Four table games, one phone.", "四个桌游，一部手机就能玩。"],
   table: ["Mesa", "Table", "桌号"],
@@ -117,6 +140,16 @@ export const ERRORES: Record<string, Tri> = {
   red: ["No se ha podido enviar. Revisa la conexión e inténtalo otra vez.", "Couldn't send. Check your connection and try again.", "提交失败，请检查网络后重试。"],
 };
 
+export const CONOCIDO: { id: string; t: Tri }[] = [
+  { id: "tiktok", t: ["TikTok", "TikTok", "TikTok"] },
+  { id: "instagram", t: ["Instagram", "Instagram", "Instagram"] },
+  { id: "google_maps", t: ["Google Maps", "Google Maps", "谷歌地图"] },
+  { id: "google_search", t: ["Buscando en Google", "Google search", "谷歌搜索"] },
+  { id: "amigos", t: ["Amigos o familia", "Friends or family", "朋友或家人推荐"] },
+  { id: "pasando", t: ["Pasando por delante", "Walking past", "路过看到"] },
+  { id: "otros", t: ["Otros", "Other", "其他"] },
+];
+
 export const MESES: Tri[] = [
   ["enero", "January", "1月"], ["febrero", "February", "2月"], ["marzo", "March", "3月"], ["abril", "April", "4月"],
   ["mayo", "May", "5月"], ["junio", "June", "6月"], ["julio", "July", "7月"], ["agosto", "August", "8月"],
@@ -124,8 +157,9 @@ export const MESES: Tri[] = [
 ];
 
 // ── ¿Quién es más probable? ─────────────────────────────────────────────────
-export type ModoProbable = "amigos" | "familia" | "pareja" | "picante";
+export type ModoProbable = "valencia" | "amigos" | "familia" | "pareja" | "picante";
 export const MODOS: Record<ModoProbable, { nombre: Tri; desc: Tri; color: string }> = {
+  valencia: { nombre: ["Valencia Edition", "Valencia Edition", "瓦伦西亚特别版"], desc: ["Fallas, paella y Malvarrosa", "Fallas, paella and the beach", "法雅节、海鲜饭和海滩"], color: "#d98a3d" },
   amigos: { nombre: ["Amigos", "Friends", "朋友"], desc: ["Para cenas con la pandilla", "For dinners with the crew", "适合朋友聚餐"], color: "#f1b941" },
   familia: { nombre: ["Familia", "Family", "家庭"], desc: ["Apto para todos", "Fine for everyone", "适合所有人"], color: "#8fd18f" },
   pareja: { nombre: ["Pareja", "Couple", "情侣"], desc: ["Quién de los dos…", "Which of the two of you…", "你们俩谁更……"], color: "#ff9aa8" },
@@ -133,6 +167,23 @@ export const MODOS: Record<ModoProbable, { nombre: Tri; desc: Tri; color: string
 };
 
 export const PREGUNTAS: Record<ModoProbable, Tri[]> = {
+  valencia: [
+    ["gastarse todo el sueldo en Fallas?", "spend their whole salary during Fallas?", "在法雅节把一个月工资全花光？"],
+    ["decir «estoy llegando» estando todavía en la ducha?", "say \"I'm almost there\" while still in the shower?", "人还在洗澡，就说“我快到了”？"],
+    ["discutir una hora sobre qué lleva una paella valenciana de verdad?", "argue for an hour about what goes in a real paella valenciana?", "为正宗瓦伦西亚海鲜饭该放什么争论一小时？"],
+    ["llegar a la mascletà cuando ya ha terminado?", "arrive at the mascletà after it's over?", "赶到鞭炮表演时已经结束了？"],
+    ["pedir horchata con fartons en pleno enero?", "order horchata with fartons in the middle of January?", "大冬天点油莎豆饮料配甜面包？"],
+    ["perderse por el barrio del Carmen?", "get lost in the Carmen neighbourhood?", "在卡门老城区迷路？"],
+    ["dormirse en la Malvarrosa y volver rojo como una gamba?", "fall asleep at Malvarrosa and come back red as a prawn?", "在马尔瓦罗萨海滩睡着，晒成一只红虾？"],
+    ["echarle chorizo a la paella sin miedo?", "put chorizo in a paella without fear?", "毫不犹豫地往海鲜饭里放西班牙香肠？"],
+    ["saberse todos los cánticos de Mestalla?", "know every chant at Mestalla?", "会唱梅斯塔利亚球场的所有助威歌？"],
+    ["apuntarse a una falla solo por la fiesta?", "join a falla just for the parties?", "只为了派对加入法雅协会？"],
+    ["decir «una más y nos vamos» a las tres de la mañana?", "say \"one more and we leave\" at three in the morning?", "凌晨三点还说“再喝一杯就走”？"],
+    ["empezar un tardeo el domingo y acabar a las dos de la mañana?", "start a Sunday tardeo and finish at 2 a.m.?", "周日下午开始喝，一直喝到凌晨两点？"],
+    ["comer buñuelos de calabaza hasta no poder más?", "eat pumpkin buñuelos until they can't move?", "吃南瓜油炸圈吃到撑？"],
+    ["decir «che» sin ser de Valencia?", "say \"che\" without being from Valencia?", "不是瓦伦西亚人却满嘴“che”？"],
+    ["decir que está lleno y todavía tener sitio para el brownie?", "say they're full and still find room for the brownie?", "说吃饱了，却还有地方装布朗尼？"],
+  ],
   amigos: [
     ["decir que está lleno y pedir diez platos más?", "say they're full and then order ten more plates?", "说自己吃饱了，又再点十盘？"],
     ["arruinar al dueño de un bufé libre?", "bankrupt the owner of an all-you-can-eat?", "把自助餐老板吃到破产？"],
