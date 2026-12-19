@@ -12,10 +12,10 @@ const DEFAULT_CONFIG: ReservasConfig = {
   reservas_online_activas: true,
   max_personas_online: MAX_ONLINE_PARTY_SIZE,
   intervalo_min: 15,
-  turno_gap_min: 30,
-  duracion_1_2_min: 90,
-  duracion_3_4_min: 120,
-  duracion_5_6_min: 150,
+  turno_gap_min: 0,
+  duracion_1_2_min: 75,
+  duracion_3_4_min: 90,
+  duracion_5_6_min: 105,
   dias_max_antelacion: 7,
   capacidad_online_pct: 70,
   comida_inicio: "13:00",
@@ -180,7 +180,7 @@ export default function ConfigReservasPage() {
                 onChange={(e) => set("intervalo_min", Number(e.target.value))} className={inputCls} />
             </Field>
             <Field label="Margen entre turnos (min)">
-              <input type="number" min={0} max={90} step={5} value={config.turno_gap_min ?? 30}
+              <input type="number" min={0} max={90} step={5} value={config.turno_gap_min ?? 0}
                 onChange={(e) => set("turno_gap_min", Number(e.target.value))} className={inputCls} />
             </Field>
             <Field label="Duración 1–2 personas (min)">
@@ -191,7 +191,7 @@ export default function ConfigReservasPage() {
               <input type="number" min={30} max={240} step={15} value={config.duracion_3_4_min}
                 onChange={(e) => set("duracion_3_4_min", Number(e.target.value))} className={inputCls} />
             </Field>
-            <Field label="Duración 5–6 personas (min)">
+            <Field label="Duración 5 o más personas (min)">
               <input type="number" min={30} max={240} step={15} value={config.duracion_5_6_min}
                 onChange={(e) => set("duracion_5_6_min", Number(e.target.value))} className={inputCls} />
             </Field>
