@@ -263,7 +263,7 @@ export async function sendReservationAttendanceEmail(
 ): Promise<EmailSendResult> {
   const nombre = input.nombre.trim() || "cliente";
   const fecha = formatFecha(input.fecha);
-  const subject = `¿Vienes a cenar hoy? · ${RESTAURANT_NAME}`;
+  const subject = `¿Confirmas tu reserva de hoy? · ${RESTAURANT_NAME}`;
   const detail = `Tu reserva: ${fecha}, a las ${input.hora}, para ${input.personas} personas.`;
   const text = [
     `Hola ${nombre},`, detail, "",
