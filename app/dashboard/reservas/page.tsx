@@ -6,6 +6,7 @@ import { useEffect, useState, useCallback } from "react";
 import { Plus, Search, AlertCircle, X, CheckCircle, RefreshCw, Printer, Clock, Mail, MessageCircle } from "lucide-react";
 import { ReservasNav } from "@/components/reservas/ReservasNav";
 import { ResumenServicios } from "@/components/reservas/ResumenServicios";
+import { PersonasStepper } from "@/components/reservas/PersonasStepper";
 import { TimeSlotPicker } from "@/components/reservas/TimeSlotPicker";
 import {
   canMoveReservation,
@@ -1630,7 +1631,7 @@ export default function ReservasPage() {
                 </select>
               </Field>
               <Field label="Personas" required>
-                <input type="number" min={1} max={20} value={nPersonas} onChange={(e) => setNPersonas(Number(e.target.value))} className={inp} />
+                <PersonasStepper value={nPersonas} onChange={setNPersonas} />
               </Field>
             </div>
             <Field label="Nombre del cliente">
@@ -1757,7 +1758,7 @@ export default function ReservasPage() {
           </div>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Personas">
-              <input type="number" min={1} max={20} value={ePersonas} onChange={(e) => setEPersonas(Number(e.target.value))} className={inp} />
+              <PersonasStepper value={ePersonas} onChange={setEPersonas} />
             </Field>
             <Field label="Servicio">
               <select value={eServicio} onChange={(e) => setEServicio(e.target.value as ServicioLocal)} className={inp}>
