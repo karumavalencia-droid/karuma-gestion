@@ -1,5 +1,6 @@
 "use client";
 
+import { PosStrip } from "@/components/reservas/PosStrip";
 import { CancelledBookings, useGuestHistory } from "@/components/reservas/GuestHistory";
 import { fetchStaffReservation } from "@/lib/reservas/client-mutations";
 import { restaurantDate } from "@/lib/reservas/view-time";
@@ -1041,6 +1042,7 @@ export default function MesaViewPage() {
           </div>
         )}
 
+        {fecha === hoy() && <PosStrip service={servicio} />}
         {/* Plano: cuadrícula de mesas */}
         <div className="mesa-grid grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6">
           {mesas.map((m) => {
