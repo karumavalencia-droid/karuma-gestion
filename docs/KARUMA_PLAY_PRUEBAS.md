@@ -67,3 +67,17 @@
 4. 正式上线之前：在生产 Supabase 运行建表文件、合并 PR。这两项需要另外单独批准。
 5. 打开会员注册之前：提供公司全称（razón social）、CIF 和受理数据请求的邮箱。
 6. GitHub 仓库改为私有（老板自己操作）。
+
+
+## Sushi Blaster (añadido después de v4)
+
+Juego de disparos neón para dos en un solo móvil (o contra el móvil), 45 s.
+Id de estadística: `blaster` (añadido a la lista blanca del servidor y al panel).
+
+Comprobado en navegador (Chromium, 390×844, es-ES):
+- Escena «Somos dos» → Sushi Blaster recomendado → intro → «Contra la máquina» → cuenta atrás → partida → pantalla de resultado con Revancha/Terminar. Sin errores de JavaScript.
+- Dificultad del móvil: sin jugar, el móvil hace ~50 puntos por partida (antes de ajustar hacía 98–155). El móvil no tiene multiplicador de combo; el cliente sí (hasta ×3).
+- `npm run test:club`: 17/17 (nuevo test: textos de Blaster en los 5 idiomas extendidos).
+- `npx eslint app/play lib/club app/dashboard/club`: sin errores.
+
+Pendiente de probar en móviles reales: dos dedos a la vez (uno en cada mitad), fluidez en un Android antiguo (debe activarse solo el modo ligero), bloqueo de pantalla a mitad de partida y Revancha.

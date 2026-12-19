@@ -14,7 +14,7 @@ const ARRIBA = "#4f7a52";
 const ABAJO = "#795655";
 const COMIDA = ["🍣", "🍤", "🍙", "🥟", "🍥", "🍱", "🥑", "🍡"];
 
-function Intro({ t, idiomas, volver, titulo, desc, children }: { t: T; idiomas: React.ReactNode; volver: () => void; titulo: string; desc: string; children: React.ReactNode }) {
+export function Intro({ t, idiomas, volver, titulo, desc, children }: { t: T; idiomas: React.ReactNode; volver: () => void; titulo: string; desc: string; children: React.ReactNode }) {
   return (
     <section className="kp-screen">
       <div className="kp-top">
@@ -44,7 +44,7 @@ function PlanoDibujo() {
   );
 }
 
-function Resultado({ t, titulo, marcador, revancha, terminar }: { t: T; titulo: string; marcador: string; revancha: () => void; terminar: () => void }) {
+export function Resultado({ t, titulo, marcador, revancha, terminar }: { t: T; titulo: string; marcador: string; revancha: () => void; terminar: () => void }) {
   return (
     <div className="kp-res">
       <div>

@@ -7,6 +7,7 @@
 type Ext = Record<string, string>;
 
 const fr: Ext = {
+  "Sushi Blaster": "Sushi Blaster", "Arrastra el dedo por tu mitad: tu cañón dispara solo. Sushi +1, dorado +5, bomba −3. 45 segundos.": "Glisse ton doigt sur ta moitié : ton canon tire tout seul. Sushi +1, doré +5, bombe −3. 45 secondes.", "Arrastra aquí": "Glisse ici", "¡FUEGO!": "FEU !", "¡DORADO!": "DORÉ !", "¡BOMBA!": "BOMBE !",
   "¿Quién juega hoy?": "Qui joue aujourd’hui ?",
   "Elige con quién estás y te proponemos un juego. Un solo móvil para toda la mesa.": "Dites-nous avec qui vous êtes, on vous propose un jeu. Un seul téléphone pour toute la table.",
   "Somos dos": "À deux", "En pareja o con tu mejor amigo": "En couple ou avec ton meilleur ami",
@@ -38,6 +39,7 @@ const fr: Ext = {
 };
 
 const it: Ext = {
+  "Sushi Blaster": "Sushi Blaster", "Arrastra el dedo por tu mitad: tu cañón dispara solo. Sushi +1, dorado +5, bomba −3. 45 segundos.": "Trascina il dito sulla tua metà: il cannone spara da solo. Sushi +1, dorato +5, bomba −3. 45 secondi.", "Arrastra aquí": "Trascina qui", "¡FUEGO!": "FUOCO!", "¡DORADO!": "DORATO!", "¡BOMBA!": "BOMBA!",
   "¿Quién juega hoy?": "Chi gioca oggi?",
   "Elige con quién estás y te proponemos un juego. Un solo móvil para toda la mesa.": "Dicci con chi sei e ti proponiamo un gioco. Un solo telefono per tutto il tavolo.",
   "Somos dos": "Siamo in due", "En pareja o con tu mejor amigo": "In coppia o con il tuo migliore amico",
@@ -69,6 +71,7 @@ const it: Ext = {
 };
 
 const de: Ext = {
+  "Sushi Blaster": "Sushi Blaster", "Arrastra el dedo por tu mitad: tu cañón dispara solo. Sushi +1, dorado +5, bomba −3. 45 segundos.": "Zieh den Finger über deine Hälfte, deine Kanone feuert von selbst. Sushi +1, Gold +5, Bombe −3. 45 Sekunden.", "Arrastra aquí": "Hier ziehen", "¡FUEGO!": "FEUER!", "¡DORADO!": "GOLD!", "¡BOMBA!": "BOMBE!",
   "¿Quién juega hoy?": "Wer spielt heute?",
   "Elige con quién estás y te proponemos un juego. Un solo móvil para toda la mesa.": "Sag uns, mit wem du hier bist, und wir schlagen ein Spiel vor. Ein Handy für den ganzen Tisch.",
   "Somos dos": "Zu zweit", "En pareja o con tu mejor amigo": "Als Paar oder mit deinem besten Freund",
@@ -100,6 +103,7 @@ const de: Ext = {
 };
 
 const ru: Ext = {
+  "Sushi Blaster": "Sushi Blaster", "Arrastra el dedo por tu mitad: tu cañón dispara solo. Sushi +1, dorado +5, bomba −3. 45 segundos.": "Веди пальцем по своей половине — пушка стреляет сама. Суши +1, золотые +5, бомба −3. 45 секунд.", "Arrastra aquí": "Веди здесь", "¡FUEGO!": "ОГОНЬ!", "¡DORADO!": "ЗОЛОТО!", "¡BOMBA!": "БОМБА!",
   "¿Quién juega hoy?": "Кто сегодня играет?",
   "Elige con quién estás y te proponemos un juego. Un solo móvil para toda la mesa.": "Выберите, с кем вы, и мы предложим игру. Один телефон на весь стол.",
   "Somos dos": "Нас двое", "En pareja o con tu mejor amigo": "Вдвоём с парой или лучшим другом",
@@ -131,6 +135,7 @@ const ru: Ext = {
 };
 
 const ar: Ext = {
+  "Sushi Blaster": "Sushi Blaster", "Arrastra el dedo por tu mitad: tu cañón dispara solo. Sushi +1, dorado +5, bomba −3. 45 segundos.": "اسحب إصبعك على نصفك وسيطلق مدفعك تلقائيًا. سوشي +1، ذهبي +5، قنبلة −3. 45 ثانية.", "Arrastra aquí": "اسحب هنا", "¡FUEGO!": "أطلق!", "¡DORADO!": "ذهبي!", "¡BOMBA!": "قنبلة!",
   "¿Quién juega hoy?": "من يلعب اليوم؟",
   "Elige con quién estás y te proponemos un juego. Un solo móvil para toda la mesa.": "اختر مع من أنت وسنقترح لعبة. هاتف واحد للطاولة كلها.",
   "Somos dos": "نحن اثنان", "En pareja o con tu mejor amigo": "مع شريكك أو صديقك المقرّب",

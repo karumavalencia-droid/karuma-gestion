@@ -20,6 +20,8 @@ app/play/
     Sociales.tsx       Quién es más probable, Impostor, Verdad o mito, Quién paga
     Duelos.tsx         Duelo de palillos, Duelo de sushi
     textos-duelos.ts
+    Blaster.tsx        Sushi Blaster (disparos neón, 2 jugadores o contra el móvil)
+    textos-blaster.ts
     _plantilla/        plantilla de ejemplo (no registrada)
 ```
 

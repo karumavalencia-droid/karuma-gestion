@@ -6,7 +6,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-export type Efecto = "toque" | "chile" | "sushi" | "bomba" | "punto" | "fallo" | "victoria" | "cuenta";
+export type Efecto = "toque" | "chile" | "sushi" | "bomba" | "punto" | "fallo" | "victoria" | "cuenta" | "disparo" | "oro";
 
 const VOLUMEN = 0.07;
 
@@ -20,6 +20,8 @@ const EFECTOS: Record<Efecto, Nota[]> = {
   punto: [{ f: 784, d: 0.09, tipo: "triangle" }],
   fallo: [{ f: 330, d: 0.16, tipo: "triangle", hasta: 220 }],
   cuenta: [{ f: 520, d: 0.05, tipo: "sine" }],
+  disparo: [{ f: 1400, d: 0.04, tipo: "square", hasta: 700, vol: 0.18 }],
+  oro: [{ f: 880, d: 0.12, tipo: "triangle" }, { f: 1320, d: 0.18, tipo: "triangle", retraso: 0.09 }],
   victoria: [
     { f: 523, d: 0.12, tipo: "triangle" },
     { f: 659, d: 0.12, tipo: "triangle", retraso: 0.12 },

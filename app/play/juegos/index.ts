@@ -9,6 +9,8 @@ import { MODOS, UI, type ModoProbable } from "../content";
 import { Impostor, Probable, Ronda, Trivia } from "./Sociales";
 import { Duelo, Palillos } from "./Duelos";
 import { TXT as D } from "./textos-duelos";
+import { Blaster } from "./Blaster";
+import { TXT_BLASTER as SB } from "./textos-blaster";
 
 export interface JuegoDef {
   id: string;                         // a-z y _; se guarda en la estadística (máx. 24)
@@ -31,6 +33,7 @@ export const JUEGOS = {
   ronda: { id: "ronda", nombre: UI.g4, desc: UI.g4d, jugadores: [2, 10], moviles: 1, componente: Ronda },
   palillos: { id: "palillos", nombre: D.palillos, desc: D.palillosD, jugadores: [2, 2], moviles: 1, componente: Palillos },
   duelo: { id: "duelo", nombre: D.duelo, desc: D.dueloD, jugadores: [1, 2], moviles: 1, componente: Duelo },
+  blaster: { id: "blaster", nombre: SB.nombre, desc: SB.desc, jugadores: [1, 2], moviles: 1, componente: Blaster },
 } satisfies Record<string, JuegoDef>;
 
 export type JuegoId = keyof typeof JUEGOS;
@@ -43,17 +46,17 @@ const FOTO = "/images/karuma/restosuite";
 export const ESCENAS: Record<Escena, { nombre: Tri; desc: Tri; foto: string; reco: Eleccion[]; mas: Eleccion[] }> = {
   dos: {
     nombre: UI.escDos, desc: UI.escDosD, foto: `${FOTO}/035-nigiri-salmon.jpg`,
-    reco: [{ juego: "duelo" }, { juego: "probable", modo: "pareja" }],
-    mas: [{ juego: "palillos" }, { juego: "trivia" }, { juego: "probable", modo: "valencia" }, { juego: "ronda" }],
+    reco: [{ juego: "blaster" }, { juego: "duelo" }],
+    mas: [{ juego: "probable", modo: "pareja" }, { juego: "palillos" }, { juego: "trivia" }, { juego: "probable", modo: "valencia" }, { juego: "ronda" }],
   },
   amigos: {
     nombre: UI.escAmigos, desc: UI.escAmigosD, foto: `${FOTO}/052-dragon-roll.jpg`,
     reco: [{ juego: "impostor" }, { juego: "probable", modo: "valencia" }],
-    mas: [{ juego: "probable", modo: "amigos" }, { juego: "probable", modo: "picante" }, { juego: "trivia" }, { juego: "ronda" }, { juego: "duelo" }, { juego: "palillos" }],
+    mas: [{ juego: "probable", modo: "amigos" }, { juego: "probable", modo: "picante" }, { juego: "trivia" }, { juego: "ronda" }, { juego: "duelo" }, { juego: "palillos" }, { juego: "blaster" }],
   },
   familia: {
     nombre: UI.escFamilia, desc: UI.escFamiliaD, foto: `${FOTO}/079-takoyaki.jpeg`,
     reco: [{ juego: "palillos" }, { juego: "trivia" }],
-    mas: [{ juego: "probable", modo: "familia" }, { juego: "duelo" }, { juego: "impostor" }, { juego: "ronda" }],
+    mas: [{ juego: "blaster" }, { juego: "probable", modo: "familia" }, { juego: "duelo" }, { juego: "impostor" }, { juego: "ronda" }],
   },
 };
