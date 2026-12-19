@@ -67,6 +67,21 @@ const ESTADO_STYLE: Record<EstadoLocal, { bg: string; text: string; label: strin
 };
 const BLOCK_ESTADO_STYLE = { bg: "bg-rose-100", text: "text-rose-700", label: "Bloqueo" };
 
+type OriginInfo = { channel?: string; creator?: string };
+
+function originLabel(origin: string | undefined, info?: OriginInfo) {
+  if (origin === "online") {
+    const labels: Record<string, string> = {
+      google_maps: "Google Maps", google_ads: "Google Ads", organic_search: "Buscador",
+      instagram: "Instagram", facebook: "Facebook", tiktok: "TikTok", thefork: "TheFork",
+      ai: "IA", other: "Otro canal",
+    };
+    return "Web · " + (labels[info?.channel ?? ""] ?? "Canal desconocido");
+  }
+  const kind = origin === "manual" ? "Manual" : origin === "telefono" ? "Teléfono" : origin === "walkin" ? "Walk-in" : null;
+  return kind ? kind + " · " + (info?.creator || "Sin autor registrado") : "Origen desconocido";
+}
+
 const CANAL_LABELS: Record<CanalLocal, string> = {
   google:     "🔍 Google",
   instagram:  "📸 Instagram",
@@ -344,6 +359,21 @@ export default function ReservasPage() {
 
   // ── Load ───────────────────────────────────────────────────────────────────
   const servicioPlano: ServicioLocal = vistaServicio === "cena" ? "cena" : "comida";
+
+  const [origins, setOrigins] = useState<Record<string, OriginInfo>>({});
+  const reservationIds = reservas.map(r => r.id).sort().join(",");
+  useEffect(() => {
+    if (!reservationIds) return;
+    const controller = new AbortController();
+    fetch(`/api/reservas/historial?vista=origen&fecha=${encodeURIComponent(fecha)}`, {
+      cache: "no-store", signal: controller.signal,
+    }).then(async response => {
+      if (!response.ok) return;
+      const data = await response.json();
+      if (!controller.signal.aborted) setOrigins(data.origins ?? {});
+    }).catch(() => { /* Keep basic origin labels available offline. */ });
+    return () => controller.abort();
+  }, [fecha, reservationIds]);
 
   const refreshLocal = useCallback(() => {
     const all = loadReservas().filter((r) => r.fecha === fecha);
@@ -1083,6 +1113,11 @@ export default function ReservasPage() {
                         {vistaServicio === "dia" && <span className="text-xs text-gray-500">{r.servicio}</span>}
                         {visitas > 1 && <span className="text-xs text-blue-600" title="Visitas">{visitas} visitas</span>}
                       </div>
+                      {!isBlock && (
+                        <p className="mt-1 text-xs font-medium text-gray-700">
+                          Origen: {originLabel(r.origen, origins[r.id])}
+                        </p>
+                      )}
                       <details className="mt-1 text-xs text-gray-500">
                         <summary className="cursor-pointer w-fit">Datos de la reserva</summary>
                         <div className="flex flex-wrap gap-3 py-1">
