@@ -1,3 +1,4 @@
+import { creationActor } from "@/lib/reservas/registrars";
 import { validSource } from "@/lib/marketing/source";
 import { NextRequest, NextResponse } from "next/server";
 import { createHash } from "crypto";
@@ -272,7 +273,7 @@ export async function POST(req: NextRequest) {
       detalle: isTableBlock
         ? `Bloqueo ${fecha} ${hora} · mesa ${mesaIds.join("+")}`
         : `${fecha} ${hora} · ${personasReserva} pers.${mesaIds.length ? ` · mesa ${mesaIds.join("+")}` : " · pendiente de mesa"}${confirmarConflicto === true && origen !== "online" ? " · conflicto confirmado" : ""} · ${origen === "online" ? "web" : origen === "walkin" ? "walk-in" : origen === "telefono" ? "teléfono" : "manual"}`,
-      actor: origen === "online" ? "cliente (web)" : await actorPersonal(req),
+      actor: origen === "online" ? "cliente (web)" : creationActor(await actorPersonal(req), isTableBlock ? undefined : body.registrar),
     });
   }
 
