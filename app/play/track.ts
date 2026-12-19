@@ -5,7 +5,8 @@
 
 export type EventoPlay =
   | "play_open" | "category_selected" | "game_started" | "round_completed" | "game_completed"
-  | "game_exited" | "club_viewed" | "club_registered" | "feedback_submitted";
+  | "game_exited" | "club_viewed" | "feedback_submitted";
+// club_registered lo genera el servidor al crear un socio nuevo.
 
 type Extra = { categoria?: string; juego?: string; modo?: string; ronda?: number };
 

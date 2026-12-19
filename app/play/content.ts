@@ -1,8 +1,7 @@
-// Textos y contenido de KARUMA PLAY. Cada entrada va en [es, en, zh].
-export type Lang = "es" | "en" | "zh";
-export const LANGS: Lang[] = ["es", "en", "zh"];
-export const LI: Record<Lang, number> = { es: 0, en: 1, zh: 2 };
-export type Tri = [string, string, string];
+// Textos y contenido de KARUMA PLAY. Cada entrada es un Tri = [es, en, zh]
+// (idiomas requeridos). Los extendidos están en i18n-ext.ts.
+import type { Tri } from "./i18n";
+export type { Lang, Tri } from "./i18n";
 
 export const INSTAGRAM = "@karuma.valencia";
 
@@ -15,11 +14,12 @@ export const RESPONSABLE = {
   email: "",
 };
 
-// PENDIENTE: confirmar que el restaurante ofrece exactamente estas ventajas.
+// Sin regalos concretos hasta que el propietario confirme las ventajas y exista
+// el sistema de canje. Cuando estén aprobadas, se cambian aquí.
 export const CLUB_VENTAJAS: Tri[] = [
-  ["Un detalle de la casa en tu cumpleaños", "A treat on the house for your birthday", "生日当月送一份小惊喜"],
-  ["Platos nuevos y ofertas antes que nadie", "New dishes and offers before anyone else", "新菜和优惠抢先知道"],
-  ["Retos especiales de KARUMA PLAY para socios", "Members-only KARUMA PLAY challenges", "会员专属的 KARUMA PLAY 挑战"],
+  ["Novedades y platos nuevos antes que nadie", "News and new dishes before anyone else", "新菜和新闻抢先知道"],
+  ["Ventajas solo para socios, que iremos anunciando", "Members-only perks, announced as they come", "会员专属福利，陆续公布"],
+  ["Una felicitación especial en tu cumpleaños", "A special greeting on your birthday", "生日时收到一份特别祝福"],
 ];
 
 export const UI: Record<string, Tri> = {

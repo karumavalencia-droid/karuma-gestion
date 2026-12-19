@@ -17,8 +17,27 @@ interface Miembro {
   origen_primero: string;
   mesa_alta: number | null;
   juego_alta: string | null;
+  marketing_revocado_at: string | null;
+  baja_at: string | null;
   created_at: string;
 }
+
+// Tres estados independientes: cuenta (activa/baja), teléfono (verificado o no)
+// y ofertas (aceptadas/retiradas). Las pestañas los combinan para filtrar.
+type Filtro = "activos" | "sin_verificar" | "verificados" | "sin_ofertas" | "bajas";
+const FILTROS: [Filtro, string][] = [
+  ["activos", "Activos"], ["sin_verificar", "Sin verificar"], ["verificados", "Verificados"], ["sin_ofertas", "Retiraron ofertas"], ["bajas", "Dados de baja"],
+];
+function pasa(m: Miembro, f: Filtro) {
+  if (f === "bajas") return Boolean(m.baja_at);
+  if (m.baja_at) return false;
+  if (f === "sin_verificar") return !m.telefono_verificado_at;
+  if (f === "verificados") return Boolean(m.telefono_verificado_at);
+  if (f === "sin_ofertas") return Boolean(m.marketing_revocado_at);
+  return true;
+}
+/** Lista de envío de ofertas: activo, aceptó, no retiró y teléfono verificado. */
+const enviable = (m: Miembro) => !m.baja_at && m.acepta_marketing && !m.marketing_revocado_at && Boolean(m.telefono_verificado_at);
 
 interface Resumen {
   dias: number;
@@ -43,6 +62,8 @@ const JUEGO: Record<string, string> = {
   impostor: "El Impostor",
   trivia: "¿Verdad o mito?",
   ronda: "¿Quién paga la ronda?",
+  palillos: "Duelo de palillos",
+  duelo: "Duelo de sushi",
 };
 const CONOCIDO: Record<string, string> = {
   tiktok: "TikTok", instagram: "Instagram", google_maps: "Google Maps", google_search: "Búsqueda en Google",
@@ -75,6 +96,7 @@ export default function ClubPage() {
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
   const [busqueda, setBusqueda] = useState("");
+  const [filtro, setFiltro] = useState<Filtro>("activos");
   const [aviso, setAviso] = useState("");
 
   const cargar = useCallback(async () => {
@@ -95,20 +117,21 @@ export default function ClubPage() {
 
   const filtrados = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
-    if (!q) return miembros;
-    return miembros.filter((m) => `${m.nombre} ${m.telefono} ${m.email ?? ""}`.toLowerCase().includes(q));
-  }, [miembros, busqueda]);
+    return miembros.filter((m) => pasa(m, filtro) && (!q || `${m.nombre} ${m.telefono} ${m.email ?? ""}`.toLowerCase().includes(q)));
+  }, [miembros, busqueda, filtro]);
+  const activos = useMemo(() => miembros.filter((m) => !m.baja_at), [miembros]);
 
   const mesActual = new Date().getMonth() + 1;
   const stats = useMemo(() => {
     const hace7 = Date.now() - 7 * 86400000;
     return {
-      total: miembros.length,
-      semana: miembros.filter((m) => new Date(m.created_at).getTime() >= hace7).length,
-      marketing: miembros.filter((m) => m.acepta_marketing).length,
-      cumpleMes: miembros.filter((m) => m.cumple_mes === mesActual).length,
+      total: activos.length,
+      semana: activos.filter((m) => new Date(m.created_at).getTime() >= hace7).length,
+      enviables: activos.filter(enviable).length,
+      sinVerificar: activos.filter((m) => m.acepta_marketing && !m.marketing_revocado_at && !m.telefono_verificado_at).length,
+      cumpleMes: activos.filter((m) => m.cumple_mes === mesActual).length,
     };
-  }, [miembros, mesActual]);
+  }, [activos, mesActual]);
 
   function avisar(t: string) {
     setAviso(t);
@@ -117,7 +140,7 @@ export default function ClubPage() {
 
   async function copiar(tipo: "marketing" | "cumple") {
     // Ofertas: solo quien las aceptó y no las ha retirado.
-    const lista = miembros.filter((m) => (tipo === "marketing" ? m.acepta_marketing : m.cumple_mes === mesActual));
+    const lista = activos.filter((m) => (tipo === "marketing" ? enviable(m) : m.cumple_mes === mesActual));
     const csv = ["nombre,telefono,email,cumpleanos,acepta_ofertas,telefono_verificado,alta"]
       .concat(lista.map((m) => [
         `"${m.nombre.replace(/"/g, '""')}"`, m.telefono, m.email ?? "",
@@ -195,7 +218,7 @@ export default function ClubPage() {
           {[
             ["Socios", stats.total],
             ["Últimos 7 días", stats.semana],
-            ["Aceptan ofertas", stats.marketing],
+            ["Se les puede enviar ofertas", stats.enviables],
             ["Cumplen este mes", stats.cumpleMes],
           ].map(([l, v]) => (
             <div key={l as string} className="rounded-xl border border-gray-800 bg-gray-900 p-4">
@@ -219,8 +242,18 @@ export default function ClubPage() {
           {aviso && <span className="text-sm text-emerald-400">{aviso}</span>}
         </div>
         <p className="mb-4 text-xs text-gray-500">
-          Cada copia queda registrada. Envía ofertas solo a quien las aceptó. Un teléfono «sin verificar» lo escribió alguien en el formulario: el primer mensaje debe pedir que confirme que quiere seguir recibiendo novedades.
+          Cada copia queda registrada. «Copiar los que aceptan ofertas» solo incluye socios activos con el teléfono verificado que aceptaron y no lo han retirado.
+          {stats.sinVerificar > 0 && ` Hay ${stats.sinVerificar} que aceptaron ofertas pero aún no han verificado el teléfono: no se incluyen.`}
         </p>
+
+        <div className="mb-3 flex flex-wrap gap-1 rounded-xl border border-gray-800 bg-gray-900 p-1">
+          {FILTROS.map(([f, l]) => (
+            <button key={f} type="button" onClick={() => setFiltro(f)}
+              className={`rounded-lg px-3 py-1.5 text-sm ${filtro === f ? "bg-karuma-600 text-white" : "text-gray-400"}`}>
+              {l} <span className="tabular-nums opacity-70">{miembros.filter((m) => pasa(m, f)).length}</span>
+            </button>
+          ))}
+        </div>
 
         {cargando ? (
           <p className="text-gray-400">Cargando…</p>
@@ -254,7 +287,7 @@ export default function ClubPage() {
                       <div className={`text-xs ${m.telefono_verificado_at ? "text-emerald-400" : "text-gray-500"}`}>{m.telefono_verificado_at ? "Verificado" : "Sin verificar"}</div>
                     </td>
                     <td className="px-3 py-2">{m.cumple_dia ? `${m.cumple_dia}/${m.cumple_mes}` : "—"}</td>
-                    <td className="px-3 py-2">{m.acepta_marketing ? <span className="text-emerald-400">Sí</span> : <span className="text-gray-500">No</span>}</td>
+                    <td className="px-3 py-2">{m.marketing_revocado_at ? <span className="text-gray-500">Retiradas</span> : m.acepta_marketing ? <span className="text-emerald-400">Sí</span> : <span className="text-gray-500">No</span>}</td>
                     <td className="px-3 py-2 text-xs text-gray-400">
                       {ORIGEN[m.origen_primero] ?? m.origen_primero}
                       {m.mesa_alta ? ` · Mesa ${m.mesa_alta}` : ""}
@@ -263,8 +296,9 @@ export default function ClubPage() {
                     <td className="px-3 py-2 text-xs text-gray-400">{fecha(m.created_at)}</td>
                     <td className="px-3 py-2">
                       <div className="flex flex-col items-start gap-1 text-xs">
-                        {m.acepta_marketing && <button type="button" onClick={() => accion(m, "baja_marketing")} className="text-gray-300 underline">Quitar ofertas</button>}
-                        <button type="button" onClick={() => accion(m, "baja")} className="text-gray-300 underline">Dar de baja</button>
+                        {m.baja_at ? <span className="text-gray-500">Baja {fecha(m.baja_at)}</span> : <>
+                        {m.acepta_marketing && !m.marketing_revocado_at && <button type="button" onClick={() => accion(m, "baja_marketing")} className="text-gray-300 underline">Quitar ofertas</button>}
+                        <button type="button" onClick={() => accion(m, "baja")} className="text-gray-300 underline">Dar de baja</button></>}
                         <button type="button" onClick={() => accion(m, "borrado")} className="text-red-400 underline">Borrar datos</button>
                       </div>
                     </td>

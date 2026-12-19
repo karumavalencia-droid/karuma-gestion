@@ -86,5 +86,15 @@ export async function POST(req: NextRequest) {
     console.error("[club] insertar", error.message);
     return NextResponse.json({ error: "servidor" }, { status: 500 });
   }
+  // El evento de alta lo genera el servidor y solo para socios realmente nuevos,
+  // así un reenvío o un número repetido no infla la estadística.
+  await sb.from("play_eventos").insert({
+    evento: "club_registered",
+    sesion: d.sesion ?? "servidor",
+    mesa: d.mesa,
+    idioma: d.idioma,
+    juego: d.juego,
+    categoria: d.origen,
+  });
   return NextResponse.json({ ok: true });
 }

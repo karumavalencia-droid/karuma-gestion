@@ -1,15 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireClubAdmin } from "@/lib/club/guard";
 
-// Lista de socios activos para el panel.
+// Lista de socios para el panel (también los dados de baja, que el panel separa).
 export async function GET(req: NextRequest) {
   const g = await requireClubAdmin(req);
   if (!g.ok) return NextResponse.json({ error: g.error }, { status: g.status });
 
   const { data, error } = await g.sb
     .from("club_miembros")
-    .select("id, nombre, telefono, telefono_verificado_at, email, cumple_dia, cumple_mes, idioma, acepta_marketing, marketing_at, marketing_revocado_at, origen_primero, origen_ultimo, ultima_interaccion_at, mesa_alta, juego_alta, created_at")
-    .is("baja_at", null)
+    .select("id, nombre, telefono, telefono_verificado_at, email, cumple_dia, cumple_mes, idioma, acepta_marketing, marketing_at, marketing_revocado_at, origen_primero, origen_ultimo, ultima_interaccion_at, mesa_alta, juego_alta, baja_at, created_at")
     .order("created_at", { ascending: false })
     .limit(2000);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });

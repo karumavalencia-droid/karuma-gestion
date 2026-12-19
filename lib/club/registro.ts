@@ -1,7 +1,7 @@
 // Validación del alta en Club KARUMA y de los datos anónimos de KARUMA PLAY.
 // Sin dependencias de servidor: se usa en las API y en los tests.
 
-export const CLUB_IDIOMAS = ["es", "en", "zh"] as const;
+export const CLUB_IDIOMAS = ["es", "en", "zh", "fr", "it", "de", "ru", "ar"] as const;
 export type ClubIdioma = (typeof CLUB_IDIOMAS)[number];
 
 /** Cambia estas versiones cada vez que cambie el texto legal correspondiente. */
@@ -13,7 +13,7 @@ export type ClubOrigen = (typeof CLUB_ORIGENES)[number];
 /** Orígenes que puede enviar la página pública /play. */
 const ORIGENES_PLAY: ClubOrigen[] = ["play_home", "play_result"];
 
-export const PLAY_JUEGOS = ["probable", "impostor", "trivia", "ronda"] as const;
+export const PLAY_JUEGOS = ["probable", "impostor", "trivia", "ronda", "palillos", "duelo"] as const;
 
 export interface ClubRegistroInput {
   nombre: string;
@@ -26,6 +26,7 @@ export interface ClubRegistroInput {
   origen: ClubOrigen;
   mesa: number | null;
   juego: string | null;
+  sesion: string | null;
 }
 
 export type ClubValidation =
@@ -61,6 +62,12 @@ export function mesaValida(v: unknown): number | null {
   const n = entero(v);
   return n !== null && !Number.isNaN(n) && n >= 1 && n <= 99 ? n : null;
 }
+
+function corto(v: unknown, re: RegExp): string | null {
+  return typeof v === "string" && re.test(v) ? v : null;
+}
+
+const SESION_RE = /^[a-z0-9]{8,40}$/;
 
 export function validarRegistro(body: unknown): ClubValidation {
   const b = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
@@ -110,6 +117,7 @@ export function validarRegistro(body: unknown): ClubValidation {
       origen,
       mesa: mesaValida(b.mesa),
       juego,
+      sesion: corto(b.sesion, SESION_RE),
     },
   };
 }
@@ -121,11 +129,6 @@ export const PLAY_EVENTOS = [
 ] as const;
 export const PLAY_CONOCIDO = ["tiktok", "instagram", "google_maps", "google_search", "amigos", "pasando", "otros"] as const;
 
-function corto(v: unknown, re: RegExp): string | null {
-  return typeof v === "string" && re.test(v) ? v : null;
-}
-
-const SESION_RE = /^[a-z0-9]{8,40}$/;
 const PALABRA_RE = /^[a-z_]{2,24}$/;
 
 export interface PlayEvento {
@@ -134,13 +137,16 @@ export interface PlayEvento {
 }
 
 /** Valida un lote de eventos. Descarta los que no cumplan, sin fallar el lote. */
+const EVENTOS_SERVIDOR = ["club_registered", "reward_redeemed"];
+
 export function validarEventos(body: unknown): PlayEvento[] {
   const lista = (body as { eventos?: unknown })?.eventos;
   if (!Array.isArray(lista)) return [];
   const out: PlayEvento[] = [];
   for (const e of lista.slice(0, 30)) {
     const r = (e && typeof e === "object" ? e : {}) as Record<string, unknown>;
-    const evento = PLAY_EVENTOS.includes(r.evento as (typeof PLAY_EVENTOS)[number]) ? (r.evento as string) : null;
+    // club_registered y reward_redeemed solo los escribe el servidor.
+    const evento = PLAY_EVENTOS.includes(r.evento as (typeof PLAY_EVENTOS)[number]) && !EVENTOS_SERVIDOR.includes(r.evento as string) ? (r.evento as string) : null;
     const sesion = corto(r.sesion, SESION_RE);
     if (!evento || !sesion) continue;
     const ronda = entero(r.ronda);

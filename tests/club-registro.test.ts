@@ -73,12 +73,22 @@ test("eventos: solo nombres acordados y sin datos personales", () => {
       { evento: "club_registered", sesion: "abc123def456", telefono: "+34612345678", juego: "Juego Raro!" },
     ],
   });
-  assert.equal(ev.length, 3);
+  // club_registered lo escribe solo el servidor: se descarta si llega del móvil.
+  assert.equal(ev.length, 2);
   assert.equal(ev[0].mesa, 12);
   assert.equal(ev[1].modo, "valencia");
-  assert.equal(ev[2].juego, null);
-  assert.equal("telefono" in ev[2], false);
+  assert.equal(validarEventos({ eventos: [{ evento: "game_exited", sesion: "abc123def456", juego: "Juego Raro!", telefono: "+34612345678" }] })[0].juego, null);
+  assert.equal("telefono" in validarEventos({ eventos: [{ evento: "game_exited", sesion: "abc123def456", telefono: "1" }] })[0], false);
   assert.equal(validarEventos({ eventos: Array.from({ length: 50 }, () => ({ evento: "play_open", sesion: "abc123def456" })) }).length, 30);
+});
+
+test("el alta guarda la sesión solo si tiene formato válido", () => {
+  const ok = validarRegistro({ ...base, sesion: "abc123def456" });
+  assert.equal(ok.ok && ok.data.sesion, "abc123def456");
+  const mal = validarRegistro({ ...base, sesion: "<script>" });
+  assert.equal(mal.ok && mal.data.sesion, null);
+  const fr = validarRegistro({ ...base, idioma: "fr" });
+  assert.equal(fr.ok && fr.data.idioma, "fr");
 });
 
 test("feedback: al menos una respuesta válida", () => {
