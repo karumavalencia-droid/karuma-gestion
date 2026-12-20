@@ -57,7 +57,7 @@ export default function Reception(){
    await send({id,estado:"finished"},"Mesa liberada","/api/reservas/actualizar-estado");
  }
  function seat(c:Choice,pax:number,target?:string){
-   if(window.confirm("¿Sentar ahora a "+pax+" en "+label(c.ids)+"? Comprueba que esté libre y limpia."))
+   if(window.confirm((p?.unassigned.length?"Hay reservas sin mesa. Confirma la disponibilidad. ":"")+"¿Sentar ahora a "+pax+" en "+label(c.ids)+"? Comprueba que esté libre y limpia."))
      void send({action:"seat",ids:c.ids,pax,target},"En mesa · "+label(c.ids));
  }
  const best=p?.options[0];
@@ -87,6 +87,7 @@ export default function Reception(){
  ["Mesas en riesgo",p.cards.filter(t=>t.risk).length],
  ["Plazas libres 75 min",b.closed||p.now<p.start||p.now>p.last?0:seatsNow]
  ].map(([k,v])=><div key={k} className={box}><p className="text-xs text-stone-600">{k}</p><strong className="text-xl">{v}</strong></div>)}
+ </div>
  {!!p.unassigned.length&&<Link className="block rounded-xl bg-amber-100 p-2" href="/dashboard/reservas">Sin mesa · revisar antes de ofrecer sitio: {p.unassigned.map(r=>r.time.slice(0,5)+" · "+r.n+"p").join(" / ")}</Link>}
  <section className={box}>
  <div className="flex flex-wrap items-center gap-2"><b>¿Cuántos sois?</b>{[1,2,3,4,5,6].map(i=><button disabled={busy} className={(n===i?primary:button)+" min-w-12"} key={i} onClick={()=>setN(i)}>{i}</button>)}
@@ -121,7 +122,9 @@ export default function Reception(){
    return <button key={t.id} disabled={!t.current||disabled} onClick={()=>select(t.current!.id)} className={"rounded-xl border p-2 text-left text-sm "+color}>
    <strong className="text-xl">T{t.id}</strong> · {t.cap} pl.
    <p className="font-bold">{t.conflict?"Revisar":t.due?"Tiempo agotado":t.predicted?"~"+hh(t.predicted)+" · "+left+" min":t.ongoing?"Reservada":"Libre"}</p>
+   {t.current&&<p className="truncate font-semibold">{t.current.name}</p>}
    {t.current&&<p>{t.current.n}p · {Math.max(0,p.now-t.seated)} min en mesa</p>}
+   {t.risk&&<p className="text-xs font-bold text-red-800">Revisar antes de sentar</p>}
    {t.source&&<p>{t.source}</p>}
    {t.next&&<p className="font-bold">{t.next.block?"Bloqueo":"Sig."} {t.next.time.slice(0,5)} {t.next.block?"":t.next.n+"p"}</p>}
    {t.bill&&<p className="text-xs">TPV {t.bill.guests}p · {t.bill.ambiguous?"Revisar":t.bill.closed?"Cierre "+t.bill.closed.slice(0,5):"Sin cierre"}</p>}
