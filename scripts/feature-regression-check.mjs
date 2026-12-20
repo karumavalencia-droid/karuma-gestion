@@ -78,6 +78,7 @@ const INTENTIONALLY_UNLINKED = {
   "/dashboard/jet-extramar": "redirección a /compras/jet-extramar",
   "/dashboard/kankyo": "redirección a /compras/kanyo",
   "/dashboard/yongxing": "redirección a /compras/yongxing",
+  "/dashboard/recepcion": "Mesas → Lista → Recepción",
   "/dashboard/hoy": "subnav Reservas",
   "/dashboard/sala": "subnav Reservas (recepción)",
   "/dashboard/recepcion": "subnav Reservas (pestaña Recepción)",
@@ -174,6 +175,13 @@ for (const route of navRoutes) {
 // --- report ----------------------------------------------------------------
 console.log(`Feature Regression Check`);
 console.log(`  páginas: ${pages.length} · en menú: ${navRoutes.length} · lista blanca: ${allowed.size}`);
+
+const mesaView = readFileSync(join(ROOT, "app/dashboard/mesa-view/page.tsx"), "utf8");
+for (const route of ["recepcion", "sala", "hoy", "reservas"]) {
+  if (!mesaView.includes(`href="/dashboard/${route}"`)) {
+    errors.push(`Falta acceso desde Mesas a /dashboard/${route}`);
+  }
+}
 
 if (errors.length) {
   console.error(`\n❌ ${errors.length} problema(s):\n`);

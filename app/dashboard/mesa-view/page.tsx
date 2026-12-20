@@ -56,7 +56,7 @@ import {
 
 const STATUS_STYLE = {
   available: { bg: "bg-white",        border: "border-gray-200",    badge: "bg-gray-100 text-gray-500",       label: "Libre"     },
-  reserved:  { bg: "bg-emerald-100",  border: "border-emerald-300", badge: "bg-white/70 text-emerald-800",     label: "Reservada" },
+  reserved:  { bg: "bg-emerald-100",  border: "border-emerald-300", badge: "bg-white/70 text-emerald-800",     label: "" },
   occupied:  { bg: "bg-emerald-700",  border: "border-emerald-800", badge: "bg-emerald-950/60 text-white",    label: "Ocupada"   },
   cleaning:  { bg: "bg-gray-100",     border: "border-gray-300",    badge: "bg-gray-200 text-gray-600",       label: "Limpieza"  },
 };
@@ -250,7 +250,10 @@ function tabletRules(p: string): string {
 
 export default function MesaViewPage() {
   // /tablet: plano a pantalla completa del día de hoy, sin menús (para la tablet del local).
-  const isTablet = usePathname() === "/tablet";
+  const pathname = usePathname();
+  const isTablet = pathname === "/tablet";
+  // En /panel y /tablet la lista no saca al usuario hacia las páginas del ERP.
+  const fueraDelErp = isTablet || pathname.startsWith("/panel");
   const [fecha, setFecha]       = useState(() => (isTablet ? hoy() : getSharedFecha()));
   const [servicio, setServicio] = useState<ServicioLocal>(autoServicio);
   const [horaPlano, setHoraPlano] = useState(() => defaultHoraPlano(getSharedFecha(), autoServicio()));
@@ -316,6 +319,8 @@ export default function MesaViewPage() {
   const [cancelReservaId, setCancelReservaId] = useState<string | null>(null);
 
   // Edit (personas + hora + mesa) inline en el modal de detalle
+  const [directEdit, setDirectEdit] = useState<ReservaLocal | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
   const [editing, setEditing]           = useState(false);
   const [editPersonas, setEditPersonas] = useState(2);
   const [editHora, setEditHora]         = useState("");
@@ -687,7 +692,74 @@ export default function MesaViewPage() {
     setEditError("");
     setEditing(true);
   }
-  async function submitEdit(r: ReservaLocal) {
+  function editFromList(r: ReservaLocal) {
+    setDirectEdit(r);
+    openEdit(r);
+  }
+
+  function renderEdit(focusR: ReservaLocal) {
+    return (
+              <>
+                <div className="mb-1 text-sm font-semibold text-gray-500">{focusR.nombre} · {focusR.hora} · {focusR.personas}p</div>
+                {editError && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-600">{editError}</p>}
+                <div className="space-y-4 rounded-xl bg-gray-50 p-4">
+                  <div>
+                    <p className="mb-1.5 text-xs font-bold text-gray-500">Personas</p>
+                    <div className="flex items-center gap-3">
+                      <button onClick={() => setEditPersonas((p) => Math.max(1, p - 1))}
+                        className="flex h-11 w-11 items-center justify-center rounded-xl bg-white text-xl font-bold text-gray-700 shadow-sm active:scale-95">−</button>
+                      <span className="flex-1 text-center text-3xl font-black text-gray-900">{editPersonas}</span>
+                      <button onClick={() => setEditPersonas((p) => p + 1)}
+                        className="flex h-11 w-11 items-center justify-center rounded-xl bg-white text-xl font-bold text-gray-700 shadow-sm active:scale-95">+</button>
+                    </div>
+                  </div>
+                  <div>
+                    <p className="mb-1.5 text-xs font-bold text-gray-500">Hora</p>
+                    <TimeSlotPicker
+                      value={editHora}
+                      onChange={setEditHora}
+                      servicio={focusR.servicio}
+                      compact
+                    />
+                  </div>
+                  <div>
+                    <p className="mb-1.5 text-xs font-bold text-gray-500">Mesa · actual: {focusR.mesaIds.length ? mesaLabel(focusR.mesaIds) : "Sin mesa"}</p>
+                    <MesaPicker mesas={mesasList} selectedIds={editMesaIds}
+                      onToggle={(id) => setEditMesaIds((p) => p.includes(id) ? p.filter((x) => x !== id) : [...p, id])} />
+                  </div>
+                </div>
+                {focusR.estado === "cancelada" && (
+                  <div className="space-y-2 rounded-xl bg-rose-50 p-3 text-sm text-rose-900">
+                    <p>Reserva cancelada. Para recuperarla, selecciona mesa y reactívala.</p>
+                    <button disabled={savingEdit || !editMesaIds.length} onClick={() => submitEdit(focusR, true)}
+                      className="w-full rounded-xl bg-emerald-800 py-3 font-bold text-white disabled:opacity-50">
+                      Reactivar y guardar
+                    </button>
+                  </div>
+                )}
+                <button disabled={savingEdit} onClick={() => submitEdit(focusR)}
+                  className="w-full rounded-xl bg-karuma-600 py-3 font-bold text-white hover:bg-karuma-700">
+                  {focusR.estado === "cancelada" ? "Guardar sin reactivar" : "Guardar cambios"}
+                </button>
+                <button disabled={savingEdit} onClick={() => { setDirectEdit(null); setEditing(false); setEditError(""); }}
+                  className="w-full rounded-xl border border-gray-200 py-2.5 text-sm text-gray-600 hover:bg-gray-50">
+                  Volver
+                </button>
+              </>
+    );
+  }
+
+  async function submitEdit(r: ReservaLocal, restore = false) {
+    if (savingEdit) return;
+    setSavingEdit(true);
+    try {
+      await saveExisting(r, restore);
+    } finally {
+      setSavingEdit(false);
+    }
+  }
+
+  async function saveExisting(r: ReservaLocal, restore: boolean) {
     setEditError("");
     const mesaCambiada = editMesaIds.length > 0 &&
       (editMesaIds.length !== r.mesaIds.length || editMesaIds.some((id) => !r.mesaIds.includes(id)));
@@ -703,7 +775,7 @@ export default function MesaViewPage() {
       const response = await fetchStaffReservation("/api/reservas/actualizar", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          action: "editar", id: r.id, personas: editPersonas, hora: editHora,
+          action: "editar", id: r.id, reactivar: restore, desdeCancelada: r.estado === "cancelada", personas: editPersonas, hora: editHora,
           ...(mesaCambiada ? { mesaIds: editMesaIds.map((id) => Number(id.replace("T", ""))) } : {}),
         }),
       }).catch(() => null);
@@ -715,7 +787,12 @@ export default function MesaViewPage() {
       }
       void reload();
     }
-    setEditing(false); setSel(null); showToast("Reserva actualizada");
+    if (restore) {
+      saveReservas(loadReservas().map(item => item.id === r.id ? { ...item, estado: "confirmada" as const } : item));
+      refreshLocal();
+    }
+    setDirectEdit(null);
+    setEditing(false); setSel(null); showToast(restore ? "Reserva reactivada" : "Reserva actualizada");
   }
 
   // ── Sentar ───────────────────────────────────────────────────────────────────
@@ -839,9 +916,18 @@ export default function MesaViewPage() {
   const wiPlazas = wiMesaIds.reduce((t, id) => t + (mesasList.find((m) => m.id === id)?.capacidad ?? 0), 0);
   const wiShowPicker = wiGeneral || wiPersonas > wiPlazas || wiMesaIds.length > 1;
 
-  const sinMesa = reservas.filter((r) =>
-    r.origen === "online" && r.servicio === servicio && isActiveReservation(r.estado) && !r.mesaIds.length,
-  ).length;
+  const lista = reservas.filter(r => r.fecha === fecha && getReservationService(r) === servicio &&
+    isActiveReservation(r.estado) && !isTableBlockReservation(r))
+    .sort((a, b) => a.hora.localeCompare(b.hora));
+  const listaButton = (
+    <button type="button" popoverTarget="lista-turno"
+      className="shrink-0 rounded-lg bg-gray-900 px-3 py-2 text-sm font-bold text-white">
+      ☰ Lista
+    </button>
+  );
+
+  const pendientes = lista.filter(r => !r.mesaIds.length);
+  const sinMesa = pendientes.length;
 
   return (
     <div className={`mesa-page min-h-full bg-[#f7f3ec] p-4 text-gray-900 md:p-6${isTablet ? " mesa-force-tablet" : ""}`}>
@@ -865,17 +951,66 @@ ${tabletRules("")}
       `}</style>
       <div className="mesa-page-inner mx-auto max-w-5xl">
         <div className="mesa-tablet-hide">
-          <ReservasNav />
+          <div className="flex items-start gap-2">
+            {listaButton}
+            <div className="min-w-0 flex-1"><ReservasNav /></div>
+          </div>
         </div>
 
+        <aside id="lista-turno" popover="auto" aria-label="Lista de reservas"
+          className="fixed inset-y-0 left-0 right-auto m-0 h-dvh max-h-none w-80 max-w-[92vw] overflow-y-auto overscroll-contain bg-white text-gray-900 shadow-2xl">
+          <div className="sticky top-0 border-b bg-white p-3">
+            <div className="flex items-center justify-between">
+              <button type="button" popoverTarget="lista-turno" popoverTargetAction="hide"
+                className="flex items-center gap-2 rounded-lg bg-gray-900 px-3 py-2 text-sm font-bold text-white">
+                <X size={16}/> Lista
+              </button>
+              {!fueraDelErp && <Link href="/dashboard/reservas" className="text-sm font-bold underline">Lista completa</Link>}
+              {fueraDelErp && !isTablet && <Link href="/panel/reservas" className="text-sm font-bold underline">Lista completa</Link>}
+            </div>
+            <p className="mt-3 text-sm font-semibold">{fechaLarga(fecha)} · {SERVICIO_LABEL[servicio]}</p>
+            <p className="text-sm">{lista.length} reservas · {lista.reduce((sum,r) => sum + getReservationGuests(r), 0)} pax</p>
+          </div>
+          {!lista.length && <p className="p-4">Sin reservas en este turno.</p>}
+          {lista.map(r => {
+            const mesa = mesas.find(m => m.reserva?.id === r.id || m.agenda?.some(a => a.id === r.id));
+            return (
+              <button key={r.id} type="button"
+                className="block w-full border-b px-4 py-3 text-left text-sm enabled:hover:bg-gray-100"
+                onClick={e => {
+                  e.currentTarget.closest("aside")?.hidePopover();
+                  if (!mesa || !r.mesaIds.length) return editFromList(r);
+                  handleMesaClick(mesa);
+                  setFocusReservaId(r.id);
+                }}>
+                <span className="flex justify-between font-bold">
+                  <span>{r.hora} · {getReservationGuests(r)} pax</span>
+                  <span>{r.mesaIds.length ? mesaLabel(r.mesaIds) : "Sin mesa"}</span>
+                </span>
+                <span className="block break-words">{r.nombre} · {r.estado}</span>
+              </button>
+            );
+          })}
+          {!fueraDelErp && (
+            <div className="flex justify-around gap-2 p-4 text-sm underline">
+              <Link href="/dashboard/recepcion">Recepción</Link>
+              <Link href="/dashboard/sala">Sala</Link>
+              <Link href="/dashboard/hoy">Hoy</Link>
+            </div>
+          )}
+        </aside>
+
         {sinMesa > 0 && (
-          <Link href="/dashboard/reservas" className="mb-2 block shrink-0 rounded-xl bg-amber-100 px-3 py-2 text-sm font-bold text-amber-900">
-            Pendiente de asignar mesa · {sinMesa} {sinMesa === 1 ? "reserva" : "reservas"} · Ver reservas
-          </Link>
+          <div className="mb-2 max-h-24 shrink-0 overflow-auto rounded-xl bg-amber-100 px-3 text-sm font-bold text-amber-900">
+            {pendientes.map(r => <button key={r.id} type="button" className="block w-full py-2 text-left underline" onClick={() => editFromList(r)}>
+              Sin mesa · {r.hora} · {r.nombre} · {r.personas}p · Editar
+            </button>)}
+          </div>
         )}
 
         {/* Vista compacta para tablet: controles esenciales + las 21 mesas */}
         <div className="mesa-tablet-toolbar mb-2 hidden shrink-0 flex-wrap items-center gap-2 rounded-2xl border border-white/80 bg-white p-2.5 shadow-sm">
+          {listaButton}
           <div className="mr-auto min-w-[8rem]">
             <p className="text-base font-black leading-tight text-gray-900">Plano de mesas</p>
             <p className="truncate text-[11px] font-medium text-gray-500">{fechaLarga(fecha)} · Vista a las {horaPlano}</p>
@@ -917,7 +1052,6 @@ ${tabletRules("")}
             className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs font-bold text-gray-700 hover:bg-gray-50">
             🚶 Walk-In
           </button>
-          <Link href="/dashboard/recepcion" className="rounded-lg bg-emerald-800 px-3 py-2 text-xs font-bold text-white">Recepción</Link>
           <button onClick={openNueva}
             className="flex items-center gap-1 rounded-lg bg-karuma-600 px-3 py-2 text-xs font-bold text-white hover:bg-karuma-700">
             <Plus className="h-3.5 w-3.5" /> Nueva
@@ -1112,14 +1246,14 @@ ${tabletRules("")}
             return (
               <button key={m.id} onClick={() => handleMesaClick(m)}
                 className={`mesa-card relative rounded-2xl border-2 p-3.5 text-left transition-all hover:shadow-md active:scale-95 ${st.bg} ${st.border}`}>
-                <span className={`mesa-card-status absolute right-2 top-2 rounded-full px-2 py-0.5 text-xs font-bold ${st.badge}`}>
+                {(visualStatus !== "reserved" || proxima || isBlocked) && <span className={`mesa-card-status block w-fit ml-auto mb-1 rounded-full px-2 py-0.5 text-xs font-bold ${st.badge}`}>
                   <span className="mesa-status-full">
                     {proxima ? `${isBlocked ? "Bloq" : "Próx"} ${proxima.hora}` : st.label}
                   </span>
                   <span className="mesa-status-compact hidden">
-                    {proxima ? `${isBlocked ? "Bloq" : "Próx"} ${proxima.hora}` : isBlocked ? "Bloq" : m.status === "reserved" ? "Reserva" : m.status === "occupied" ? "Ocupada" : m.status === "cleaning" ? "Limpieza" : "Libre"}
+                    {proxima ? `${isBlocked ? "Bloq" : "Próx"} ${proxima.hora}` : isBlocked ? "Bloq" : m.status === "occupied" ? "Ocupada" : m.status === "cleaning" ? "Limpieza" : "Libre"}
                   </span>
-                </span>
+                </span>}
                 <p className={`mesa-card-number text-2xl font-black ${occupied ? "text-white" : "text-gray-900"}`}>T{m.numero}</p>
                 {/* Make the following party readable without opening the card. */}
                 {nextGuest && (
@@ -1165,7 +1299,7 @@ ${tabletRules("")}
                           {isTableBlockReservation(proxima) ? "Bloqueo mesa" : proxima.nombre}
                         </p>
                         <p className={`mesa-card-detail-meta truncate text-sm font-semibold ${isTableBlockReservation(proxima) ? "text-rose-700" : "text-emerald-700"}`} title={agenda.map((a) => `${a.hora} ${a.nombre}`).join(" · ")}>
-                          {isTableBlockReservation(proxima) ? "Bloqueada" : "Reservada"} · {proxima.hora}{!isTableBlockReservation(proxima) && proxima.personas ? ` · ${proxima.personas}p` : ""}
+                          {isTableBlockReservation(proxima) ? "Bloqueada · " : ""}{proxima.hora}{!isTableBlockReservation(proxima) && proxima.personas ? ` · ${proxima.personas}p` : ""}
                         </p>
                       </div>
                     : <p className="mesa-card-detail mesa-card-detail-meta mt-2 text-sm text-gray-400">{fecha === hoy() ? "+ Walk-In · Reservar" : "+ Reservar · Bloquear"}</p>
@@ -1181,7 +1315,7 @@ ${tabletRules("")}
           })}
         </div>
 
-        <CancelledBookings rows={reservas} service={servicio} />
+        <CancelledBookings rows={reservas} service={servicio} onEdit={editFromList} />
         {ocupadas > 0 && (
           <div className="mesa-tablet-hide mt-5 rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm shadow-sm">
             <span className="font-bold text-gray-900">
@@ -1199,6 +1333,14 @@ ${tabletRules("")}
       )}
 
       {/* ── Detail modal ──────────────────────────────────────────────────────── */}
+      <Modal open={!!directEdit} onClose={() => {
+        if (!savingEdit) { setDirectEdit(null); setEditing(false); }
+      }}>
+        {directEdit && <div className="space-y-3">
+          <h2 className="text-xl font-bold">{directEdit.estado === "cancelada" ? "Editar reserva cancelada" : "Editar reserva"}</h2>
+          {renderEdit(directEdit)}
+        </div>}
+      </Modal>
       <Modal open={!!sel && !cancelReservaId} onClose={() => { setSel(null); setEditing(false); setEditError(""); }}>
         {sel && (() => {
           const agenda = sel.agenda ?? [];
@@ -1246,53 +1388,16 @@ ${tabletRules("")}
 
             {/* ── Edit mode (personas + hora) ───────────────────────────────── */}
             {editing && focusR && (
-              <>
-                <div className="mb-1 text-sm font-semibold text-gray-500">Editando turno de las {focusR.hora}</div>
-                {editError && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-600">{editError}</p>}
-                <div className="space-y-4 rounded-xl bg-gray-50 p-4">
-                  <div>
-                    <p className="mb-1.5 text-xs font-bold text-gray-500">Personas</p>
-                    <div className="flex items-center gap-3">
-                      <button onClick={() => setEditPersonas((p) => Math.max(1, p - 1))}
-                        className="flex h-11 w-11 items-center justify-center rounded-xl bg-white text-xl font-bold text-gray-700 shadow-sm active:scale-95">−</button>
-                      <span className="flex-1 text-center text-3xl font-black text-gray-900">{editPersonas}</span>
-                      <button onClick={() => setEditPersonas((p) => p + 1)}
-                        className="flex h-11 w-11 items-center justify-center rounded-xl bg-white text-xl font-bold text-gray-700 shadow-sm active:scale-95">+</button>
-                    </div>
-                  </div>
-                  <div>
-                    <p className="mb-1.5 text-xs font-bold text-gray-500">Hora</p>
-                    <TimeSlotPicker
-                      value={editHora}
-                      onChange={setEditHora}
-                      servicio={focusR.servicio}
-                      compact
-                    />
-                  </div>
-                  <div>
-                    <p className="mb-1.5 text-xs font-bold text-gray-500">Mesa · actual: {mesaLabel(focusR.mesaIds)}</p>
-                    <MesaPicker mesas={mesasList} selectedIds={editMesaIds}
-                      onToggle={(id) => setEditMesaIds((p) => p.includes(id) ? p.filter((x) => x !== id) : [...p, id])} />
-                  </div>
-                </div>
-                <button onClick={() => submitEdit(focusR)}
-                  className="w-full rounded-xl bg-karuma-600 py-3 font-bold text-white hover:bg-karuma-700">
-                  Guardar cambios
-                </button>
-                <button onClick={() => { setEditing(false); setEditError(""); }}
-                  className="w-full rounded-xl border border-gray-200 py-2.5 text-sm text-gray-600 hover:bg-gray-50">
-                  Volver
-                </button>
-              </>
+              renderEdit(focusR)
             )}
 
             {/* ── Turno enfocado: info + acciones ───────────────────────────── */}
             {!editing && focusR && (
               <>
                 <div className={`rounded-xl p-4 space-y-2 text-sm ${focusOcc ? "bg-emerald-700 text-white" : focusBlock ? "bg-rose-100 text-rose-950" : "bg-emerald-100"}`}>
-                  <div className="flex justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className={focusOcc ? "text-emerald-100" : focusBlock ? "text-rose-600" : "text-gray-500"}>{focusBlock ? "Tipo" : "Cliente"}</span>
-                    <span className="font-semibold">{focusBlock ? "Bloqueo mesa" : focusR.nombre}</span> {guestBadge(focusR)}
+                    <span className="min-w-0 flex-1 break-words font-semibold">{focusBlock ? "Bloqueo mesa" : focusR.nombre}</span> {guestBadge(focusR)}
                   </div>
                   <div className="flex justify-between"><span className={focusOcc ? "text-emerald-100" : focusBlock ? "text-rose-600" : "text-gray-500"}>{focusR.estado === "walkin" ? "Sentado a las" : "Hora"}</span><span className="font-semibold">{focusR.hora}</span></div>
                   {focusBlock ? (

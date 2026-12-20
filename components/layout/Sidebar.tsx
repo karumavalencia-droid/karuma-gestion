@@ -220,7 +220,7 @@ export function Sidebar({ open, collapsed = false, onClose, onCollapse }: Sideba
             return (
               <Link
                 key={route}
-                href={route}
+                href={route === "/dashboard/reservas" ? "/dashboard/mesa-view" : route}
                 onClick={onClose}
                 className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
                   isActive

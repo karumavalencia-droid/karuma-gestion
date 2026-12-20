@@ -185,21 +185,12 @@ export async function POST(req: NextRequest) {
   if (!isTableBlock && telefonoCliente && !reusedReserva) {
     const { data: clienteExistente } = await supabase
       .from("clientes_reservas")
-      .select("id, visitas")
+      .select("id")
       .eq("telefono", telefonoCliente)
       .maybeSingle();
 
     if (clienteExistente) {
       clienteId = clienteExistente.id;
-      await supabase
-        .from("clientes_reservas")
-        .update({
-          ...(nombreReserva ? { nombre: nombreReserva } : {}),
-          ...(emailCliente ? { email: emailCliente } : {}),
-          visitas: clienteExistente.visitas + 1,
-          ultima_visita: fecha,
-        })
-        .eq("id", clienteId);
     } else {
       const { data: nuevoCliente, error } = await supabase
         .from("clientes_reservas")
@@ -279,8 +270,8 @@ export async function POST(req: NextRequest) {
     });
   }
 
-  if (!isTableBlock && clienteId && !reusedReserva) {
-    await supabase.from("clientes_reservas").update({ ...(nombreReserva ? { nombre: nombreReserva } : {}), ...(emailCliente ? { email: emailCliente } : {}), visitas: 1, ultima_visita: fecha }).eq("id", clienteId);
+  if (!isTableBlock && clienteId && !reusedReserva && (nombreReserva || emailCliente)) {
+    await supabase.from("clientes_reservas").update({ ...(nombreReserva ? { nombre: nombreReserva } : {}), ...(emailCliente ? { email: emailCliente } : {}) }).eq("id", clienteId);
   }
 
   if (reusedReserva?.confirmation_email_sent_at) {

@@ -13,6 +13,8 @@ type ActualizarReservaBody = {
   id: string;
   estado?: EstadoReserva;
   mesaIds?: number[];
+  reactivar?: boolean;
+  desdeCancelada?: boolean;
   confirmarConflicto?: boolean;
   servicio?: Reserva["servicio"];
   personas?: number;
@@ -120,6 +122,10 @@ export async function POST(req: NextRequest) {
         if (isTableBlockReservation(reserva)) {
           return NextResponse.json({ error: "Edita el bloqueo desde el plano de mesas" }, { status: 409 });
         }
+        const restore = body.reactivar === true;
+        if ((restore || body.desdeCancelada === true) && reserva.estado !== "Cancelada") {
+          return NextResponse.json({ error: "La reserva ya no está cancelada. Actualiza el plano." }, { status: 409 });
+        }
         const config = configData as ReservasConfig;
         const nextPersonas =
           typeof body.personas === "number" && body.personas > 0 ? body.personas : reserva.personas;
@@ -128,16 +134,19 @@ export async function POST(req: NextRequest) {
         const nextDuracion = duracionPorPersonas(nextPersonas, config);
         const nextServicio = body.servicio ?? reserva.servicio;
         if (nextServicio !== "comida" && nextServicio !== "cena") return NextResponse.json({ error: "Servicio no válido" }, { status: 400 });
-        const nextMesaIds = typeof mesaIds === "undefined" ? reserva.mesa_ids : staffTableIds(mesaIds);
+        const currentIds = reserva.mesa_ids ?? [];
+        const nextMesaIds = typeof mesaIds === "undefined" ? currentIds : staffTableIds(mesaIds);
         if (!nextMesaIds) return NextResponse.json({ error: "Mesas no válidas" }, { status: 400 });
-        const mesaCambiada = nextMesaIds.length !== reserva.mesa_ids.length || nextMesaIds.some((mesaId) => !reserva.mesa_ids.includes(mesaId));
-        if (nextMesaIds.length && (mesaCambiada || nextFecha !== reserva.fecha || nextHora.slice(0, 5) !== reserva.hora_inicio.slice(0, 5) || nextServicio !== reserva.servicio || nextPersonas !== reserva.personas)) {
+        const mesaCambiada = nextMesaIds.length !== currentIds.length || nextMesaIds.some((mesaId) => !currentIds.includes(mesaId));
+        if (restore && !nextMesaIds.length) return NextResponse.json({ error: "Selecciona una mesa para reactivar." }, { status: 400 });
+        if (nextMesaIds.length && (restore || mesaCambiada || nextFecha !== reserva.fecha || nextHora.slice(0, 5) !== reserva.hora_inicio.slice(0, 5) || nextServicio !== reserva.servicio || nextPersonas !== reserva.personas)) {
           const error = await checkTables(reserva, nextMesaIds, nextFecha, nextServicio, nextHora, nextDuracion);
           if (error) return error;
         }
         previousUpdatedAt = actual.updated_at;
 
         update = {};
+        if (restore) update.estado = "Confirmada";
         if (typeof body.personas === "number" && body.personas > 0) {
           update.personas = body.personas;
           update.duracion_min = nextDuracion;

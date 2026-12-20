@@ -227,7 +227,20 @@ export function storeCreatedReservation(input: {
 }
 
 export function loadClientes(): ClienteLocal[] {
-  return read<ClienteLocal[]>(CLIENTES_KEY, []);
+  const days = new Map<string, Set<string>>();
+  const key = (tel: string) => tel.replace(/\D/g, "").replace(/^(0034|34)([6789]\d{8})$/, "$2");
+  for (const r of loadReservas()) {
+    if (!r.telefono || isTableBlockReservation(r) || !["sentada","walkin","finished"].includes(r.estado)
+        || !(r.seatedAt || (r.estado === "finished" && r.finishedAt))) continue;
+    const k = key(r.telefono);
+    const visits = days.get(k) ?? new Set<string>();
+    visits.add(r.fecha + "/" + r.servicio);
+    days.set(k,visits);
+  }
+  return read<ClienteLocal[]>(CLIENTES_KEY, []).map(c => {
+    const visits = days.get(key(c.telefono || ""));
+    return {...c, visitas: visits?.size ?? 0, ultimaVisita: visits ? [...visits].sort().reverse()[0].slice(0,10) : ""};
+  });
 }
 export function saveClientes(data: ClienteLocal[]) { write(CLIENTES_KEY, data); }
 
@@ -551,8 +564,6 @@ export function upsertCliente(nombre: string, telefono: string, fecha: string, p
     clientes[idx] = {
       ...clientes[idx],
       nombre: nombre.trim() || clientes[idx].nombre,
-      visitas: clientes[idx].visitas + 1,
-      ultimaVisita: fecha,
       totalPersonas: clientes[idx].totalPersonas + personas,
     };
   } else {
@@ -560,8 +571,8 @@ export function upsertCliente(nombre: string, telefono: string, fecha: string, p
       id: crypto.randomUUID(),
       nombre: nombre.trim() || "Sin nombre",
       telefono: tel,
-      visitas: 1,
-      ultimaVisita: fecha,
+      visitas: 0,
+      ultimaVisita: "",
       totalPersonas: personas,
       notas: "",
     });

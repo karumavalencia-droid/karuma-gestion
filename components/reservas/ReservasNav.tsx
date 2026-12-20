@@ -2,15 +2,11 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CalendarCheck, LayoutDashboard, LayoutGrid, LogOut, Settings, Tablet, Users, Armchair, Gamepad2 } from "lucide-react";
+import { CalendarCheck, LayoutGrid, LogOut, Settings, Tablet, Users, Gamepad2 } from "lucide-react";
 import { useAuth } from "@/lib/auth/AuthProvider";
 
-// Dentro del ERP: pestañas de Reservas con Hoy y Clientes.
+// Dentro del ERP: Mesas es la entrada y la lista va en su lateral.
 const TABS_ERP = [
-  { href: "/dashboard/recepcion", label: "Recepción", icon: Armchair },
-  { href: "/dashboard/sala", label: "Sala", icon: Armchair },
-  { href: "/dashboard/hoy", label: "Hoy", icon: LayoutDashboard },
-  { href: "/dashboard/reservas", label: "Lista", icon: CalendarCheck },
   { href: "/dashboard/mesa-view", label: "Mesas", icon: LayoutGrid },
   { href: "/dashboard/clientes", label: "Clientes", icon: Users },
   { href: "/dashboard/club", label: "Club", icon: Gamepad2 },
