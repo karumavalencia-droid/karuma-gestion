@@ -420,6 +420,21 @@ export default function MesaViewPage() {
     setNServicio(servicio); setNMesaIds([m.id]);
     setNNotas(""); setNError(""); setShowNueva(true);
   }
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    if (params.get("recepcion") !== hoy()) return;
+    const turn = params.get("turno");
+    const time = params.get("hora") ?? "";
+    const ids = (params.get("mesas") ?? "").split(",").map(Number);
+    const pax = Number(params.get("pax"));
+    if ((turn !== "cena" && turn !== "comida") || !slotsPlano(turn).includes(time) ||
+        !Number.isInteger(pax) || pax < 1 || pax > 20 || ids.some(id => !Number.isInteger(id) || id<1 || id>21)) return;
+    setFecha(hoy()); setSharedFecha(hoy()); setServicio(turn);
+    setNHora(time); setNServicio(turn); setNMesaIds(ids.map(id => "T"+id)); setNPersonas(pax);
+    setShowNueva(true);
+    window.history.replaceState(window.history.state, "", location.pathname);
+  }, []);
+
   async function submitNueva() {
     // useRef closes the tiny gap before React applies the disabled state, so a
     // fast double click cannot start a second request.
@@ -870,6 +885,7 @@ export default function MesaViewPage() {
             className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs font-bold text-gray-700 hover:bg-gray-50">
             🚶 Walk-In
           </button>
+          <Link href="/dashboard/recepcion" className="rounded-lg bg-emerald-800 px-3 py-2 text-xs font-bold text-white">Recepción</Link>
           <button onClick={openNueva}
             className="flex items-center gap-1 rounded-lg bg-karuma-600 px-3 py-2 text-xs font-bold text-white hover:bg-karuma-700">
             <Plus className="h-3.5 w-3.5" /> Nueva
