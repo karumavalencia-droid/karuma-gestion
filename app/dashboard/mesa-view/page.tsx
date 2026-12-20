@@ -754,6 +754,16 @@ export default function MesaViewPage() {
   const wiPlazas = wiMesaIds.reduce((t, id) => t + (mesasList.find((m) => m.id === id)?.capacidad ?? 0), 0);
   const wiShowPicker = wiGeneral || wiPersonas > wiPlazas || wiMesaIds.length > 1;
 
+  const lista = reservas.filter(r => r.fecha === fecha && getReservationService(r) === servicio &&
+    isActiveReservation(r.estado) && !isTableBlockReservation(r))
+    .sort((a, b) => a.hora.localeCompare(b.hora));
+  const listaButton = (
+    <button type="button" popoverTarget="lista-turno"
+      className="shrink-0 rounded-lg bg-gray-900 px-3 py-2 text-sm font-bold text-white">
+      ☰ Lista
+    </button>
+  );
+
   const sinMesa = reservas.filter((r) =>
     r.origen === "online" && r.servicio === servicio && isActiveReservation(r.estado) && !r.mesaIds.length,
   ).length;
@@ -837,8 +847,51 @@ export default function MesaViewPage() {
       `}</style>
       <div className="mesa-page-inner mx-auto max-w-5xl">
         <div className="mesa-tablet-hide">
-          <ReservasNav />
+          <div className="flex items-start gap-2">
+            {listaButton}
+            <div className="min-w-0 flex-1"><ReservasNav /></div>
+          </div>
         </div>
+
+        <aside id="lista-turno" popover="auto" aria-label="Lista de reservas"
+          className="fixed inset-y-0 left-0 right-auto m-0 h-dvh max-h-none w-80 max-w-[92vw] overflow-y-auto overscroll-contain bg-white text-gray-900 shadow-2xl">
+          <div className="sticky top-0 border-b bg-white p-3">
+            <div className="flex items-center justify-between">
+              <button type="button" popoverTarget="lista-turno" popoverTargetAction="hide"
+                className="flex items-center gap-2 rounded-lg bg-gray-900 px-3 py-2 text-sm font-bold text-white">
+                <X size={16}/> Lista
+              </button>
+              <Link href="/dashboard/reservas" className="text-sm font-bold underline">Lista completa</Link>
+            </div>
+            <p className="mt-3 text-sm font-semibold">{fechaLarga(fecha)} · {SERVICIO_LABEL[servicio]}</p>
+            <p className="text-sm">{lista.length} reservas · {lista.reduce((sum,r) => sum + getReservationGuests(r), 0)} pax</p>
+          </div>
+          {!lista.length && <p className="p-4">Sin reservas en este turno.</p>}
+          {lista.map(r => {
+            const mesa = mesas.find(m => m.reserva?.id === r.id || m.agenda?.some(a => a.id === r.id));
+            return (
+              <button key={r.id} type="button" disabled={!mesa}
+                className="block w-full border-b px-4 py-3 text-left text-sm enabled:hover:bg-gray-100"
+                onClick={e => {
+                  if (!mesa) return;
+                  e.currentTarget.closest("aside")?.hidePopover();
+                  handleMesaClick(mesa);
+                  setFocusReservaId(r.id);
+                }}>
+                <span className="flex justify-between font-bold">
+                  <span>{r.hora} · {getReservationGuests(r)} pax</span>
+                  <span>{r.mesaIds.length ? mesaLabel(r.mesaIds) : "Sin mesa"}</span>
+                </span>
+                <span className="block break-words">{r.nombre} · {r.estado}</span>
+              </button>
+            );
+          })}
+          <div className="flex justify-around gap-2 p-4 text-sm underline">
+            <Link href="/dashboard/recepcion">Recepción</Link>
+            <Link href="/dashboard/sala">Sala</Link>
+            <Link href="/dashboard/hoy">Hoy</Link>
+          </div>
+        </aside>
 
         {sinMesa > 0 && (
           <Link href="/dashboard/reservas" className="mb-2 block shrink-0 rounded-xl bg-amber-100 px-3 py-2 text-sm font-bold text-amber-900">
@@ -848,6 +901,7 @@ export default function MesaViewPage() {
 
         {/* Vista compacta para tablet: controles esenciales + las 21 mesas */}
         <div className="mesa-tablet-toolbar mb-2 hidden shrink-0 flex-wrap items-center gap-2 rounded-2xl border border-white/80 bg-white p-2.5 shadow-sm">
+          {listaButton}
           <div className="mr-auto min-w-[8rem]">
             <p className="text-base font-black leading-tight text-gray-900">Plano de mesas</p>
             <p className="truncate text-[11px] font-medium text-gray-500">{fechaLarga(fecha)} · Vista a las {horaPlano}</p>
@@ -885,7 +939,6 @@ export default function MesaViewPage() {
             className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs font-bold text-gray-700 hover:bg-gray-50">
             🚶 Walk-In
           </button>
-          <Link href="/dashboard/recepcion" className="rounded-lg bg-emerald-800 px-3 py-2 text-xs font-bold text-white">Recepción</Link>
           <button onClick={openNueva}
             className="flex items-center gap-1 rounded-lg bg-karuma-600 px-3 py-2 text-xs font-bold text-white hover:bg-karuma-700">
             <Plus className="h-3.5 w-3.5" /> Nueva
