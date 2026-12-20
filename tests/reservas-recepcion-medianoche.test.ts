@@ -51,3 +51,12 @@ test("el plano de las 00:08 usa el cierre del TPV de las 00:05", () => {
   assert.equal(card.predicted, 24 * 60 + 10);
   assert.equal(card.due, false);
 });
+
+test("el día de servicio usa la hora de Madrid también en los cambios de horario", () => {
+  // 29/03/2026: a las 02:00 se pasa a las 03:00. 06:30 Madrid = 04:30Z.
+  assert.equal(serviceDate(new Date("2026-03-29T04:30:00Z")), "2026-03-29");
+  assert.equal(serviceDate(new Date("2026-03-29T03:30:00Z")), "2026-03-28"); // 05:30 Madrid
+  // 25/10/2026: a las 03:00 se vuelve a las 02:00. 05:30 Madrid = 04:30Z; 06:30 = 05:30Z.
+  assert.equal(serviceDate(new Date("2026-10-25T04:30:00Z")), "2026-10-24");
+  assert.equal(serviceDate(new Date("2026-10-25T05:30:00Z")), "2026-10-25");
+});

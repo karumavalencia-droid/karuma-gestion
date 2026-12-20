@@ -2,8 +2,9 @@
 -- La cena termina a las 23:30 pero los últimos clientes pagan después de las 00:00.
 -- El día de servicio pasa a ser (hora de Madrid − 6 h): de 00:00 a 05:59 seguimos
 -- viendo la cena del día anterior en vez de un plano vacío del día siguiente.
--- Además, la versión del tablero ya no incluye la lectura del TPV, que cambia cada
--- ~30 s y provocaba rechazos de "Sentar" sin cambios reales en mesas o reservas.
+-- Además, la versión del tablero ya no incluye la hora de captura del TPV, que cambia
+-- cada ~30 s y provocaba rechazos de "Sentar" sin cambios reales. Las cuentas sí
+-- cuentan: si aparece una cuenta abierta nueva, "Sentar" se rechaza y se recalcula.
 create or replace function public.recepcion_estado(s text) returns jsonb language sql stable security invoker set search_path=public,pg_temp as $$
 with d as (select ((now() at time zone 'Europe/Madrid') - interval '6 hours')::date dia),
 base as (
@@ -20,7 +21,7 @@ select jsonb_build_object(
  where r.fecha=d.dia and r.servicio=s and r.estado in ('Sentado','WalkIn','Confirmada','EnEspera')),'[]'),
  'pos',(select jsonb_build_object('captured',captured_at,'bills',tables_data) from karuma_pos_snapshot where id=1 and ((captured_at at time zone 'Europe/Madrid') - interval '6 hours')::date=d.dia)
 ) payload from d join horario_semanal h on h.dia=extract(dow from d.dia) cross join reservas_config c where c.id=1)
-select payload || jsonb_build_object('version',md5((payload - 'pos')::text),'now',now()) from base
+select payload || jsonb_build_object('version',md5(((payload - 'pos') || jsonb_build_object('bills',payload->'pos'->'bills'))::text),'now',now()) from base
 $$;
 create or replace function public.recepcion_accion(s text, action text, target uuid, stage text, ids int[], pax int, revision text)
 returns boolean language plpgsql security invoker set search_path=public,pg_temp as $$
