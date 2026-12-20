@@ -33,7 +33,7 @@ export function useGuestHistory(fecha: string, rows: ReservaLocal[]) {
   };
 }
 
-export function CancelledBookings({ rows, service }: { rows: ReservaLocal[]; service: string }) {
+export function CancelledBookings({ rows, service, onEdit }: { rows: ReservaLocal[]; service: string; onEdit?: (r: ReservaLocal) => void }) {
   const cancelled = rows.filter(r => r.estado === "cancelada" && r.servicio === service && !isTableBlockReservation(r) && r.origen !== "walkin")
     .sort((a, b) => a.hora.localeCompare(b.hora));
   if (!cancelled.length) return null;
@@ -41,9 +41,9 @@ export function CancelledBookings({ rows, service }: { rows: ReservaLocal[]; ser
     <section aria-label="Reservas canceladas" className="mt-2 max-h-28 shrink-0 overflow-y-auto rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-950">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
         <strong>Canceladas ({cancelled.length})</strong>
-        {cancelled.map(r => <span key={r.id} className="break-words">
+        {cancelled.map(r => <button type="button" key={r.id} disabled={!onEdit} onClick={() => onEdit?.(r)} className="break-words rounded-lg py-2 text-left enabled:underline enabled:hover:bg-rose-100">
           <b>{r.mesaIds.length ? mesaLabel(r.mesaIds) : "Sin mesa"}</b> · {r.hora} · {r.nombre || "Sin nombre"} · {r.personas}p
-        </span>)}
+        {onEdit && " · Editar"}</button>)}
       </div>
     </section>
   );
