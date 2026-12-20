@@ -2,13 +2,9 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CalendarCheck, LayoutDashboard, LayoutGrid, Users, Settings, Armchair, Gamepad2 } from "lucide-react";
+import { LayoutGrid, Users, Settings, Gamepad2 } from "lucide-react";
 
 const TABS = [
-  { href: "/dashboard/recepcion", label: "Recepción", icon: Armchair },
-  { href: "/dashboard/sala", label: "Sala", icon: Armchair },
-  { href: "/dashboard/hoy", label: "Hoy", icon: LayoutDashboard },
-  { href: "/dashboard/reservas", label: "Lista", icon: CalendarCheck },
   { href: "/dashboard/mesa-view", label: "Mesas", icon: LayoutGrid },
   { href: "/dashboard/clientes", label: "Clientes", icon: Users },
   { href: "/dashboard/club", label: "Club", icon: Gamepad2 },
