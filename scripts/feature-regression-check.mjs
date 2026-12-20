@@ -80,6 +80,7 @@ const INTENTIONALLY_UNLINKED = {
   "/dashboard/yongxing": "redirección a /compras/yongxing",
   "/dashboard/hoy": "subnav Reservas",
   "/dashboard/sala": "subnav Reservas (recepción)",
+  "/dashboard/recepcion": "subnav Reservas (pestaña Recepción)",
   "/panel": "panel de reservas independiente (redirige a /panel/reservas)",
   "/panel/reservas": "panel de reservas independiente (enlace desde el pie del sidebar)",
   "/panel/mesas": "panel de reservas independiente",

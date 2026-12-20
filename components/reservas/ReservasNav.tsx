@@ -7,6 +7,7 @@ import { useAuth } from "@/lib/auth/AuthProvider";
 
 // Dentro del ERP: pestañas de Reservas con Hoy y Clientes.
 const TABS_ERP = [
+  { href: "/dashboard/recepcion", label: "Recepción", icon: Armchair },
   { href: "/dashboard/sala", label: "Sala", icon: Armchair },
   { href: "/dashboard/hoy", label: "Hoy", icon: LayoutDashboard },
   { href: "/dashboard/reservas", label: "Lista", icon: CalendarCheck },
@@ -31,7 +32,7 @@ export function ReservasNav() {
 
   return (
     <div className="mb-4 flex items-center gap-2">
-      <div className="tema-fijo-claro flex flex-1 gap-1 rounded-xl border border-gray-800 bg-gray-900 p-1">
+      <div className="tema-fijo-claro flex min-w-0 flex-1 gap-1 overflow-x-auto rounded-xl border border-gray-800 bg-gray-900 p-1">
         {tabs.map(({ href, label, icon: Icon }) => {
           const active = pathname === href || (enPanel && pathname.startsWith(`${href}/`));
           return (
