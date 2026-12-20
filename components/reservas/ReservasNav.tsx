@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { CalendarCheck, LayoutDashboard, LayoutGrid, Users, Settings, Armchair, Gamepad2 } from "lucide-react";
 
 const TABS = [
+  { href: "/dashboard/recepcion", label: "Recepción", icon: Armchair },
   { href: "/dashboard/sala", label: "Sala", icon: Armchair },
   { href: "/dashboard/hoy", label: "Hoy", icon: LayoutDashboard },
   { href: "/dashboard/reservas", label: "Lista", icon: CalendarCheck },
@@ -17,7 +18,7 @@ const TABS = [
 export function ReservasNav() {
   const pathname = usePathname();
   return (
-    <div className="tema-fijo-claro mb-4 flex gap-1 rounded-xl border border-gray-800 bg-gray-900 p-1">
+    <div className="tema-fijo-claro mb-4 flex overflow-x-auto gap-1 rounded-xl border border-gray-800 bg-gray-900 p-1">
       {TABS.map(({ href, label, icon: Icon }) => {
         const active = pathname === href;
         return (
