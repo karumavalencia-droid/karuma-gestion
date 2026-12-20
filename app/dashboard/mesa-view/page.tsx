@@ -55,7 +55,7 @@ import {
 
 const STATUS_STYLE = {
   available: { bg: "bg-white",        border: "border-gray-200",    badge: "bg-gray-100 text-gray-500",       label: "Libre"     },
-  reserved:  { bg: "bg-emerald-100",  border: "border-emerald-300", badge: "bg-white/70 text-emerald-800",     label: "Reservada" },
+  reserved:  { bg: "bg-emerald-100",  border: "border-emerald-300", badge: "bg-white/70 text-emerald-800",     label: "" },
   occupied:  { bg: "bg-emerald-700",  border: "border-emerald-800", badge: "bg-emerald-950/60 text-white",    label: "Ocupada"   },
   cleaning:  { bg: "bg-gray-100",     border: "border-gray-300",    badge: "bg-gray-200 text-gray-600",       label: "Limpieza"  },
 };
@@ -1080,14 +1080,14 @@ export default function MesaViewPage() {
             return (
               <button key={m.id} onClick={() => handleMesaClick(m)}
                 className={`mesa-card relative rounded-2xl border-2 p-3.5 text-left transition-all hover:shadow-md active:scale-95 ${st.bg} ${st.border}`}>
-                <span className={`mesa-card-status absolute right-2 top-2 rounded-full px-2 py-0.5 text-xs font-bold ${st.badge}`}>
+                {(visualStatus !== "reserved" || proxima || isBlocked) && <span className={`mesa-card-status block w-fit ml-auto mb-1 rounded-full px-2 py-0.5 text-xs font-bold ${st.badge}`}>
                   <span className="mesa-status-full">
                     {proxima ? `${isBlocked ? "Bloq" : "Próx"} ${proxima.hora}` : st.label}
                   </span>
                   <span className="mesa-status-compact hidden">
-                    {proxima ? `${isBlocked ? "Bloq" : "Próx"} ${proxima.hora}` : isBlocked ? "Bloq" : m.status === "reserved" ? "Reserva" : m.status === "occupied" ? "Ocupada" : m.status === "cleaning" ? "Limpieza" : "Libre"}
+                    {proxima ? `${isBlocked ? "Bloq" : "Próx"} ${proxima.hora}` : isBlocked ? "Bloq" : m.status === "occupied" ? "Ocupada" : m.status === "cleaning" ? "Limpieza" : "Libre"}
                   </span>
-                </span>
+                </span>}
                 <p className={`mesa-card-number text-2xl font-black ${occupied ? "text-white" : "text-gray-900"}`}>T{m.numero}</p>
                 {/* Make the following party readable without opening the card. */}
                 {nextGuest && (
@@ -1133,7 +1133,7 @@ export default function MesaViewPage() {
                           {isTableBlockReservation(proxima) ? "Bloqueo mesa" : proxima.nombre}
                         </p>
                         <p className={`mesa-card-detail-meta truncate text-sm font-semibold ${isTableBlockReservation(proxima) ? "text-rose-700" : "text-emerald-700"}`} title={agenda.map((a) => `${a.hora} ${a.nombre}`).join(" · ")}>
-                          {isTableBlockReservation(proxima) ? "Bloqueada" : "Reservada"} · {proxima.hora}{!isTableBlockReservation(proxima) && proxima.personas ? ` · ${proxima.personas}p` : ""}
+                          {isTableBlockReservation(proxima) ? "Bloqueada · " : ""}{proxima.hora}{!isTableBlockReservation(proxima) && proxima.personas ? ` · ${proxima.personas}p` : ""}
                         </p>
                       </div>
                     : <p className="mesa-card-detail mesa-card-detail-meta mt-2 text-sm text-gray-400">{fecha === hoy() ? "+ Walk-In · Reservar" : "+ Reservar · Bloquear"}</p>
@@ -1258,9 +1258,9 @@ export default function MesaViewPage() {
             {!editing && focusR && (
               <>
                 <div className={`rounded-xl p-4 space-y-2 text-sm ${focusOcc ? "bg-emerald-700 text-white" : focusBlock ? "bg-rose-100 text-rose-950" : "bg-emerald-100"}`}>
-                  <div className="flex justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className={focusOcc ? "text-emerald-100" : focusBlock ? "text-rose-600" : "text-gray-500"}>{focusBlock ? "Tipo" : "Cliente"}</span>
-                    <span className="font-semibold">{focusBlock ? "Bloqueo mesa" : focusR.nombre}</span> {guestBadge(focusR)}
+                    <span className="min-w-0 flex-1 break-words font-semibold">{focusBlock ? "Bloqueo mesa" : focusR.nombre}</span> {guestBadge(focusR)}
                   </div>
                   <div className="flex justify-between"><span className={focusOcc ? "text-emerald-100" : focusBlock ? "text-rose-600" : "text-gray-500"}>{focusR.estado === "walkin" ? "Sentado a las" : "Hora"}</span><span className="font-semibold">{focusR.hora}</span></div>
                   {focusBlock ? (

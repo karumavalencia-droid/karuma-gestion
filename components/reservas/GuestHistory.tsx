@@ -12,22 +12,24 @@ export function useGuestHistory(fecha: string, rows: ReservaLocal[]) {
   useEffect(() => {
     if (key === fecha + ":") return;
     const controller = new AbortController();
-    fetch("/api/reservas/historial-dia?fecha=" + encodeURIComponent(fecha), { signal: controller.signal, cache: "no-store" })
+    const refresh = () => fetch("/api/reservas/historial-dia?fecha=" + encodeURIComponent(fecha), { signal: controller.signal, cache: "no-store" })
       .then(async res => {
         if (!res.ok) return;
         const data: History[] = await res.json();
         if (!controller.signal.aborted) setResult({ key, map: new Map(data.map(h => [h.reserva_id, h])) });
       }).catch(() => { /* Keep the seating controls usable when history is unavailable. */ });
-    return () => controller.abort();
+    void refresh();
+    const timer = setInterval(() => {
+      if (!document.hidden) void refresh();
+    }, 60000);
+    return () => { clearInterval(timer); controller.abort(); };
   }, [fecha, key]);
   return (r: ReservaLocal, compact = false) => {
-    if (isTableBlockReservation(r) || r.origen === "walkin") return null;
+    if (isTableBlockReservation(r)) return null;
     const h = result?.key === key ? result.map.get(r.id) : undefined;
     if (!h && compact) return null;
-    const label = !h ? "Sin verificar" : h.visitas > 0
-      ? (compact ? "Repite" : h.visitas + (h.visitas === 1 ? " visita previa" : " visitas previas"))
-      : h.anterior ? (compact ? "Ya reservó" : "Ya reservó · sin visita registrada") : "1ª reserva";
-    return <span title="Historial registrado por teléfono" className={`inline-block rounded px-1.5 py-0.5 text-xs font-bold leading-tight ${h?.visitas ? "bg-blue-100 text-blue-900" : "bg-stone-100 text-stone-700"}`}>{label}</span>;
+    const label = !h ? "Sin verificar" : h.visitas + (h.visitas === 1 ? " visita" : " visitas");
+    return <span title="Visitas registradas por teléfono, incluida la actual si ya está en mesa" className={`inline-block whitespace-nowrap rounded px-1.5 py-0.5 text-xs font-bold leading-tight ${h?.visitas ? "bg-blue-100 text-blue-900" : "bg-stone-100 text-stone-700"}`}>{label}</span>;
   };
 }
 
