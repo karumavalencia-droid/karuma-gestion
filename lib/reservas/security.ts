@@ -16,10 +16,10 @@ const PUBLIC_RESERVATION_API_REQUESTS = new Set([
 ]);
 
 const RESERVATION_STAFF_PAGES = new Set([
-  "/dashboard/reservas", "/dashboard/sala", "/dashboard/hoy", "/dashboard/mesa-view",
+  "/dashboard/recepcion", "/dashboard/reservas", "/dashboard/sala", "/dashboard/hoy", "/dashboard/mesa-view",
 ]);
 const RESERVATION_STAFF_APIS = new Set([
-  "/api/reservas/pos",
+  "/api/reservas/recepcion", "/api/reservas/pos",
   "/api/reservas/actualizar", "/api/reservas/actualizar-estado", "/api/reservas/historial",
   "/api/reservas/lista-espera", "/api/reservas/reenviar-confirmacion", "/api/reservas/enviar-review",
 ]);
