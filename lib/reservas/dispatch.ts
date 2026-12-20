@@ -4,8 +4,12 @@ export type Booking = {id:string;name:string;time:string;n:number;ids:number[];s
 type Waiting = {id:string;name:string;phone:string;n:number;created:string;called:string|null;arrived:string|null;source:string};
 type Bill = {table:number;opened:string;closed:string|null;ambiguous?:boolean;guests:number};
 export type Board = {service:string;day:string;now:string;version:string;closed:boolean;start:string;last:string;durations:number[];tables:Table[];bookings:Booking[];queue:Waiting[];pos:null|{captured:string;bills:Bill[]}};
-export const minutes=(v:string)=>Number(v.slice(0,2))*60+Number(v.slice(3,5));
-export const hh=(v:number)=>String(Math.floor(v/60)).padStart(2,"0")+":"+String(v%60).padStart(2,"0");
+// Un turno de cena termina después de medianoche: 00:00–05:59 cuenta como 24:00–29:59
+// del mismo día de servicio, para que un cierre a las 00:10 no quede "antes" de la apertura.
+export const AFTER_MIDNIGHT_MIN=6*60;
+const serviceMinutes=(m:number)=>m<AFTER_MIDNIGHT_MIN?m+1440:m;
+export const minutes=(v:string)=>serviceMinutes(Number(v.slice(0,2))*60+Number(v.slice(3,5)));
+export const hh=(v:number)=>{const m=((v%1440)+1440)%1440;return String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0")};
 const madrid=new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/Madrid",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
 export const clock=(iso:string)=>minutes(madrid.format(new Date(iso)));
 export const label=(ids:number[])=>ids.map(id=>"T"+id).join(" + ");

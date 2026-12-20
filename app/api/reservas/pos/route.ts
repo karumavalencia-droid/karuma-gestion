@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { isReservationStaffRequest } from "@/lib/reservas/security";
-import { restaurantDate } from "@/lib/reservas/view-time";
+import { restaurantDate, serviceDate } from "@/lib/reservas/view-time";
 import { summarize } from "@/lib/reservas/pos-snapshot";
 
 const reply = (value: unknown, status = 200) =>
@@ -18,7 +18,7 @@ export async function GET(req: NextRequest) {
   if (!snapshot) return reply(null);
   const captured = new Date(snapshot.captured_at);
   const age = Date.now() - captured.getTime();
-  return reply({ age, bills: age >= 0 && age < 150000 && restaurantDate(captured) === restaurantDate() ? snapshot.tables_data : [] });
+  return reply({ age, bills: age >= 0 && age < 150000 && serviceDate(captured) === serviceDate() ? snapshot.tables_data : [] });
 }
 
 export async function POST(req: NextRequest) {
@@ -31,7 +31,10 @@ export async function POST(req: NextRequest) {
   try {
     const { day, started, rows } = JSON.parse(raw);
     if (!Number.isSafeInteger(started) || started > Date.now()+5000 || Date.now()-started > 90000 ||
-        day !== restaurantDate() || restaurantDate(new Date(started)) !== day) return reply(null,422);
+        typeof day !== "string") return reply(null,422);
+    // El lector puede mandar la fecha de calendario o la del servicio (tras medianoche difieren).
+    const service = serviceDate(new Date(started));
+    if (serviceDate() !== service || (day !== service && day !== restaurantDate(new Date(started)))) return reply(null,422);
     const entries = summarize(rows);
     const { data,error } = await db.rpc("save_karuma_pos_snapshot" as never,
       { at_time: new Date(started).toISOString(), entries } as never);
