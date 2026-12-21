@@ -68,6 +68,16 @@ export function isActiveReservation(status: unknown): boolean {
   return !INACTIVE_STATUSES.has(normalizeReservationStatus(status));
 }
 
+/** La reserva sigue sin sentar y su hora ya ha pasado: se puede marcar como «No ha venido». */
+export function canMarkNoShow(r: { estado: unknown; fecha: string; hora: string; notas?: unknown }, now = new Date()): boolean {
+  if (!["confirmada", "pendiente"].includes(normalizeReservationStatus(r.estado)) || isTableBlockReservation(r)) return false;
+  const madrid = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "Europe/Madrid", year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  }).format(now);
+  return `${r.fecha} ${r.hora.slice(0, 5)}` < madrid;
+}
+
 export function canMoveReservation(status: unknown): boolean {
   return isActiveReservation(status);
 }

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { asignarMesa, calcularSlotsDisponibles } from "../lib/reservas/disponibilidad";
+import { canMarkNoShow } from "../lib/reservas/helpers";
 import type { Mesa, Reserva, ReservasConfig } from "../lib/reservas/types";
 import { staffTableConflicts, staffTableIds } from "../lib/reservas/staff-tables";
 
@@ -96,14 +97,33 @@ test("a conflict anywhere in the requested interval rejects the whole combinatio
   );
 });
 
-test("19:00, 19:15 and 19:30 stay open when every table is occupied; 19:45 does not", () => {
+test("only 19:00 stays open when every table is occupied; 19:15 and 19:30 close", () => {
   const full = [{ ...reserva([12], "19:00", 150), servicio: "cena" as const }];
   const slots = calcularSlotsDisponibles([mesa(12, 2, [])], full,
     { ...config, cena_inicio: "19:00" }, "2026-08-01", "cena", 2);
   assert.deepEqual(slots.slice(0, 4), [
-    { hora: "19:00", disponible: true }, { hora: "19:15", disponible: true },
-    { hora: "19:30", disponible: true }, { hora: "19:45", disponible: false },
+    { hora: "19:00", disponible: true }, { hora: "19:15", disponible: false },
+    { hora: "19:30", disponible: false }, { hora: "19:45", disponible: false },
   ]);
+});
+
+test("19:15 and 19:30 ignore the online quota while a table is free; 19:45 keeps it", () => {
+  const day = "2026-08-01";
+  const booked = [{ ...reserva([12], "19:00", 150), servicio: "cena" as const, origen: "online" as const, personas: 2 }];
+  const slots = calcularSlotsDisponibles([mesa(12, 2, []), mesa(13, 2, [])], booked,
+    { ...config, cena_inicio: "19:00", capacidad_online_pct: 50 }, day, "cena", 2);
+  assert.deepEqual(slots.slice(0, 4).map((s) => s.disponible), [true, true, true, false]);
+});
+
+test("a booking can be marked as no-show only once its Madrid time has passed", () => {
+  const now = new Date("2026-12-24T20:10:00Z"); // 21:10 en Madrid
+  const r = { estado: "confirmada", fecha: "2026-12-24", hora: "21:00" };
+  assert.equal(canMarkNoShow(r, now), true);
+  assert.equal(canMarkNoShow({ ...r, hora: "21:15" }, now), false);
+  assert.equal(canMarkNoShow({ ...r, fecha: "2026-12-25", hora: "13:00" }, now), false);
+  for (const estado of ["sentada", "walkin", "finished", "cancelada", "no-show", "llegada"]) {
+    assert.equal(canMarkNoShow({ ...r, estado }, now), false);
+  }
 });
 
 test("lunch occupancy does not block dinner; ordinary reservation holds expire at 150 minutes", () => {

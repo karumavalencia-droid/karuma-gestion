@@ -2,11 +2,18 @@ import type { Mesa, Reserva, ReservasConfig, SlotDisponible } from "./types";
 import { isActiveReservation, isTableBlockReservation } from "./helpers";
 import { reservaDentroDeHorario } from "./horario-publico";
 
-export const FORCED_DINNER_SLOTS = ["19:00", "19:15", "19:30"] as const;
+/** Siempre se puede reservar, aunque no quede mesa (el personal la asigna después). */
+export const FORCED_DINNER_SLOTS = ["19:00"] as const;
+/** Se reservan hasta que no quede mesa: no aplican el cupo online, pero sí necesitan mesa libre. */
+export const UNTIL_FULL_DINNER_SLOTS = ["19:15", "19:30"] as const;
 export const MAX_RESERVATION_HOLD_MIN = 150;
 
 export function isForcedDinnerSlot(servicio: string, hora: string): boolean {
   return servicio === "cena" && FORCED_DINNER_SLOTS.some((slot) => slot === hora || `${slot}:00` === hora);
+}
+
+export function isUntilFullDinnerSlot(servicio: string, hora: string): boolean {
+  return servicio === "cena" && UNTIL_FULL_DINNER_SLOTS.some((slot) => slot === hora || `${slot}:00` === hora);
 }
 
 /** Genera lista de horas en intervalos desde inicio hasta fin (último pase) */
@@ -180,7 +187,8 @@ export function calcularSlotsDisponibles(
   if (includeForcedDinner && servicio === "cena") FORCED_DINNER_SLOTS.forEach((hora) => slots.add(hora));
   return [...slots].sort().flatMap((hora) => {
     const forced = includeForcedDinner && isForcedDinnerSlot(servicio, hora);
+    const sinCupo = includeForcedDinner && isUntilFullDinnerSlot(servicio, hora);
     if (!forced && !reservaDentroDeHorario(hora, servicio, duracion, config)) return [];
-    return [{ hora, disponible: forced || asignarMesa(mesas, reservas, fecha, hora, duracion, personas, config, servicio) !== null }];
+    return [{ hora, disponible: forced || asignarMesa(mesas, reservas, fecha, hora, duracion, personas, config, servicio, sinCupo) !== null }];
   });
 }
