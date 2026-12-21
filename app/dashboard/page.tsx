@@ -6,7 +6,25 @@ import { AlertTriangle, CalendarCheck, Receipt, Timer, Users, UserCheck, UserX, 
 import { useLanguage } from "@/lib/i18n/LanguageProvider";
 import { StatCard } from "@/components/ui/StatCard";
 import { getDashboardStats, type StatsLocal } from "@/lib/reservas/local-store";
+import type { ReservaLocal } from "@/lib/reservas/local-store";
+import { restaurantDate } from "@/lib/reservas/view-time";
+import { countReservedTables, getReservationGuests, getReservationService, isActiveReservation, isTableBlockReservation } from "@/lib/reservas/helpers";
 import { syncAndLoadReservas } from "@/lib/reservas/sync";
+
+function summarizeBookings(rows: ReservaLocal[]) {
+  const active = rows.filter(r => isActiveReservation(r.estado) && !isTableBlockReservation(r)
+    && r.type !== "walk_in" && r.origen !== "walkin" && r.estado !== "walkin");
+  const totals = (items: ReservaLocal[]) => ({
+    tables: countReservedTables(items),
+    guests: items.reduce((sum, r) => sum + getReservationGuests(r), 0),
+  });
+  return {
+    ...totals(active),
+    pending: active.filter(r => !r.mesaIds.length).length,
+    comida: totals(active.filter(r => getReservationService(r) === "comida")),
+    cena: totals(active.filter(r => getReservationService(r) === "cena")),
+  };
+}
 
 interface SalesRecord { date: string; grossSales: number; customers: number; }
 interface SalesResponse { configured: boolean; records: SalesRecord[]; }
@@ -39,16 +57,25 @@ export default function DashboardPage() {
   const yesterdayStr = new Date(Date.now() - 86400000).toISOString().split("T")[0];
   const thisMonth = todayStr.slice(0, 7);
 
+  const [bookings, setBookings] = useState<ReturnType<typeof summarizeBookings> | null>(null);
+  const refreshBookings = useCallback(async () => {
+    const day = restaurantDate();
+    try {
+      const rows = await syncAndLoadReservas(day);
+      if (day !== restaurantDate()) return;
+      setBookings(navigator.onLine ? summarizeBookings(rows) : null);
+      setStats(getDashboardStats(day));
+    } catch {
+      setBookings(null);
+      setStats(null);
+    }
+  }, []);
+
   const loadDashboard = useCallback(async () => {
     setDataWarnings([]);
     const warnings: string[] = [];
     await Promise.all([
-      syncAndLoadReservas(todayStr)
-        .then(() => setStats(getDashboardStats(todayStr)))
-        .catch(() => {
-          setStats(getDashboardStats(todayStr));
-          warnings.push("reservas");
-        }),
+      refreshBookings(),
       fetch("/api/sales/daily", { cache: "no-store" })
         .then((r) => (r.ok ? r.json() : null))
         .then((d: SalesResponse | null) => {
@@ -72,7 +99,7 @@ export default function DashboardPage() {
         .catch(() => warnings.push("personal")),
     ]);
     setDataWarnings([...new Set(warnings)]);
-  }, [todayStr]);
+  }, [refreshBookings]);
 
   useEffect(() => {
     void loadDashboard();
@@ -80,13 +107,14 @@ export default function DashboardPage() {
 
   // Refresh every 30s
   useEffect(() => {
-    const id = setInterval(() => {
-      syncAndLoadReservas(todayStr)
-        .then(() => setStats(getDashboardStats(todayStr)))
-        .catch(() => setStats(getDashboardStats(todayStr)));
-    }, 30_000);
-    return () => clearInterval(id);
-  }, [todayStr]);
+    const refresh = () => { if (!document.hidden) void refreshBookings(); };
+    const id = setInterval(refresh, 30_000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [refreshBookings]);
 
   const salesRecords = sales?.records ?? [];
   const todayRec = salesRecords.find((r) => r.date === todayStr);
@@ -138,6 +166,27 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-6">
+      <Link href="/dashboard/mesa-view"
+        onClick={() => localStorage.setItem("karuma_shared_fecha", restaurantDate())}
+        className="block rounded-2xl bg-gray-900 p-4 text-white shadow-sm lg:hidden">
+        <div className="flex items-center justify-between text-sm font-semibold">
+          <span>Reservas de hoy</span><span className="text-amber-300">Ver mesas →</span>
+        </div>
+        <div className="my-3 flex flex-wrap items-baseline gap-x-3 tabular-nums">
+          <strong className="text-3xl">{bookings?.tables ?? "—"} mesas</strong>
+          <span className="text-lg">{bookings?.guests ?? "—"} pax</span>
+        </div>
+        <div className="grid grid-cols-2 gap-2 border-t border-white/20 pt-3 text-sm">
+          {(["comida", "cena"] as const).map(turn => (
+            <div key={turn}>
+              <div className="text-gray-300">{turn === "comida" ? "Comida" : "Cena"}</div>
+              <b>{bookings?.[turn].tables ?? "—"} mesas · {bookings?.[turn].guests ?? "—"} pax</b>
+            </div>
+          ))}
+        </div>
+        {!bookings && <p className="mt-2 text-xs">Datos pendientes de sincronización</p>}
+        {!!bookings?.pending && <p className="mt-2 text-sm text-amber-300">Sin mesa: {bookings.pending}</p>}
+      </Link>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-gray-500">{t("dashboard.overview")}</p>
         <button
@@ -219,11 +268,11 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* Reservas de hoy - live desde localStorage */}
+      {/* Operational detail includes walk-ins. */}
       <div>
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-sm font-semibold text-gray-700">
-            Reservas hoy
+            <span className="lg:hidden">Actividad de sala</span><span className="hidden lg:inline">Reservas hoy</span>
           </h2>
           {stats !== null && (
             <span className="flex items-center gap-1 text-[10px] text-emerald-500">
@@ -232,18 +281,22 @@ export default function DashboardPage() {
           )}
         </div>
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-3">
+          <div className="hidden lg:block">
           <StatCard
             title="Reservas hoy"
             value={stats !== null ? String(stats.reservasHoy) : "—"}
             icon={CalendarCheck}
             iconColor="bg-emerald-50 text-emerald-600"
           />
+          </div>
+          <div className="hidden lg:block">
           <StatCard
             title="Pax reservados"
             value={stats !== null ? String(stats.paxHoy) : "—"}
             icon={Users}
             iconColor="bg-blue-50 text-blue-600"
           />
+          </div>
           <StatCard
             title="Walk-ins hoy"
             value={stats !== null ? String(stats.walkInsHoy) : "—"}
