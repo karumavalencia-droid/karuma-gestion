@@ -2,7 +2,7 @@
 
 import { PosStrip } from "@/components/reservas/PosStrip";
 import { CancelledBookings, useGuestHistory } from "@/components/reservas/GuestHistory";
-import { fetchStaffReservation } from "@/lib/reservas/client-mutations";
+import { fetchStaffReservation, postReservaMutation } from "@/lib/reservas/client-mutations";
 import { restaurantDate } from "@/lib/reservas/view-time";
 import Link from "next/link";
 import { useMemo, useState, useEffect, useCallback, useRef } from "react";
@@ -15,6 +15,7 @@ import {
   countReservedTables,
   getReservationGuests,
   getReservationService,
+  canMarkNoShow,
   isActiveReservation,
   isTableBlockReservation,
   tableCardFollowUps,
@@ -237,6 +238,7 @@ export default function MesaViewPage() {
   const [swapError, setSwapError]     = useState("");
 
   // Cancel confirm
+  const [noShowBusy, setNoShowBusy] = useState(false);
   const [cancelReservaId, setCancelReservaId] = useState<string | null>(null);
 
   // Edit (personas + hora + mesa) inline en el modal de detalle
@@ -595,6 +597,26 @@ export default function MesaViewPage() {
     setCancelReservaId(null); setSel(null); showToast(isTableBlockReservation(r) ? "Mesa desbloqueada" : "Reserva cancelada");
   }
 
+  // ── No ha venido ─────────────────────────────────────────────────────────────
+  // Se espera al servidor antes de recargar para no volver a leer el estado antiguo.
+  async function cambiarNoShow(r: ReservaLocal, noShow: boolean) {
+    if (noShowBusy) return;
+    if (noShow && !window.confirm(`¿${r.nombre} (${r.hora}, ${getReservationGuests(r)} pax) no ha venido?\n\nLa mesa quedará libre.`)) return;
+    setNoShowBusy(true);
+    try {
+      const estado = noShow ? "no-show" : "confirmada";
+      if (r.origen) {
+        const res = await postReservaMutation("/api/reservas/actualizar-estado", { id: r.id, estado });
+        if (!res.ok) { showToast(res.error); return; }
+      }
+      updateEstado(r.id, estado);
+      setSel(null); refreshLocal(); reload();
+      const ocupada = !noShow && reservas.some((x) => x.id !== r.id && isActiveReservation(x.estado) &&
+        getReservationService(x) === getReservationService(r) && x.mesaIds.some((id) => r.mesaIds.includes(id)));
+      showToast(noShow ? "Marcada como «No ha venido». Mesa libre" : ocupada ? "Reserva recuperada. Revisa la mesa: tiene otra reserva" : "Reserva recuperada");
+    } finally { setNoShowBusy(false); }
+  }
+
   // ── Editar (personas + hora + mesa) ───────────────────────────────────────────
   function openEdit(r: ReservaLocal) {
     setEditPersonas(r.personas);
@@ -837,6 +859,8 @@ export default function MesaViewPage() {
     </button>
   );
 
+  const noVinieron = reservas.filter(r => r.fecha === fecha && getReservationService(r) === servicio && r.estado === "no-show")
+    .sort((a, b) => a.hora.localeCompare(b.hora));
   const pendientes = lista.filter(r => !r.mesaIds.length);
   const sinMesa = pendientes.length;
 
@@ -942,8 +966,9 @@ export default function MesaViewPage() {
           {lista.map(r => {
             const mesa = mesas.find(m => m.reserva?.id === r.id || m.agenda?.some(a => a.id === r.id));
             return (
-              <button key={r.id} type="button"
-                className="block w-full border-b px-4 py-3 text-left text-sm enabled:hover:bg-gray-100"
+              <div key={r.id} className="border-b">
+              <button type="button"
+                className="block w-full px-4 py-3 text-left text-sm enabled:hover:bg-gray-100"
                 onClick={e => {
                   e.currentTarget.closest("aside")?.hidePopover();
                   if (!mesa || !r.mesaIds.length) return editFromList(r);
@@ -957,8 +982,27 @@ export default function MesaViewPage() {
                 <span className="block break-words">{r.nombre} · {r.estado}</span>
                 {guestBadge(r, "details")}
               </button>
+              {canMarkNoShow(r) && (
+                <button type="button" disabled={noShowBusy} onClick={() => void cambiarNoShow(r, true)}
+                  className="mx-4 mb-3 min-h-11 rounded-lg border border-amber-300 bg-amber-100 px-4 text-sm font-bold text-amber-900 disabled:opacity-50">
+                  🚫 No ha venido
+                </button>
+              )}
+              </div>
             );
           })}
+          {noVinieron.length > 0 && (
+            <section aria-label="No han venido" className="border-b bg-amber-50 px-4 py-3 text-sm text-amber-950">
+              <strong>No han venido ({noVinieron.length})</strong>
+              {noVinieron.map(r => (
+                <div key={r.id} className="flex items-center justify-between gap-2 py-1">
+                  <span className="min-w-0 break-words">{r.hora} · {r.nombre} · {getReservationGuests(r)} pax</span>
+                  <button type="button" disabled={noShowBusy} onClick={() => void cambiarNoShow(r, false)}
+                    className="min-h-11 shrink-0 rounded-lg px-2 font-bold underline disabled:opacity-50">Deshacer</button>
+                </div>
+              ))}
+            </section>
+          )}
           <CancelledBookings details={r => guestBadge(r, "details")}
             rows={reservas.filter(r => r.fecha === fecha)}
             service={servicio}
@@ -1429,6 +1473,12 @@ export default function MesaViewPage() {
                   <button onClick={() => { openSeat(focusR); setSel(null); }}
                     className="w-full rounded-xl bg-karuma-600 py-3 font-bold text-white hover:bg-karuma-700">
                     → Sentar / Ocupar mesa
+                  </button>
+                )}
+                {canMarkNoShow(focusR) && (
+                  <button disabled={noShowBusy} onClick={() => void cambiarNoShow(focusR, true)}
+                    className="w-full rounded-xl border border-amber-300 bg-amber-100 py-3 font-bold text-amber-900 hover:bg-amber-200 disabled:opacity-50">
+                    🚫 No ha venido
                   </button>
                 )}
                 {focusCanMove && (
