@@ -9,13 +9,6 @@ export const maxDuration = 60;
 type Cliente = { nombre?: string | null; email?: string | null };
 type Reserva = { id: string; nombre_reserva: string | null; clientes_reservas: Cliente | Cliente[] | null };
 
-function ayerEnMadrid() {
-  const local = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Madrid",
-    year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
-  const day = new Date(`${local}T12:00:00Z`);
-  day.setUTCDate(day.getUTCDate() - 1);
-  return day.toISOString().slice(0, 10);
-}
 
 export async function GET(request: Request) {
   const token = request.headers.get("authorization")?.match(/^Bearer ([a-f0-9]{64})$/)?.[1];
@@ -27,20 +20,25 @@ export async function GET(request: Request) {
   if (auth.data !== true) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if (!reviewProviderConfigured()) return NextResponse.json({ success: false, configured: false }, { status: 503 });
   const url = new URL(request.url);
-  const targetDate = url.searchParams.get("date") || ayerEnMadrid();
+  const targetDate = url.searchParams.get("date");
   const dryRun = url.searchParams.get("dryRun") === "1";
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(targetDate)) return NextResponse.json({ error: "Fecha inválida" }, { status: 400 });
+  if (targetDate && !/^\d{4}-\d{2}-\d{2}$/.test(targetDate)) return NextResponse.json({ error: "Fecha inválida" }, { status: 400 });
 
   const { data: config, error: configError } = await sb.from("reservas_config")
     .select("google_review_link").eq("id", 1).single();
   const reviewLink = config?.google_review_link?.trim();
   if (configError || !reviewLink) return NextResponse.json({ success: false, configured: false }, { status: 503 });
 
-  const { data, error } = await sb.from("reservas")
+  const now = Date.now();
+  let query = sb.from("reservas")
     .select("id, nombre_reserva, clientes_reservas!inner(nombre, email)")
-    .eq("fecha", targetDate).eq("estado", "Finalizada").gt("personas", 0)
+    .lte("finished_at", new Date(now - 3 * 3600000).toISOString())
+    .eq("estado", "Finalizada").gt("personas", 0)
     .is("review_email_sent_at", null).is("review_email_claimed_at", null)
-    .not("clientes_reservas.email", "is", null).order("id").limit(250);
+    .not("clientes_reservas.email", "is", null);
+  query = targetDate ? query.eq("fecha", targetDate)
+    : query.gte("finished_at", new Date(now - 24 * 3600000).toISOString());
+  const { data, error } = await query.order("finished_at").limit(250);
   if (error) return NextResponse.json({ success: false, error: "No se pudieron leer reservas" }, { status: 500 });
 
   const rows = ((data ?? []) as Reserva[]).flatMap((r) => {
@@ -49,7 +47,7 @@ export async function GET(request: Request) {
     return isValidEmail(to) ? [{ to, nombre: r.nombre_reserva?.trim() || cliente?.nombre || "",
       reservaId: r.id, reviewLink }] : [];
   });
-  const summary = { success: true, date: targetDate, candidates: rows.length, sent: 0, failed: 0, unrecorded: 0 };
+  const summary = { success: true, date: targetDate, delayMinutes: 180, candidates: rows.length, sent: 0, failed: 0, unrecorded: 0 };
   if (dryRun) return NextResponse.json({ ...summary, dryRun: true });
   for (let i = 0; i < rows.length; i += 5) {
     for (const result of await Promise.all(rows.slice(i, i + 5).map((r) => deliverReservationReview(sb, r)))) {

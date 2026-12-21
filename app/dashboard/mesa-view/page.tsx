@@ -9,7 +9,6 @@ import { useMemo, useState, useEffect, useCallback, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { X, Users, Clock, Plus, ArrowRightLeft, Lock } from "lucide-react";
 import { ReservasNav } from "@/components/reservas/ReservasNav";
-import { ResumenServicios } from "@/components/reservas/ResumenServicios";
 import { KarumaLogo } from "@/components/brand/KarumaLogo";
 import { TimeSlotPicker } from "@/components/reservas/TimeSlotPicker";
 import {
@@ -971,7 +970,7 @@ ${tabletRules("")}
             <p className="mt-3 text-sm font-semibold">{fechaLarga(fecha)} · {SERVICIO_LABEL[servicio]}</p>
             <p className="text-sm">{lista.length} reservas · {lista.reduce((sum,r) => sum + getReservationGuests(r), 0)} pax</p>
           </div>
-          {!lista.length && <p className="p-4">Sin reservas en este turno.</p>}
+          {!lista.length && <p className="p-4">Sin reservas activas en este turno.</p>}
           {lista.map(r => {
             const mesa = mesas.find(m => m.reserva?.id === r.id || m.agenda?.some(a => a.id === r.id));
             return (
@@ -991,6 +990,14 @@ ${tabletRules("")}
               </button>
             );
           })}
+          <CancelledBookings
+            rows={reservas.filter(r => r.fecha === fecha)}
+            service={servicio}
+            onEdit={r => {
+              document.getElementById("lista-turno")?.hidePopover();
+              editFromList(r);
+            }}
+          />
           {!fueraDelErp && (
             <div className="flex justify-around gap-2 p-4 text-sm underline">
               <Link href="/dashboard/recepcion">Recepción</Link>
@@ -1315,7 +1322,6 @@ ${tabletRules("")}
           })}
         </div>
 
-        <CancelledBookings rows={reservas} service={servicio} onEdit={editFromList} />
         {ocupadas > 0 && (
           <div className="mesa-tablet-hide mt-5 rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm shadow-sm">
             <span className="font-bold text-gray-900">
@@ -1905,8 +1911,6 @@ ${tabletRules("")}
         })()}
       </Modal>
 
-      {/* Resumen de mesas hechas por servicio (esquina) */}
-      <ResumenServicios reservas={reservas} />
     </div>
   );
 }
