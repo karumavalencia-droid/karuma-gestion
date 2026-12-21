@@ -955,10 +955,11 @@ export default function MesaViewPage() {
                   <span>{r.mesaIds.length ? mesaLabel(r.mesaIds) : "Sin mesa"}</span>
                 </span>
                 <span className="block break-words">{r.nombre} · {r.estado}</span>
+                {guestBadge(r, "details")}
               </button>
             );
           })}
-          <CancelledBookings
+          <CancelledBookings details={r => guestBadge(r, "details")}
             rows={reservas.filter(r => r.fecha === fecha)}
             service={servicio}
             onEdit={r => {
