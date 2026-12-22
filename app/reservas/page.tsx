@@ -788,6 +788,7 @@ function Booking() {
             </p>
             <p className="mt-1 text-xs text-stone-400">{DIRECCION}</p>
             <p className="mt-3 text-[11px] text-stone-300">© {new Date().getFullYear()} Karuma Sushi &amp; Grill</p>
+            <a href="/privacidad" className="mt-3 inline-block text-xs text-stone-600 underline">Privacidad y cookies</a>
           </footer>
         </main>
       </div>
@@ -1071,6 +1072,7 @@ function Booking() {
             <p className="mt-3 text-center text-xs text-stone-400">
               Al confirmar aceptas que usaremos tu teléfono y email para gestionar tu reserva.
             </p>
+            <a href="/privacidad" target="_blank" className="mt-1 block text-center text-xs text-stone-600 underline">Privacidad y cookies</a>
           </section>
         )}
       </main>

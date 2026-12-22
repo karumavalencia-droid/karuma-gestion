@@ -65,6 +65,7 @@ const INTENTIONALLY_UNLINKED = {
   "/en": "web pública del restaurante en inglés (sin sidebar)",
   "/restaurante": "web pública del restaurante (sin sidebar)",
   "/contacto": "web pública del restaurante (sin sidebar)",
+  "/privacidad": "privacidad y cookies de la web pública (sin sidebar)",
   "/carta": "carta pública del restaurante (sin sidebar)",
   "/grupos": "reservas públicas de empresa y grupos",
   "/play": "KARUMA PLAY: juegos públicos por QR de mesa (sin sidebar)",

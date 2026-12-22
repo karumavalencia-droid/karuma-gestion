@@ -13,7 +13,7 @@ test('restaurant homepage renders publicly without changing the URL', async () =
 });
 
 test('public information pages require no session', async () => {
-  for (const path of ['/web', '/restaurante', '/contacto', '/carta', '/reservas']) {
+  for (const path of ['/web', '/restaurante', '/contacto', '/privacidad', '/carta', '/reservas']) {
     const response = await middleware(new NextRequest(`https://www.karuma.es${path}`));
     assert.equal(response.status, 200);
     assert.equal(response.headers.get('location'), null);

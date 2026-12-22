@@ -29,6 +29,7 @@ const TEXT_EN: Record<string, string> = {
   "Ya había venido": "I had been before",
   "Otro": "Other",
   "Omitir": "Skip",
+  "Privacidad y cookies": "Privacy and cookies",
   "Guardando…": "Saving…",
   "¡Gracias por tu respuesta!": "Thanks for your answer!",
   "No se guardó la respuesta. Tu reserva sigue confirmada.": "Your answer was not saved. Your booking is still confirmed.",
