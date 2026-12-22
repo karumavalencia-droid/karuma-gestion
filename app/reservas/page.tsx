@@ -261,6 +261,7 @@ function Booking() {
   const [email, setEmail] = useState("");
   const [notas, setNotas] = useState("");
   const [enviando, setEnviando] = useState(false);
+  const [survey, setSurvey] = useState("");
   const [reservaId, setReservaId] = useState("");
   const [mesasAsignadas, setMesasAsignadas] = useState<number[]>([]);
   const [emailSent, setEmailSent] = useState(false);
@@ -405,6 +406,7 @@ function Booking() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Error al reservar");
+      setSurvey(data.survey || "");
       setReservaId(data.reservaId);
       setMesasAsignadas(data.mesaIds ?? []);
       setEmailSent(Boolean(data.emailSent));
@@ -472,6 +474,7 @@ function Booking() {
             {reservaId && <Fila etiqueta="Nº reserva" valor={reservaId.slice(0, 8).toUpperCase()} />}
           </div>
 
+          {survey && <Discovery token={survey} />}
           <p className="mt-6 font-semibold text-stone-900">Karuma Sushi &amp; Grill</p>
           <p className="mt-0.5 text-sm text-stone-500">{DIRECCION}</p>
           <div className="mt-4 flex justify-center gap-2">
@@ -1212,4 +1215,30 @@ function Calendario({ validos, seleccion, onPick }: { validos: Set<string>; sele
       <p className="mt-1 pl-[18px] text-xs text-stone-500">Noche del 24 y 31 de dic., 25 de dic. y 1 de ene. · 29,90 €</p>
     </div>
   );
+}
+
+function Discovery({ token }: { token: string }) {
+  const [state, set] = useState("idle");
+  if (state === "skip") return null;
+  if (state === "done") return <p role="status" className="mt-4">¡Gracias por tu respuesta!</p>;
+  async function answer(channel: string) {
+    set("busy");
+    try {
+      const res = await fetch("/api/reservas/discovery", {
+        method: "POST", headers: {"Content-Type":"application/json"},
+        body: JSON.stringify({ token, channel }), signal: AbortSignal.timeout(8000)
+      });
+      set(res.status === 204 ? "done" : "error");
+    } catch { set("error"); }
+  }
+  return <section className="mt-5 rounded-xl bg-stone-50 p-3 text-sm text-stone-900">
+    <h3 className="font-semibold">¿Cómo nos conociste?</h3>
+    <p className="mb-2 text-xs">Opcional · Para saber cómo nos encuentran nuestros clientes</p>
+    <div className="flex flex-wrap justify-center gap-2">
+      {Object.entries({"maps":"Google Maps","search":"Búsqueda en Google","ai":"ChatGPT u otra IA","instagram":"Instagram","tiktok":"TikTok","friends":"Amigos o familiares","street":"Pasé por delante","returning":"Ya había venido","other":"Otro"}).map(([key,label]) =>
+        <button type="button" className="rounded-full border bg-white px-3 py-2 disabled:opacity-50" disabled={state==="busy"} key={key} onClick={()=>answer(key)}>{label}</button>)}
+    </div>
+    {state==="error" && <p role="alert">No se guardó la respuesta. Tu reserva sigue confirmada.</p>}
+    <button type="button" className="mt-2 p-2 underline" disabled={state==="busy"} onClick={()=>set("skip")}>{state==="busy" ? "Guardando…" : "Omitir"}</button>
+  </section>;
 }

@@ -1,3 +1,4 @@
+import { surveyToken } from "@/lib/marketing/survey";
 import { validSource } from "@/lib/marketing/source";
 import { NextRequest, NextResponse } from "next/server";
 import { createHash } from "crypto";
@@ -323,6 +324,7 @@ export async function POST(req: NextRequest) {
     ok: true,
     reservaId,
     mesaIds,
+    survey: origen === "online" && !reusedReserva ? surveyToken(reservaId) : undefined,
     duplicate: Boolean(reusedReserva),
     emailSent: emailResult.sent,
     confirmationEmailSentAt,
