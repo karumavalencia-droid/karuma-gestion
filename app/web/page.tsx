@@ -1,8 +1,14 @@
 import Link from "next/link";
 import { ArrowRight, Clock3, MapPin } from "lucide-react";
+import { RestaurantSchema } from "@/components/public/RestaurantSchema";
 import { PublicShell, ReservationCta, RESTAURANT } from "@/components/public/PublicSite";
 
-export const metadata = { title: "Karuma Sushi & Grill · Valencia", description: "Sushi, brasa y una mesa para compartir en el centro de Valencia.", alternates: { canonical: "https://www.karuma.es" } };
+export const metadata = {
+  title: "Buffet libre de sushi y brasa en Valencia centro | Karuma Sushi & Grill",
+  description: "Buffet libre japonés en el centro de Valencia: sushi al momento y carnes y pescados a la brasa. Comida 19,90 €, cena desde 24,90 €. Abierto todos los días.",
+  alternates: { canonical: "https://www.karuma.es", languages: { es: "https://www.karuma.es", en: "https://www.karuma.es/en" } },
+  openGraph: { title: "Karuma Sushi & Grill · Valencia", description: "Buffet libre de sushi y brasa en el centro de Valencia.", url: "https://www.karuma.es", images: ["https://www.karuma.es/images/karuma/restosuite/046-crazy-salmon.jpg"], locale: "es_ES", type: "website" },
+};
 
 // Cartel de Navidad: visible hasta el 1 de enero de 2027 incluido (hora de Madrid).
 export const revalidate = 3600;
@@ -25,6 +31,11 @@ const menus = [
   { name: "Menú infantil", price: "12,50 €", detail: "Para los más pequeños" },
 ];
 const questions = [
+  { question: "¿Qué es Karuma?", answer: <>Karuma Sushi &amp; Grill es un buffet libre japonés en el centro de Valencia. Pides a la carta sushi, platos calientes y carnes y pescados a la brasa, y todo se prepara al momento.</> },
+  { question: "¿Cuál es el horario?", answer: <>Abrimos todos los días, de 13:00 a 17:00 y de 19:00 a 23:30. La última reserva online es a las 15:30 para comer y a las 22:15 para cenar.</> },
+  { question: "¿Cuánto cuesta el buffet?", answer: <>19,90 € a mediodía de lunes a viernes no festivos, 24,90 € en las cenas de lunes a jueves y 26,50 € el viernes noche, sábados, domingos y festivos. El menú infantil cuesta 12,50 €.</> },
+  { question: "¿Se puede ir con niños o en grupo?", answer: <>Sí. Hay menú infantil y puedes reservar online hasta 12 personas. Para grupos más grandes, llámanos o escríbenos por WhatsApp.</> },
+  { question: "¿Hay platos sin carne ni pescado?", answer: <>En la carta hay opciones como edamame, maki de aguacate, maki de pepino y puerro a la brasa. Consulta los ingredientes y alérgenos con nuestro equipo antes de pedir.</> },
   { question: "¿Cómo puedo reservar una mesa?", answer: <>Puedes <Link href="/reservas">reservar online</Link> o llamarnos al <a href="tel:+34676706776">{RESTAURANT.phone}</a>.</> },
   { question: "¿Las bebidas están incluidas?", answer: <>Las bebidas no están incluidas en el precio del buffet. Puedes consultar nuestra selección con el equipo del restaurante.</> },
   { question: "¿Dónde está Karuma?", answer: <>{RESTAURANT.address}. <a href={RESTAURANT.maps}>Ver cómo llegar</a>.</> },
@@ -34,6 +45,7 @@ const questions = [
 export default function HomePage() {
   return (
     <PublicShell>
+      <RestaurantSchema />
       <main id="inicio" className="public-page home-page">
         <section className="home-hero" aria-label="Karuma Sushi y Grill">
           <video className="hero-video" autoPlay muted loop playsInline preload="metadata" poster="/images/karuma/restosuite/046-crazy-salmon.jpg" aria-hidden="true"><source src="/videos/home-hero.mp4" type="video/mp4" /></video>

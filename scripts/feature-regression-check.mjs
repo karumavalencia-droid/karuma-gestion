@@ -62,6 +62,7 @@ const INTENTIONALLY_UNLINKED = {
   "/my-payroll": "portal empleado de nóminas privadas (acceso por sesión de empleado)",
   "/reservas": "reserva pública (cliente, sin sidebar)",
   "/web": "web pública del restaurante en karuma.es (sin sidebar)",
+  "/en": "web pública del restaurante en inglés (sin sidebar)",
   "/restaurante": "web pública del restaurante (sin sidebar)",
   "/contacto": "web pública del restaurante (sin sidebar)",
   "/carta": "carta pública del restaurante (sin sidebar)",

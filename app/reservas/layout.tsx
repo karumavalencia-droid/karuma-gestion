@@ -7,6 +7,7 @@ export const revalidate = 0;
 export const metadata: Metadata = {
   title: "Reservas / Book a table · Karuma Sushi & Grill",
   description: "Reserva tu mesa / Book your table online at Karuma Sushi & Grill Valencia.",
+  alternates: { canonical: "https://www.karuma.es/reservas" },
 };
 
 export const viewport: Viewport = {

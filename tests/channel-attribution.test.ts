@@ -13,6 +13,8 @@ test("source buckets reject arbitrary referrers and sensitive values",()=>{
   assert.equal(getSource("","https://www.google.es/search?q=foo"),"organic_search");
   assert.equal(getSource("","https://instagram.com.example.org"),"other");
   assert.equal(getSource("","https://chatgpt.com/"),"ai");
+  for (const host of ["gemini.google.com","copilot.microsoft.com","claude.ai","www.perplexity.ai"]) assert.equal(getSource("","https://"+host+"/"),"ai");
+  assert.equal(getSource("","https://gemini.google.com.example.org/"),"other");
   assert.equal(validSource("name@example.com"),false);
 });
 test("consented journey persists channel through booking, clears on rejection and expires",()=>{

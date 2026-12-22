@@ -11,15 +11,16 @@ export function getSource(search: string, referrer: string) {
   if (["maps","google_maps","gbp","google_business"].includes(source) || (source==="google" && ["maps","gbp"].includes(medium))) return "google_maps";
   if (["ig","instagram"].includes(source)) return "instagram";
   if (["fb","facebook"].includes(source)) return "facebook";
-  if (["chatgpt","chatgpt.com","perplexity"].includes(source)) return "ai";
+  if (["chatgpt","chatgpt.com","perplexity","perplexity.ai","gemini","copilot","claude","claude.ai"].includes(source)) return "ai";
   if (["tiktok","thefork"].includes(source)) return source as Channel;
   if (source) return source==="google" && medium==="organic" ? "organic_search" : "other";
   let host = "";
   try { host = new URL(referrer).hostname; } catch { return "direct_unknown"; }
   if (/^(www\.)?karuma\.es$/.test(host)) return "direct_unknown";
+  // Antes que Google: gemini.google.com no es una búsqueda.
+  if (/(^|\.)(chatgpt\.com|perplexity\.ai|gemini\.google\.com|copilot\.microsoft\.com|claude\.ai)$/.test(host)) return "ai";
   if (/(^|\.)maps\.google\.(es|com)$/.test(host)) return "google_maps";
   if (/(^|\.)(google|bing|duckduckgo)\.(es|com)$/.test(host)) return "organic_search";
-  if (/(^|\.)(chatgpt\.com|perplexity\.ai)$/.test(host)) return "ai";
   return channels.find(k=>["instagram","facebook","tiktok","thefork"].includes(k) &&
     [".com",".es"].some(s=>("."+host).endsWith("."+k+s))) || "other";
 }
