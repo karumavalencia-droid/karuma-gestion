@@ -1,3 +1,4 @@
+import { saveDiscovery } from "@/lib/marketing/save-discovery";
 import { surveyToken } from "@/lib/marketing/survey";
 import { recordSource } from "@/lib/marketing/record";
 import { NextRequest, NextResponse } from "next/server";
@@ -251,6 +252,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Error al crear reserva" }, { status: 500 });
     }
     reservaId = reserva.id;
+    if (!isTableBlock && body.discovery !== undefined) {
+      await saveDiscovery(supabase, reservaId, body.discovery);
+    }
   }
 
   if (!reusedReserva) {

@@ -1,11 +1,12 @@
 "use client";
+import {DiscoveryReport,type DiscoveryData} from "./DiscoveryReport";
 import {useEffect,useState} from "react";
 import {channels} from "@/lib/marketing/source";
 
 const names:Record<string,string>={google_ads:"Google Ads",google_maps:"Maps / ficha etiquetada",organic_search:"Búsqueda orgánica",instagram:"Instagram",facebook:"Facebook",tiktok:"TikTok",thefork:"TheFork",ai:"Asistente IA",direct_unknown:"Directo o sin referencia",other:"Otra referencia",web_unknown:"Web sin atribución",walkin:"Sin reserva",staff_unknown:"Registro de sala"};
 type ChannelRow={ch:string;bookings:number;seated:number;linked:number;revenue:number|null;first_paid:number;repeats:number;repeat_cents:number|null;spend:number|null;days:number|null};
 type Receipt={channel?:string|null;day:string;opened:string;table_no:number;guests:number;ticket:string;booking:string;cents:number;seated?:string};
-type Data={reconciled:boolean;cohorts:{ch:string;hosts:number;returning_hosts:number;first_cents:number|null;subsequent_cents:number|null}[];channels:ChannelRow[];sales:number|null;receiptCents:number|null;tickets:number;pending:number;review:Receipt[]|null;verified:Receipt[]|null;costs:{channel:string;first_day:string;last_day:string;cents:number}[]|null};
+type Data={discovery?:DiscoveryData;reconciled:boolean;cohorts:{ch:string;hosts:number;returning_hosts:number;first_cents:number|null;subsequent_cents:number|null}[];channels:ChannelRow[];sales:number|null;receiptCents:number|null;tickets:number;pending:number;review:Receipt[]|null;verified:Receipt[]|null;costs:{channel:string;first_day:string;last_day:string;cents:number}[]|null};
 const eur=(c:number|null)=>c==null?"—":(c/100).toLocaleString("es-ES",{style:"currency",currency:"EUR"});
 const endpoint="/api/profit/attribution";
 
@@ -40,6 +41,7 @@ export function ChannelPanel({month}:{month:string}){
   <div className="flex justify-between"><h2 className="font-semibold">Origen y ventas verificadas · {month}</h2><button type="button" onClick={()=>bump(v=>v+1)}>Actualizar canales</button></div>
   {message && <p role="alert">{message}</p>}
   {data ? <>
+    {data.discovery ? <DiscoveryReport data={data.discovery} names={names} eur={eur}/> : <p>Desglose de origen no disponible.</p>}
     <p>{data.tickets} tickets importados · {eur(data.receiptCents)} de {eur(data.sales)} en cierres · Vinculado {eur(total)} · Diferencia con cierres {eur(data.sales==null?null:data.sales-total)}</p>
     <div className="overflow-auto"><table className="w-full whitespace-nowrap text-right [&_td]:p-2 [&_th]:p-2">
       <thead><tr>{["Canal","Reservas¹","Sentadas","Vinculadas","Venta neta","Repetidas","Venta repetida","Gasto parcial o total","Primeras pagadas","Coste / primera²"].map(h=><th key={h}>{h}</th>)}</tr></thead>

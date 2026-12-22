@@ -1,4 +1,5 @@
 "use client";
+import { answers } from "@/lib/marketing/discovery";
 
 import { GoogleTagManager } from "@/components/public/GoogleTagManager";
 import { bookingDetail, bookingOrigin, confirmed } from "@/components/public/measurement";
@@ -1235,7 +1236,7 @@ function Discovery({ token }: { token: string }) {
     <h3 className="font-semibold">¿Cómo nos conociste?</h3>
     <p className="mb-2 text-xs">Opcional · Para saber cómo nos encuentran nuestros clientes</p>
     <div className="flex flex-wrap justify-center gap-2">
-      {Object.entries({"maps":"Google Maps","search":"Búsqueda en Google","ai":"Me lo recomendó ChatGPT u otra IA","ai_known":"Ya os conocía y consulté una IA","instagram":"Instagram","tiktok":"TikTok","friends":"Amigos o familiares","street":"Pasé por delante","returning":"Ya había venido","other":"Otro"}).map(([key,label]) =>
+      {Object.entries(answers).map(([key,label]) =>
         <button type="button" className="rounded-full border bg-white px-3 py-2 disabled:opacity-50" disabled={state==="busy"} key={key} onClick={()=>answer(key)}>{label}</button>)}
     </div>
     {state==="error" && <p role="alert">No se guardó la respuesta. Tu reserva sigue confirmada.</p>}

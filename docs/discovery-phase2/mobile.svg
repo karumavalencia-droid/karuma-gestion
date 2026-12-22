@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="478" viewBox="0 0 390 478"><rect width="100%" height="100%" fill="#f3f6f5"/><g font-family="Arial,sans-serif" fill="#163632"><text x="20" y="32" font-size="14" font-weight="700">KARUMA   /   DEMO   ·   DATOS FICTICIOS</text>
+<rect x="14" y="54" width="362" height="193" rx="10" fill="white"/>
+<text x="28" y="88" font-size="20" font-weight="700">Nueva reserva</text>
+<text x="28" y="117" font-size="14" font-weight="400">¿Cómo nos conociste? · Opcional</text>
+<rect x="28" y="130" width="123" height="46" rx="10" fill="#c7e9e3"/>
+<text x="43" y="158" font-size="14" font-weight="400">Google Maps</text>
+<rect x="157" y="130" width="166" height="46" rx="10" fill="#e9edef"/>
+<text x="169" y="158" font-size="14" font-weight="400">Búsqueda en Google</text>
+<text x="338" y="159" font-size="20" font-weight="400">→</text>
+<rect x="28" y="187" width="334" height="46" rx="10" fill="#12574f"/>
+<g fill="white"><text x="134" y="215" font-size="16" font-weight="700">Crear reserva</text>
+</g><rect x="14" y="264" width="362" height="194" rx="10" fill="white"/>
+<text x="28" y="296" font-size="19" font-weight="700">Detalle de otra reserva</text>
+<text x="28" y="328" font-size="13" font-weight="400">Registrada: 10/12/2026, 12:25</text>
+<text x="28" y="360" font-size="13" font-weight="400">Canal: Online</text>
+<text x="28" y="392" font-size="13" font-weight="700">Llegó desde: ChatGPT · Publicidad</text>
+<text x="28" y="424" font-size="13" font-weight="700">Nos conoció por: Amigos o familiares · Cliente</text>
+</g></svg>

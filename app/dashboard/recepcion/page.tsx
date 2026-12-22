@@ -1,4 +1,5 @@
 "use client";
+import { DiscoveryPicker } from "@/components/reservas/Discovery";
 import {useCallback,useEffect,useMemo,useRef,useState} from "react";
 import Link from "next/link";
 import {ReservasNav} from "@/components/reservas/ReservasNav";
@@ -17,6 +18,8 @@ export default function Reception(){
  const [service,setService]=useState("comida");
  const [data,setData]=useState<Board|null>(null);
  const [n,setN]=useState(2);
+ const [answers,setAnswers]=useState<Record<string,string>>({});
+ const picker=(id:string)=><DiscoveryPicker value={answers[id]||""} change={v=>setAnswers(old=>({...old,[id]:v}))}/>;
  const [name,setName]=useState(""),[phone,setPhone]=useState("");
  const [form,setForm]=useState(false),[selected,select]=useState("");
  const [busy,setBusy]=useState(false),[offline,setOffline]=useState(false),[notice,setNotice]=useState("");
@@ -47,6 +50,7 @@ export default function Reception(){
    try{
     const response=await fetch(to,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload),signal:AbortSignal.timeout(12000)});
     if(!response.ok||!(await response.json()).ok)throw Error();
+    if(payload.action==="seat")setAnswers(old=>({...old,[String(payload.target||"door")]:""}));
     setNotice(message);select("");
     if(to!==url){setForm(false);setName("");setPhone("")}
    }catch{setNotice("Comprueba los cambios antes de repetir. No se pudo confirmar la operación.")}
@@ -58,7 +62,7 @@ export default function Reception(){
  }
  function seat(c:Choice,pax:number,target?:string){
    if(window.confirm((p?.unassigned.length?"Hay reservas sin mesa. Confirma la disponibilidad. ":"")+"¿Sentar ahora a "+pax+" en "+label(c.ids)+"? Comprueba que esté libre y limpia."))
-     void send({action:"seat",ids:c.ids,pax,target},"En mesa · "+label(c.ids));
+     void send({action:"seat",ids:c.ids,pax,target,discovery:answers[target||"door"]||undefined},"En mesa · "+label(c.ids));
  }
  const best=p?.options[0];
  const live=p?.cards.find(t=>t.current?.id===selected)?.current;
@@ -93,6 +97,7 @@ export default function Reception(){
  <div className="flex flex-wrap items-center gap-2"><b>¿Cuántos sois?</b>{[1,2,3,4,5,6].map(i=><button disabled={busy} className={(n===i?primary:button)+" min-w-12"} key={i} onClick={()=>setN(i)}>{i}</button>)}
  <select aria-label="Grupos" className={button} value={n>6?n:0} onChange={e=>setN(+e.target.value)}><option value={0} disabled>7+</option>{Array.from({length:14},(_,i)=><option key={i} value={i+7}>{i+7}</option>)}</select>
  <span className="text-sm">{p.duration} min · hasta las {hh(p.last)}</span></div>
+ {picker("door")}
  <div className="my-3 grid gap-2 sm:grid-cols-3">{p.options.slice(0,3).map((c,i)=><div key={label(c.ids)} className={"rounded-xl p-3 "+(i?"bg-stone-100":"bg-emerald-50")}>
  <div className="flex flex-wrap items-center justify-between gap-2"><strong className="text-lg">{label(c.ids)}</strong>{c.ready&&<button className={primary} disabled={disabled} onClick={()=>seat(c,n)}>Sentar</button>}</div>
  <p className="font-bold">{estimate(c,p.now)}</p><p className="text-sm">{Number.isFinite(c.next)?"Siguiente compromiso "+hh(c.next):"Sin turno posterior"}</p></div>)}</div>
@@ -112,6 +117,7 @@ export default function Reception(){
  <a className={button} href={"tel:"+q.phone.replace(/[^+0-9]/g,"")}>Llamar</a>
  {!q.arrived&&<button className={button} disabled={disabled} onClick={()=>void send({action:q.called?"arrived":"called",target:q.id},q.called?"En recepción":"Aviso registrado")}>{q.called?"Marcar llegada":"Marcar avisado"}</button>}
  {q.arrived&&<strong>En puerta</strong>}
+ {q.pick?.ready&&picker(q.id)}
  {q.pick?.ready&&<button disabled={disabled} className={primary} onClick={()=>seat(q.pick!,q.n,q.id)}>Sentar</button>}
  <button className={button} disabled={disabled} onClick={()=>{if(window.confirm("¿Quitar a "+q.name+" de la cola?"))void send({action:"cancel",target:q.id},"Retirado de la cola")}}>Quitar</button>
  </div>)}</section>

@@ -1,4 +1,5 @@
 "use client";
+import { DiscoveryPicker } from "@/components/reservas/Discovery";
 
 import { PosStrip } from "@/components/reservas/PosStrip";
 import { CancelledBookings, useGuestHistory } from "@/components/reservas/GuestHistory";
@@ -191,6 +192,8 @@ export default function MesaViewPage() {
   const [wiPersonas, setWiPersonas] = useState(2);
   const [wiNombre, setWiNombre]     = useState("");
   const [wiTelefono, setWiTelefono] = useState("");
+  const [nCanal,setNCanal] = useState("");
+  const [wCanal,setWCanal] = useState("");
   const [wiNotas, setWiNotas]       = useState("");
   const [wiError, setWiError]       = useState("");
   const [wiOk, setWiOk]             = useState(false);
@@ -333,11 +336,11 @@ export default function MesaViewPage() {
   // ── Walk-In ──────────────────────────────────────────────────────────────────
   function openWalkIn(m: MesaConEstado) {
     setWiMesa(m); setWiPersonas(m.capacidad); setWiNombre(""); setWiTelefono("");
-    setWiNotas(""); setWiError(""); setWiOk(false); setWiGeneral(false); setWiMesaIds([m.id]);
+    setWCanal(""); setWiNotas(""); setWiError(""); setWiOk(false); setWiGeneral(false); setWiMesaIds([m.id]);
   }
   function openWalkInGeneral() {
     setWiMesa({} as MesaConEstado); setWiPersonas(2); setWiNombre(""); setWiTelefono("");
-    setWiNotas(""); setWiError(""); setWiOk(false); setWiGeneral(true); setWiMesaIds(suggestWalkInMesas(2));
+    setWCanal(""); setWiNotas(""); setWiError(""); setWiOk(false); setWiGeneral(true); setWiMesaIds(suggestWalkInMesas(2));
   }
   async function submitWalkIn() {
     if (!wiMesaIds.length) { setWiError("Selecciona al menos una mesa"); return; }
@@ -354,6 +357,7 @@ export default function MesaViewPage() {
           nombre: wiNombre || "Walk-In",
           telefono: wiTelefono.trim(),
           notas: wiNotas,
+          discovery: wCanal || undefined,
           origen: "walkin",
           forceMesaIds: wiMesaIds.map((id) => Number(id.replace("T", ""))),
         }),
@@ -392,7 +396,7 @@ export default function MesaViewPage() {
     setNSubmitting(false);
     setNNombre(""); setNTelefono(""); setNEmail(""); setNPersonas(2);
     setNHora(defaultHoraPlano(fecha, servicio)); setNServicio(servicio); setNMesaIds([]);
-    setNNotas(""); setNError(""); setShowNueva(true);
+    setNCanal(""); setNNotas(""); setNError(""); setShowNueva(true);
   }
   // Primera franja del plano en la que la mesa quedará libre tras su ocupación actual.
   function horaTrasOcupacion(m: MesaConEstado): string | null {
@@ -419,7 +423,7 @@ export default function MesaViewPage() {
     setNNombre(""); setNTelefono(""); setNEmail(""); setNPersonas(Math.min(m.capacidad, 2));
     setNHora(m.status === "occupied" ? (horaTrasOcupacion(m) ?? horaPlano) : horaPlano);
     setNServicio(servicio); setNMesaIds([m.id]);
-    setNNotas(""); setNError(""); setShowNueva(true);
+    setNCanal(""); setNNotas(""); setNError(""); setShowNueva(true);
   }
   useEffect(() => {
     const params = new URLSearchParams(location.search);
@@ -458,6 +462,7 @@ export default function MesaViewPage() {
           hora: nHora,
           servicio: nServicio,
           notas: nNotas.trim(),
+          discovery: nCanal || undefined,
           origen: "manual",
           idempotencyKey: nIdempotencyKeyRef.current,
           forceMesaIds: nMesaIds.length ? nMesaIds.map((id) => Number(id.replace("T", ""))) : undefined,
@@ -612,6 +617,8 @@ export default function MesaViewPage() {
     return (
               <>
                 <div className="mb-1 text-sm font-semibold text-gray-500">{focusR.nombre} · {focusR.hora} · {focusR.personas}p</div>
+                {guestBadge(focusR,"details")}
+                {guestBadge(focusR,"editor")}
                 {editError && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-600">{editError}</p>}
                 <div className="space-y-4 rounded-xl bg-gray-50 p-4">
                   <div>
@@ -1384,6 +1391,7 @@ export default function MesaViewPage() {
             )}
 
             {/* ── Turno enfocado: info + acciones ───────────────────────────── */}
+            {!editing && focusR && <div className="min-w-0">{guestBadge(focusR,"details")}{guestBadge(focusR,"editor")}</div>}
             {!editing && focusR && (
               <>
                 <div className={`rounded-xl p-4 space-y-2 text-sm ${focusOcc ? "bg-emerald-700 text-white" : focusBlock ? "bg-rose-100 text-rose-950" : "bg-emerald-100"}`}>
@@ -1621,7 +1629,8 @@ export default function MesaViewPage() {
                 <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-gray-400">Notas</label>
                 <textarea className={inp} rows={2} value={wiNotas} onChange={(e) => setWiNotas(e.target.value)} />
               </div>
-              <button onClick={submitWalkIn}
+              <DiscoveryPicker value={wCanal} change={setWCanal} />
+            <button onClick={submitWalkIn}
                 className="w-full rounded-xl bg-emerald-700 py-3.5 text-base font-black text-white hover:bg-emerald-600">
                 {wiMesaIds.length ? `Ocupar ${mesaLabel(wiMesaIds)} ahora` : "Ocupar mesa ahora"}
               </button>
@@ -1691,7 +1700,8 @@ export default function MesaViewPage() {
             <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-gray-400">Notas</label>
             <textarea className={inp} rows={2} value={nNotas} onChange={(e) => setNNotas(e.target.value)} />
           </div>
-          <button onClick={submitNueva} disabled={nSubmitting}
+          <DiscoveryPicker value={nCanal} change={setNCanal} />
+            <button onClick={submitNueva} disabled={nSubmitting}
             className="w-full rounded-xl bg-karuma-600 py-3 font-bold text-white hover:bg-karuma-700 disabled:cursor-not-allowed disabled:opacity-50">
             {nSubmitting ? "Guardando…" : "Crear reserva"}
           </button>

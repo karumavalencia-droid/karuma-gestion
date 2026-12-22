@@ -1,3 +1,5 @@
+import { validAnswer } from "@/lib/marketing/discovery";
+import { saveDiscovery } from "@/lib/marketing/save-discovery";
 import { NextRequest,NextResponse } from "next/server";
 import {getSupabaseAdmin} from "@/lib/supabase/admin";
 import {isReservationStaffRequest} from "@/lib/reservas/security";
@@ -25,6 +27,16 @@ async function dispatch(req:NextRequest){
    const candidates=target?p.waiting.filter(w=>w.id===target&&w.n===pax).map(w=>w.pick):p.options;
    if(!candidates.some(c=>c?.ready&&JSON.stringify(c.ids)===JSON.stringify(ids)))return reply(null,409);
  }else if(!target)return reply(null,400);
+ if(action==="seat" && validAnswer(body.discovery)){
+   const seat=await db.rpc("recepcion_seat_id",{s,target,ids,pax,revision:board.version});
+   if(!seat.error){
+     if(!seat.data)return reply(null,409);
+     await saveDiscovery(db,seat.data,body.discovery);
+     return reply({ok:true});
+   }
+   // Only retry when the function itself is missing, never on an ambiguous insert.
+   if(!["PGRST202","42883"].includes(seat.error.code))return reply(null,503);
+ }
  const result=await db.rpc("recepcion_accion" as never,{s,action,target,stage,ids,pax,revision:board.version} as never);
  return result.error?reply(null,503):result.data?reply({ok:true}):reply(null,409);
 }

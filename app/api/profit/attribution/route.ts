@@ -19,7 +19,13 @@ async function run(req: NextRequest) {
     const range = monthRange(req.nextUrl.searchParams.get("mes") || "");
     if (!range) return reply({error:"Mes inválido"},400);
     const {data,error} = await db.rpc("channel_cohorts",{p_start:range.start,p_end:range.end});
-    return error ? reply({error:"Informe no disponible"},503) : reply(data);
+    if (error) return reply({error:"Informe no disponible"},503);
+    if (!data || typeof data !== "object") return reply(data);
+    try {
+      const extra = await db.rpc("discovery_month",{p_start:range.start,p_end:range.end})
+        .abortSignal(AbortSignal.timeout(2500));
+      return reply({...data, discovery:extra.data});
+    } catch { return reply(data); }
   }
   if (req.headers.get("origin")!==req.nextUrl.origin || !req.headers.get("content-type")?.startsWith("application/json")) return reply({},403);
   const input = await req.json().catch(()=>null);

@@ -4,7 +4,10 @@ import { useEffect, useState } from "react";
 import { isTableBlockReservation } from "@/lib/reservas/helpers";
 import { mesaLabel, type ReservaLocal } from "@/lib/reservas/local-store";
 
-type History = { reserva_id: string; visitas: number; anterior: boolean; channel?: string };
+import { answers, aiLabel } from "@/lib/marketing/discovery";
+import { DiscoveryEditor } from "./Discovery";
+
+type History = { answer?: string; by?: "guest"|"staff"; ai_platform?:string|null; traffic_type?:string|null; reserva_id: string; visitas: number; anterior: boolean; channel?: string };
 
 const created = new Intl.DateTimeFormat("es-ES", {
   timeZone: "Europe/Madrid", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
@@ -15,18 +18,22 @@ const channels: Record<string, string> = {
   ai: "IA", direct_unknown: "Directo o sin identificar", other: "Otro",
   google: "Google", telefono: "Teléfono", web: "Web", presencial: "Presencial", otro: "Otro",
 };
-function bookingDetails(r: ReservaLocal, channel?: string) {
+function bookingDetails(r: ReservaLocal, h?: History) {
   const date = new Date(r.creadoEn || "");
   const origin = r.origen === "online" ? "Online" : r.origen === "manual" ? "Manual"
     : r.origen === "telefono" ? "Teléfono" : r.origen === "walkin" ? "Sin reserva" : "";
-  const source = channels[channel || r.canal || ""] || (origin === "Online" ? "Canal desconocido" : "");
+  const source = h?.channel==="ai" ? aiLabel(h.ai_platform,h.traffic_type) : channels[h?.channel ?? ""] || "Sin datos";
+  const answer = h?.answer && answers[h.answer];
   return <span className="mt-1 block break-words text-xs leading-5">
     <span className="block">Registrada: {Number.isNaN(date.getTime()) ? "Sin fecha" : created.format(date)}</span>
-    <span className="block font-semibold">Canal: {[origin, source !== origin && source].filter(Boolean).join(" · ") || "Desconocido"}</span>
+    <span className="block font-semibold">Canal: {origin || "Sin datos"}</span>
+    <span className="block">Llegó desde: {source}</span>
+    <span className="block">Nos conoció por: {answer ? answer + (h?.by==="staff"?" · Preguntado por el personal":" · Cliente") : "Sin respuesta"}</span>
   </span>;
 }
 
 export function useGuestHistory(fecha: string, rows: ReservaLocal[]) {
+  const [revision,bump]=useState(0);
   const [result, setResult] = useState<{ key: string; map: Map<string, History> }>();
   const key = fecha + ":" + rows.filter(r => r.fecha === fecha).map(r => r.id + "/" + r.hora + "/" + r.estado).sort().join(",");
   useEffect(() => {
@@ -43,11 +50,13 @@ export function useGuestHistory(fecha: string, rows: ReservaLocal[]) {
       if (!document.hidden) void refresh();
     }, 60000);
     return () => { clearInterval(timer); controller.abort(); };
-  }, [fecha, key]);
-  return (r: ReservaLocal, compact: boolean | "details" = false) => {
+  }, [fecha, key, revision]);
+  return (r: ReservaLocal, compact: boolean | "details" | "editor" = false) => {
     if (isTableBlockReservation(r)) return null;
     const h = result?.key === key ? result.map.get(r.id) : undefined;
-    if (compact === "details") return bookingDetails(r, h?.channel);
+    if (compact === "details") return bookingDetails(r,h);
+    if (compact === "editor") return !h || h.by==="guest" ? null :
+      <DiscoveryEditor key={r.id} id={r.id} refresh={()=>bump(v=>v+1)} />;
     if (!h && compact) return null;
     const label = !h ? "Sin verificar" : h.visitas + (h.visitas === 1 ? " visita" : " visitas");
     return <span title="Visitas registradas por teléfono, incluida la actual si ya está en mesa" className={`inline-block whitespace-nowrap rounded px-1.5 py-0.5 text-xs font-bold leading-tight ${h?.visitas ? "bg-blue-100 text-blue-900" : "bg-stone-100 text-stone-700"}`}>{label}</span>;

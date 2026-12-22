@@ -835,7 +835,7 @@ export type Database = {
   public: {
     Tables: {
       booking_discovery: {
-        Row: { reservation_id: string; channel: string; recorded_at: string };
+        Row: { answered_by: "guest" | "staff"; reservation_id: string; channel: string; recorded_at: string };
         Insert: { reservation_id: string; channel: string };
         Update: never;
         Relationships: [];
@@ -1145,6 +1145,9 @@ export type Database = {
     };
     Views: Record<string, never>;
     Functions: {
+      discovery_staff: { Args: { p_id: string; p_channel: string }; Returns: boolean };
+      discovery_month: { Args: { p_start: string; p_end: string }; Returns: unknown };
+      recepcion_seat_id: { Args: { s: string; target: string | null; ids: number[]; pax: number; revision: string }; Returns: string | null };
       channel_cohorts: { Args: { p_start: string; p_end: string }; Returns: unknown };
       channel_spend: { Args: { p_channel: string; p_first: string; p_last: string; p_cents: number }; Returns: boolean };
       channel_verify: { Args: { p_ticket: string; p_id: string; p_undo: boolean }; Returns: boolean };

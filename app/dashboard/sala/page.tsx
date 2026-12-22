@@ -1,4 +1,5 @@
 "use client";
+import { DiscoveryPicker } from "@/components/reservas/Discovery";
 
 // Sala: la página de recepción en una sola pantalla (igual que el sistema de Spicy Soul).
 // Arriba la reserva rápida (texto o voz en chino/español), los totales de Comida / Cena / Día,
@@ -122,6 +123,7 @@ export default function SalaPage() {
   const liberar = (r: ReservaLocal) => mutar(() => liberarMesa(r.id), r.origen ? "/api/reservas/actualizar-estado" : null, { id: r.id, estado: "finished" }, `${mesaLabel(r.mesaIds)} libre`);
   const noShow = (r: ReservaLocal) => { if (window.confirm(`¿${r.nombre} (${r.hora}) no ha venido?`)) void mutar(() => updateEstado(r.id, "no-show"), r.origen ? "/api/reservas/actualizar-estado" : null, { id: r.id, estado: "no-show" }, "Marcado como no show"); };
 
+  const [walkSource,setWalkSource] = useState("");
   async function walkInEn(m: MesaLocal) {
     const p = window.prompt(`Walk-in en ${m.id} (${m.capacidad} plazas). ¿Cuántas personas?`, String(Math.min(2, m.capacidad)));
     const personas = Number(p);
@@ -130,9 +132,10 @@ export default function SalaPage() {
     const servicio = servicioParaHora(hora);
     const res = await fetchStaffReservation("/api/reservas/crear", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ fecha: restaurantDate(), hora, servicio, personas, nombre: "Walk-In", telefono: "", notas: "", origen: "walkin", forceMesaIds: [m.numero] }),
+      body: JSON.stringify({ fecha: restaurantDate(), hora, servicio, personas, nombre: "Walk-In", telefono: "", notas: "", origen: "walkin", discovery: walkSource || undefined, forceMesaIds: [m.numero] }),
     }).then((r) => r.json()).catch(() => ({ ok: false })) as { ok?: boolean; error?: string; reservaId?: string; mesaIds?: number[] };
     if (!res.ok) { aviso(res.error ?? "No se pudo registrar el walk-in."); return; }
+    setWalkSource("");
     if (res.reservaId) storeCreatedReservation({ id: res.reservaId, fecha: restaurantDate(), hora, servicio, personas, mesaIds: (res.mesaIds ?? [m.numero]).map((n) => `T${n}`), nombre: "Walk-In", origen: "walkin" });
     aviso(`${m.id} · walk-in ${personas} pers.`);
     void reload();
@@ -222,6 +225,7 @@ export default function SalaPage() {
 
           {/* Plano o cronograma */}
           <div className="min-w-0 rounded-2xl bg-gray-50 p-1.5 sm:p-2">
+            {modo === "plano" && <DiscoveryPicker value={walkSource} change={setWalkSource} />}
             {modo === "plano"
               ? <Plano mesas={mesas} delDia={delDia} vista={vista} hoy={fecha === restaurantDate()} onLibre={walkInEn} onSentar={sentar} onLiberar={liberar} />
               : <Cronograma mesas={loadMesas()} delDia={delDia} vista={vista} hoy={fecha === restaurantDate()} />}
@@ -384,6 +388,7 @@ function QuickBar({ fecha, onDone, aviso }: { fecha: string; onDone: (fecha?: st
   useEffect(() => { textoRef.current = texto; }, [texto]);
   const micOk = typeof window !== "undefined" && !!((window as unknown as { SpeechRecognition?: unknown; webkitSpeechRecognition?: unknown }).SpeechRecognition || (window as unknown as { webkitSpeechRecognition?: unknown }).webkitSpeechRecognition);
 
+  const [quickSource,setQuickSource] = useState("");
   async function enviar(txt = texto) {
     if (rec.current) { enviarTrasMic.current = true; rec.current.stop(); return; }
     setLibres([]);
@@ -397,7 +402,7 @@ function QuickBar({ fecha, onDone, aviso }: { fecha: string; onDone: (fecha?: st
     try {
       const r = await fetchStaffReservation("/api/reservas/crear", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ fecha: fechaR, hora: p.time, servicio, personas: p.party, nombre: p.name, telefono: p.phone, notas: "", origen: "telefono", ...(p.durationMin ? { duracionMin: p.durationMin } : {}) }),
+        body: JSON.stringify({ fecha: fechaR, hora: p.time, servicio, personas: p.party, nombre: p.name, telefono: p.phone, notas: "", origen: "telefono", discovery: quickSource || undefined, ...(p.durationMin ? { duracionMin: p.durationMin } : {}) }),
       });
       const j = await r.json().catch(() => ({})) as { ok?: boolean; error?: string; reservaId?: string; mesaIds?: number[] };
       if (!r.ok || !j.ok) {
@@ -415,7 +420,7 @@ function QuickBar({ fecha, onDone, aviso }: { fecha: string; onDone: (fecha?: st
       }
       if (j.reservaId) storeCreatedReservation({ id: j.reservaId, fecha: fechaR, hora: p.time!, servicio, personas: p.party!, mesaIds: (j.mesaIds ?? []).map((n) => `T${n}`), nombre: p.name, telefono: p.phone!, notas: "", origen: "telefono" });
       aviso(`Reservado: ${p.name} · ${p.party} pers. · ${fechaLabel(fechaR)} ${p.time}${j.mesaIds?.length ? ` · mesa ${j.mesaIds.join("+")}` : ""}`);
-      setTexto(""); setMsg("");
+      setQuickSource(""); setTexto(""); setMsg("");
       onDone(fechaR);
     } finally { setEnviando(false); }
   }
@@ -448,6 +453,7 @@ function QuickBar({ fecha, onDone, aviso }: { fecha: string; onDone: (fecha?: st
 
   return (
     <form onSubmit={(e) => { e.preventDefault(); void enviar(); }}>
+      <DiscoveryPicker value={quickSource} change={setQuickSource} />
       <div className="flex flex-wrap gap-2">
         <input value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Reserva rápida: escribe todo seguido, en cualquier orden. Ej.: Ana 612345678 4 pers mañana 20:30"
           className="w-full rounded-2xl border-2 sm:w-auto sm:min-w-[260px] sm:flex-1 border-gray-200 bg-white px-4 py-3 text-base text-gray-900 placeholder:text-gray-400 focus:border-karuma-400 focus:outline-none" />

@@ -1,4 +1,5 @@
 "use client";
+import { DiscoveryPicker } from "@/components/reservas/Discovery";
 
 import { CancelledBookings, useGuestHistory } from "@/components/reservas/GuestHistory";
 import { fetchStaffReservation } from "@/lib/reservas/client-mutations";
@@ -48,7 +49,6 @@ import {
   type ServicioLocal,
   type MesaLocal,
   type EsperaLocal,
-  type CanalLocal,
 } from "@/lib/reservas/local-store";
 import { Analytics } from "./Analytics";
 import { MesCalendar } from "./MesCalendar";
@@ -67,14 +67,6 @@ const ESTADO_STYLE: Record<EstadoLocal, { bg: string; text: string; label: strin
 };
 const BLOCK_ESTADO_STYLE = { bg: "bg-rose-100", text: "text-rose-700", label: "Bloqueo" };
 
-const CANAL_LABELS: Record<CanalLocal, string> = {
-  google:     "🔍 Google",
-  instagram:  "📸 Instagram",
-  telefono:   "📞 Teléfono",
-  web:        "🌐 Web",
-  presencial: "🏠 Presencial",
-  otro:       "Otro",
-};
 
 function hoy() { return restaurantDate(); }
 const FECHA_KEY = "karuma_shared_fecha";
@@ -233,6 +225,7 @@ export default function ReservasPage() {
   const [wiInlineMesa, setWiInlineMesa] = useState<MesaConEstado | null>(null);
   const [wiInlineMesaIds, setWiInlineMesaIds] = useState<string[]>([]); // varias mesas para grupos grandes
   const [wiInlinePersonas, setWiInlinePersonas] = useState(2);
+  const [inlineSource,setInlineSource] = useState("");
   const [wiInlineNombre, setWiInlineNombre] = useState("");
   const [wiInlineError, setWiInlineError] = useState("");
 
@@ -273,7 +266,7 @@ export default function ReservasPage() {
   const [nEmail, setNEmail] = useState("");
   const [nNotas, setNNotas] = useState("");
   const [nMesaIds, setNMesaIds] = useState<string[]>([]);
-  const [nCanal, setNCanal] = useState<CanalLocal>("telefono");
+  const [nCanal, setNCanal] = useState("");
   const [nError, setNError] = useState("");
   const [nExito, setNExito] = useState<{
     mesaIds: string[];
@@ -291,7 +284,7 @@ export default function ReservasPage() {
   const [wTelefono, setWTelefono] = useState("");
   const [wNotas, setWNotas] = useState("");
   const [wMesaIds, setWMesaIds] = useState<string[]>([]);
-  const [wCanal, setWCanal] = useState<CanalLocal>("presencial");
+  const [wCanal, setWCanal] = useState("");
   const [wError, setWError] = useState("");
   const [wExito, setWExito] = useState<{ mesaIds: string[]; personas: number } | null>(null);
 
@@ -630,6 +623,7 @@ export default function ReservasPage() {
           telefono: nTelefono.trim(),
           email: nEmail.trim() || undefined,
           notas: nNotas,
+          discovery: nCanal || undefined,
           origen: "manual",
           forceMesaIds: nMesaIds.length ? nMesaIds.map((id) => Number(id.replace("T", ""))) : undefined,
         }),
@@ -674,7 +668,7 @@ export default function ReservasPage() {
     setNNombre(""); setNTelefono(""); setNEmail(""); setNNotas(""); setNMesaIds([]);
     const servicio = autoServicio();
     const fechaInicial = hoy();
-    setNFecha(fechaInicial); setNHora(defaultHoraPlano(fechaInicial, servicio)); setNServicio(servicio); setNPersonas(2); setNCanal("telefono");
+    setNFecha(fechaInicial); setNHora(defaultHoraPlano(fechaInicial, servicio)); setNServicio(servicio); setNPersonas(2); setNCanal("");
   }
 
   // ── Walk-In ────────────────────────────────────────────────────────────────
@@ -693,6 +687,7 @@ export default function ReservasPage() {
           nombre: wNombre || "Walk-In",
           telefono: wTelefono.trim(),
           notas: wNotas,
+          discovery: wCanal || undefined,
           origen: "walkin",
           forceMesaIds: wMesaIds.length ? wMesaIds.map((id) => Number(id.replace("T", ""))) : undefined,
         }),
@@ -719,7 +714,7 @@ export default function ReservasPage() {
   }
   function cerrarWI() {
     setShowWI(false); setWError(""); setWExito(null);
-    setWNombre(""); setWTelefono(""); setWNotas(""); setWPersonas(2); setWMesaIds([]); setWCanal("presencial");
+    setWNombre(""); setWTelefono(""); setWNotas(""); setWPersonas(2); setWMesaIds([]); setWCanal("");
   }
 
   // ── Bloquear mesa desde el modal del plano ─────────────────────────────────
@@ -820,6 +815,7 @@ export default function ReservasPage() {
           hora: new Date().toTimeString().slice(0, 5),
           servicio: autoServicio(),
           personas: wiInlinePersonas,
+          discovery: inlineSource || undefined,
           nombre: wiInlineNombre || "Walk-In",
           telefono: "",
           notas: "",
@@ -1084,6 +1080,7 @@ export default function ReservasPage() {
                         {guestBadge(r)}
                       </div>
                       {guestBadge(r, "details")}
+                      {guestBadge(r, "editor")}
                       <details className="mt-1 text-xs text-gray-500">
                         <summary className="cursor-pointer w-fit">Datos de la reserva</summary>
                         <div className="flex flex-wrap gap-3 py-1">
@@ -1377,7 +1374,7 @@ export default function ReservasPage() {
             )}
             {fecha === hoy() && mesaSel.status !== "occupied" &&
               !(mesaSel.status === "reserved" && mesaSel.reserva && isTableBlockReservation(mesaSel.reserva)) && (
-              <button onClick={() => { setWiInlineMesa(mesaSel); setWiInlineMesaIds([mesaSel.id]); setWiInlinePersonas(mesaSel.capacidad); setWiInlineNombre(""); setWiInlineError(""); }}
+              <button onClick={() => { setWiInlineMesa(mesaSel); setWiInlineMesaIds([mesaSel.id]); setWiInlinePersonas(mesaSel.capacidad); setInlineSource(""); setWiInlineNombre(""); setWiInlineError(""); }}
                 className="w-full rounded-xl bg-emerald-700 py-3 font-bold text-white hover:bg-emerald-600">
                 + Walk-In directo{(mesaSel.agenda?.length ?? 0) > 0 ? " (mesa con reserva)" : ""}
               </button>
@@ -1521,6 +1518,7 @@ export default function ReservasPage() {
             <Field label="Nombre (opcional)">
               <input className={inp} value={wiInlineNombre} onChange={(e) => setWiInlineNombre(e.target.value)} placeholder="Walk-In" />
             </Field>
+            <DiscoveryPicker value={inlineSource} change={setInlineSource} />
             <button onClick={() => void submitInlineWalkIn()} className="w-full rounded-xl bg-emerald-700 py-3.5 font-black text-white hover:bg-emerald-600">
               Ocupar {wiInlineMesaIds.length ? mesaLabel(wiInlineMesaIds) : `T${wiInlineMesa.numero}`} ahora
             </button>
@@ -1642,13 +1640,7 @@ export default function ReservasPage() {
             <Field label="Email">
               <input type="email" placeholder="cliente@email.com" value={nEmail} onChange={(e) => setNEmail(e.target.value)} className={inp} />
             </Field>
-            <Field label="Canal de captación">
-              <select value={nCanal} onChange={(e) => setNCanal(e.target.value as CanalLocal)} className={inp}>
-                {(Object.entries(CANAL_LABELS) as [CanalLocal, string][]).map(([k, v]) => (
-                  <option key={k} value={k}>{v}</option>
-                ))}
-              </select>
-            </Field>
+            <DiscoveryPicker value={nCanal} change={setNCanal} />
             <Field label="Notas">
               <textarea rows={2} value={nNotas} onChange={(e) => setNNotas(e.target.value)} className={inp} placeholder="Alergias, celebraciones…" />
             </Field>
@@ -1703,13 +1695,7 @@ export default function ReservasPage() {
             <Field label="Teléfono (opcional)">
               <input type="tel" value={wTelefono} onChange={(e) => setWTelefono(e.target.value)} className={inp} placeholder="+34…" />
             </Field>
-            <Field label="Canal de captación">
-              <select value={wCanal} onChange={(e) => setWCanal(e.target.value as CanalLocal)} className={inp}>
-                {(Object.entries(CANAL_LABELS) as [CanalLocal, string][]).map(([k, v]) => (
-                  <option key={k} value={k}>{v}</option>
-                ))}
-              </select>
-            </Field>
+            <DiscoveryPicker value={wCanal} change={setWCanal} />
             <Field label="Notas">
               <textarea rows={2} value={wNotas} onChange={(e) => setWNotas(e.target.value)} className={inp} />
             </Field>

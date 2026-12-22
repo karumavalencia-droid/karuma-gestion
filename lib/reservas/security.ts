@@ -9,6 +9,7 @@ const PUBLIC_RESERVATION_API_REQUESTS = new Set([
   "GET /api/reservas/config",
   "GET /api/reservas/disponibilidad",
   "POST /api/reservas/crear",
+  "POST /api/reservas/discovery",
   "POST /api/reservas/lista-espera",
   // Enlace del cliente para cambiar o cancelar (protegido por la firma del enlace)
   "GET /api/reservas/cliente",
@@ -19,7 +20,7 @@ const RESERVATION_STAFF_PAGES = new Set([
   "/dashboard/recepcion", "/dashboard/reservas", "/dashboard/sala", "/dashboard/hoy", "/dashboard/mesa-view",
 ]);
 const RESERVATION_STAFF_APIS = new Set([
-  "/api/reservas/historial-dia", "/api/reservas/recepcion", "/api/reservas/pos",
+  "/api/reservas/discovery-staff", "/api/reservas/historial-dia", "/api/reservas/recepcion", "/api/reservas/pos",
   "/api/reservas/actualizar", "/api/reservas/actualizar-estado", "/api/reservas/historial",
   "/api/reservas/lista-espera", "/api/reservas/reenviar-confirmacion", "/api/reservas/enviar-review",
 ]);
