@@ -42,7 +42,7 @@ export function PublicFooter() {
         <p className="footer-copy">Sushi, brasa y una mesa para compartir en el centro de Valencia.</p>
       </div>
       <div className="footer-contact"><a href={RESTAURANT.maps}><MapPin size={16} /> {RESTAURANT.address}</a><a href={`tel:${RESTAURANT.phone.replace(/\s/g, "")}`}><Phone size={16} /> {RESTAURANT.phone}</a></div>
-      <div className="footer-meta"><span>© {new Date().getFullYear()} Karuma Sushi &amp; Grill</span><Link href="/login" rel="nofollow">Acceso equipo</Link><a href="https://www.instagram.com/karuma.valencia" aria-label="Instagram de Karuma"><Instagram size={17} /></a></div>
+      <div className="footer-meta"><span>© {new Date().getFullYear()} Karuma Sushi &amp; Grill</span><Link href="/privacidad">Privacidad y cookies</Link><Link href="/login" rel="nofollow">Acceso equipo</Link><a href="https://www.instagram.com/karuma.valencia" aria-label="Instagram de Karuma"><Instagram size={17} /></a></div>
     </footer>
   );
 }

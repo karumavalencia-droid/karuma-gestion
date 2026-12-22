@@ -1,7 +1,7 @@
 "use client";
 
 import { GoogleTagManager } from "@/components/public/GoogleTagManager";
-import { bookingOrigin, confirmed } from "@/components/public/measurement";
+import { bookingDetail, bookingOrigin, confirmed } from "@/components/public/measurement";
 import { useState, useEffect, useMemo } from "react";
 import { esFestivo, esDiaEspecial } from "@/lib/reservas/festivos";
 import { precioBuffet } from "@/lib/reservas/precio";
@@ -402,7 +402,7 @@ function Booking() {
       const res = await fetch("/api/reservas/crear", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ nombre, telefono, email: email.trim(), personas, fecha, hora, servicio, notas, bookingSource: bookingOrigin(), origen: "online" }),
+        body: JSON.stringify({ nombre, telefono, email: email.trim(), personas, fecha, hora, servicio, notas, bookingSource: bookingOrigin(), bookingDetail: bookingDetail(), origen: "online" }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Error al reservar");
@@ -788,6 +788,7 @@ function Booking() {
             </p>
             <p className="mt-1 text-xs text-stone-400">{DIRECCION}</p>
             <p className="mt-3 text-[11px] text-stone-300">© {new Date().getFullYear()} Karuma Sushi &amp; Grill</p>
+            <a href="/privacidad" className="mt-3 inline-block text-xs text-stone-600 underline">Privacidad y cookies</a>
           </footer>
         </main>
       </div>
@@ -1071,6 +1072,7 @@ function Booking() {
             <p className="mt-3 text-center text-xs text-stone-400">
               Al confirmar aceptas que usaremos tu teléfono y email para gestionar tu reserva.
             </p>
+            <a href="/privacidad" target="_blank" className="mt-1 block text-center text-xs text-stone-600 underline">Privacidad y cookies</a>
           </section>
         )}
       </main>
@@ -1235,7 +1237,7 @@ function Discovery({ token }: { token: string }) {
     <h3 className="font-semibold">¿Cómo nos conociste?</h3>
     <p className="mb-2 text-xs">Opcional · Para saber cómo nos encuentran nuestros clientes</p>
     <div className="flex flex-wrap justify-center gap-2">
-      {Object.entries({"maps":"Google Maps","search":"Búsqueda en Google","ai":"ChatGPT u otra IA","instagram":"Instagram","tiktok":"TikTok","friends":"Amigos o familiares","street":"Pasé por delante","returning":"Ya había venido","other":"Otro"}).map(([key,label]) =>
+      {Object.entries({"maps":"Google Maps","search":"Búsqueda en Google","ai":"Me lo recomendó ChatGPT u otra IA","ai_known":"Ya os conocía y consulté una IA","instagram":"Instagram","tiktok":"TikTok","friends":"Amigos o familiares","street":"Pasé por delante","returning":"Ya había venido","other":"Otro"}).map(([key,label]) =>
         <button type="button" className="rounded-full border bg-white px-3 py-2 disabled:opacity-50" disabled={state==="busy"} key={key} onClick={()=>answer(key)}>{label}</button>)}
     </div>
     {state==="error" && <p role="alert">No se guardó la respuesta. Tu reserva sigue confirmada.</p>}

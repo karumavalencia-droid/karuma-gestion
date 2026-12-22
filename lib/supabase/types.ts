@@ -841,8 +841,8 @@ export type Database = {
         Relationships: [];
       };
       booking_sources: {
-        Row: { reservation_id: string; channel: string; recorded_at: string };
-        Insert: { reservation_id: string; channel: string };
+        Row: { reservation_id: string; channel: string; recorded_at: string; ai_platform: string | null; traffic_type: string | null; campaign_id: string | null; ad_id: string | null; attribution_method: string | null };
+        Insert: { reservation_id: string; channel: string; ai_platform?: string | null; traffic_type?: string | null; campaign_id?: string | null; ad_id?: string | null; attribution_method?: string | null };
         Update: never;
         Relationships: [];
       };

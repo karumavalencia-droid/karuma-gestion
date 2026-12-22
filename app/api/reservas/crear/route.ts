@@ -1,5 +1,5 @@
 import { surveyToken } from "@/lib/marketing/survey";
-import { validSource } from "@/lib/marketing/source";
+import { recordSource } from "@/lib/marketing/record";
 import { NextRequest, NextResponse } from "next/server";
 import { createHash } from "crypto";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
@@ -225,14 +225,7 @@ export async function POST(req: NextRequest) {
       );
     }
     reservaId = result.reservation_id;
-    if (validSource(body.bookingSource)) {
-      try {
-        const { error: trackingError } = await supabase.from("booking_sources").insert({
-          reservation_id: reservaId, channel: body.bookingSource,
-        });
-        if (trackingError) console.warn("booking attribution unavailable", trackingError.code);
-      } catch { console.warn("booking attribution unavailable"); }
-    }
+    await recordSource(supabase, result.reservation_id, body.bookingSource, body.bookingDetail);
     mesaIds = result.mesa_ids;
   } else if (!reusedReserva) {
     const { data: reserva, error: errReserva } = await supabase

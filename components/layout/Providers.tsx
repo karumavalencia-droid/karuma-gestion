@@ -12,7 +12,10 @@ function AppShell({ children }: { children: React.ReactNode }) {
   // El kiosco es la tablet del local (sin sesión personal) y /reservas es
   // público: ni barra lateral ni pantalla de correo.
   // /panel trae su propio menú (panel de reservas) y /tablet va a pantalla completa.
-  if (["/", "/web", "/en", "/carta", "/grupos", "/restaurante", "/contacto", "/tablet", "/play"].includes(pathname) || pathname.startsWith("/kiosk") || pathname.startsWith("/reservas") || pathname.startsWith("/panel")) {
+  if (pathname === "/tablet" || pathname.startsWith("/panel")) {
+    return <>{children}</>;
+  }
+  if (["/", "/web", "/en", "/carta", "/grupos", "/restaurante", "/contacto", "/privacidad", "/play"].includes(pathname) || pathname.startsWith("/kiosk") || pathname.startsWith("/reservas")) {
     return <>{children}</>;
   }
   return (
