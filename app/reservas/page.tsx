@@ -538,7 +538,7 @@ function Booking() {
               <MapPin className="h-3.5 w-3.5 text-karuma-700" /> {DIRECCION}
             </p>
             <p className="mt-2.5 inline-flex items-center gap-1.5 rounded-full border border-karuma-700/30 bg-karuma-50/70 px-3 py-1 text-xs font-semibold text-karuma-700">
-              <Clock className="h-3.5 w-3.5" /> Todos los días · 13:00–17:00 · 19:00–23:30
+              <Clock className="h-3.5 w-3.5" /> Todos los días · 13:00–17:00 · 19:00–23:30 (V y S hasta 00:00)
             </p>
           </div>
         </header>
@@ -602,6 +602,7 @@ function Booking() {
                 <p className="mt-1 text-[1.9rem] font-semibold leading-none text-stone-900" style={{ fontFamily: SERIF }}>
                   19:00 – 23:30
                 </p>
+                <p className="mt-2 text-sm font-medium text-stone-700">Viernes y sábado hasta las 00:00</p>
                 <p className="mt-2 text-xs text-stone-500">Última reserva de comida: 15:30</p>
               </div>
               <div className="px-5 py-1">

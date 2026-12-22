@@ -22,7 +22,7 @@ const prices = [
 ];
 const questions = [
   ["What is Karuma?", "Karuma Sushi & Grill is an all-you-can-eat Japanese restaurant in central Valencia. You order sushi, hot dishes and charcoal-grilled meat and fish from the menu, and everything is made to order."],
-  ["What are the opening hours?", "We are open every day, 13:00–17:00 and 19:00–23:30. The last online booking is at 15:30 for lunch and 22:15 for dinner."],
+  ["What are the opening hours?", "We are open every day, 13:00–17:00 and 19:00–23:30 (until 00:00 on Friday and Saturday). The last online booking is at 15:30 for lunch and 22:15 for dinner."],
   ["Are drinks included?", "No. Drinks are priced separately."],
   ["Can we come with children or as a group?", `Yes. There is a children’s menu for 12,50 €. You can book online for up to ${MAX_ONLINE_PARTY_SIZE} people; for larger groups, call or message us on WhatsApp.`],
   ["Are there dishes without meat or fish?", "The menu includes options such as edamame, avocado maki, cucumber maki and grilled leek. Please ask our team about ingredients and allergens before ordering."],

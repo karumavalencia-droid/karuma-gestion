@@ -32,7 +32,7 @@ const menus = [
 ];
 const questions = [
   { question: "¿Qué es Karuma?", answer: <>Karuma Sushi &amp; Grill es un buffet libre japonés en el centro de Valencia. Pides a la carta sushi, platos calientes y carnes y pescados a la brasa, y todo se prepara al momento.</> },
-  { question: "¿Cuál es el horario?", answer: <>Abrimos todos los días, de 13:00 a 17:00 y de 19:00 a 23:30. La última reserva online es a las 15:30 para comer y a las 22:15 para cenar.</> },
+  { question: "¿Cuál es el horario?", answer: <>Abrimos todos los días, de 13:00 a 17:00 y de 19:00 a 23:30 (viernes y sábado, hasta las 00:00). La última reserva online es a las 15:30 para comer y a las 22:15 para cenar.</> },
   { question: "¿Cuánto cuesta el buffet?", answer: <>19,90 € a mediodía de lunes a viernes no festivos, 24,90 € en las cenas de lunes a jueves y 26,50 € el viernes noche, sábados, domingos y festivos. El menú infantil cuesta 12,50 €.</> },
   { question: "¿Se puede ir con niños o en grupo?", answer: <>Sí. Hay menú infantil y puedes reservar online hasta 12 personas. Para grupos más grandes, llámanos o escríbenos por WhatsApp.</> },
   { question: "¿Hay platos sin carne ni pescado?", answer: <>En la carta hay opciones como edamame, maki de aguacate, maki de pepino y puerro a la brasa. Consulta los ingredientes y alérgenos con nuestro equipo antes de pedir.</> },
