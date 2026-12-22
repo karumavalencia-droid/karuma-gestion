@@ -1,4 +1,4 @@
-import { getSource, validSource } from "@/lib/marketing/source";
+import { cleanDetail, getSource, getSourceDetail, validSource } from "@/lib/marketing/source";
 const paths = ["/", "/web", "/en", "/restaurante", "/carta", "/contacto", "/grupos", "/reservas"];
 type Action = "phone_click" | "whatsapp_click" | "booking_cta_click" | "directions_click" | "reservation_completed" | "karuma_page_view";
 const seen = new Set<string>();
@@ -37,8 +37,18 @@ export function bookingOrigin(){
     const [stamp,old] = (sessionStorage.getItem("karuma.origin") || "").split(":");
     if (validSource(old) && now>=Number(stamp) && now-Number(stamp)<1800000 &&
         (old!=="direct_unknown" || channel==="direct_unknown")) return old;
-    sessionStorage.setItem("karuma.origin",now+":"+channel);
+    const d = getSourceDetail(location.search,document.referrer);
+    sessionStorage.setItem("karuma.origin",[now,channel,...(d ? [d.platform,d.traffic,d.method,d.campaign||"",d.ad||""] : [])].join(":"));
     return channel;
+  } catch { return undefined; }
+}
+// Detalle guardado junto al canal en el mismo primer contacto; nunca se mezcla con otra visita.
+export function bookingDetail(){
+  const channel = bookingOrigin();
+  if (channel!=="ai") return undefined;
+  try {
+    const [,,platform,traffic,method,campaign,ad] = (sessionStorage.getItem("karuma.origin") || "").split(":");
+    return cleanDetail(channel,{platform,traffic,method,campaign,ad});
   } catch { return undefined; }
 }
 const tags: Record<string,[string,string]> = {
