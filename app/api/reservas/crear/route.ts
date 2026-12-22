@@ -1,6 +1,5 @@
 import { surveyToken } from "@/lib/marketing/survey";
-import type { Database } from "@/lib/supabase/types";
-import { cleanDetail, validSource } from "@/lib/marketing/source";
+import { recordSource } from "@/lib/marketing/record";
 import { NextRequest, NextResponse } from "next/server";
 import { createHash } from "crypto";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
@@ -226,23 +225,7 @@ export async function POST(req: NextRequest) {
       );
     }
     reservaId = result.reservation_id;
-    if (validSource(body.bookingSource)) {
-      try {
-        type SourceRow = Database["public"]["Tables"]["booking_sources"]["Insert"];
-        const base: SourceRow = { reservation_id: reservaId, channel: body.bookingSource };
-        const detail = cleanDetail(body.bookingSource, body.bookingDetail);
-        const row: SourceRow = detail ? {
-          ...base, ai_platform: detail.platform, traffic_type: detail.traffic, attribution_method: detail.method,
-          campaign_id: detail.campaign ?? null, ad_id: detail.ad ?? null,
-        } : base;
-        let { error: trackingError } = await supabase.from("booking_sources").insert(row);
-        // Si faltan las columnas nuevas (migración pendiente), al menos no se pierde el canal.
-        if (detail && trackingError && ["PGRST204", "42703"].includes(trackingError.code)) {
-          ({ error: trackingError } = await supabase.from("booking_sources").insert(base));
-        }
-        if (trackingError) console.warn("booking attribution unavailable", trackingError.code);
-      } catch { console.warn("booking attribution unavailable"); }
-    }
+    await recordSource(supabase, result.reservation_id, body.bookingSource, body.bookingDetail);
     mesaIds = result.mesa_ids;
   } else if (!reusedReserva) {
     const { data: reserva, error: errReserva } = await supabase

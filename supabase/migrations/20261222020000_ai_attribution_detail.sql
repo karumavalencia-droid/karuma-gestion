@@ -7,6 +7,10 @@ alter table public.booking_sources
  add column campaign_id text check(campaign_id ~ '^[A-Za-z0-9_-]{1,80}$'),
  add column ad_id text check(ad_id ~ '^[A-Za-z0-9_-]{1,80}$'),
  add constraint booking_sources_detail_ai check(channel='ai' or num_nonnulls(ai_platform,traffic_type,attribution_method,campaign_id,ad_id)=0),
+ add constraint booking_sources_detail_complete check(num_nonnulls(ai_platform,traffic_type,attribution_method) in (0,3)),
+ add constraint booking_sources_method_traffic check(
+  (attribution_method is distinct from 'click_id' or (traffic_type='paid' and ai_platform='chatgpt')) and
+  (attribution_method is distinct from 'referrer' or traffic_type='unknown')),
  add constraint booking_sources_ids_paid check((campaign_id is null and ad_id is null) or traffic_type is not distinct from 'paid');
 
 -- Encuesta: separar "la IA me lo recomendó" (ai) de "ya os conocía" (ai_known).

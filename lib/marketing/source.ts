@@ -57,19 +57,21 @@ export function getSourceDetail(search: string, referrer: string): SourceDetail 
   const source = params.get("utm_source")?.toLowerCase() || "";
   const tagged = Object.hasOwn(aiSources, source) ? aiSources[source] : undefined;
   const click = adClick(params);
-  if (!tagged && !click) {
+  let platform = click ? "chatgpt" : tagged;
+  if (!platform) {
+    // Sin utm_source, getSource solo devuelve "ai" si la referencia es una URL válida de un asistente.
     const host = new URL(referrer).hostname;
-    const match = aiHosts.find(([pattern])=>pattern.test(host));
-    return match && {platform:match[1], traffic:"unknown", method:"referrer"};
+    platform = aiHosts.find(([pattern])=>pattern.test(host))?.[1];
+    if (!platform) return undefined;
   }
-  const platform = click ? "chatgpt" : tagged!;
   const preview = params.get("oppref") === "preview_mock";
-  const paidTag = !!tagged && ["paid","cpc","ppc"].includes(params.get("utm_medium")?.toLowerCase() || "");
+  const paidTag = ["paid","cpc","ppc"].includes(params.get("utm_medium")?.toLowerCase() || "");
   if (!preview && (paidTag || click)) {
     const campaign = params.get("utm_campaign") || "", ad = params.get("utm_content") || "";
     return {platform, traffic:"paid", method:paidTag ? "utm" : "click_id",
       ...(paidTag && adId.test(campaign) ? {campaign} : {}), ...(paidTag && adId.test(ad) ? {ad} : {})};
   }
+  if (!tagged) return {platform, traffic:"unknown", method:"referrer"};
   // ChatGPT marca así sus enlaces normales. Los demás casos no se adivinan.
   return {platform, traffic:!preview && source==="chatgpt.com" ? "organic" : "unknown", method:"utm"};
 }
@@ -79,6 +81,9 @@ export function cleanDetail(channel: unknown, input: unknown): SourceDetail | un
   const {platform, traffic, method, campaign, ad} = input as Record<string, unknown>;
   if (!platforms.some(k=>k===platform) || !["paid","organic","unknown"].some(k=>k===traffic) ||
       !["utm","referrer","click_id"].some(k=>k===method)) return undefined;
+  // Mismas reglas que las restricciones de booking_sources.
+  if (method==="click_id" && (traffic!=="paid" || platform!=="chatgpt")) return undefined;
+  if (method==="referrer" && traffic!=="unknown") return undefined;
   const id = (value: unknown) => traffic==="paid" && typeof value==="string" && adId.test(value) ? value : undefined;
   return {platform, traffic, method, campaign:id(campaign), ad:id(ad)} as SourceDetail;
 }

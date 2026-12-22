@@ -2,7 +2,7 @@
 import {useLanguage} from "@/app/reservas/ReservationLanguage";
 import {useEffect,useState} from "react";
 import {usePathname} from "next/navigation";
-import {consent, measure, pageView, preference, publicPage} from "./measurement";
+import {consent, consentChanged, measure, pageView, preference, publicPage} from "./measurement";
 
 export function GoogleTagManager(){
   const english = useLanguage() === "en";
@@ -12,6 +12,18 @@ export function GoogleTagManager(){
     if(!publicPage()) return;
     choose(preference());
   },[path]);
+  useEffect(()=>{
+    function sync(e:StorageEvent){
+      if(!publicPage()) return;
+      const change=consentChanged(e.key);
+      if(!change) return;
+      choose(change.choice);
+      // En /reservas no se recarga: el cliente podría perder el formulario a medias.
+      if(change.choice!=="yes" && location.pathname!=="/reservas" && document.getElementById("karuma-google-tag-manager")) location.reload();
+    }
+    window.addEventListener("storage",sync);
+    return ()=>window.removeEventListener("storage",sync);
+  },[]);
   useEffect(()=>{
     if(choice!=="yes" || !publicPage()) return;
     consent(true);

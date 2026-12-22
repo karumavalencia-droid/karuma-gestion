@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {cleanDetail,getSource,getSourceDetail} from "../lib/marketing/source";
-import {bookingDetail,bookingOrigin,consent,pageView} from "../components/public/measurement";
+import {bookingDetail,bookingOrigin,consent,consentChanged,pageView,preference} from "../components/public/measurement";
 
 const ad="?utm_source=chatgpt&utm_medium=paid&utm_campaign=cmp_123&utm_content=ad-456";
 test("anuncio, recomendación y casos dudosos de ChatGPT quedan separados",()=>{
@@ -13,6 +13,14 @@ test("anuncio, recomendación y casos dudosos de ChatGPT quedan separados",()=>{
   assert.equal(getSourceDetail("?utm_source=chatgpt","")?.traffic,"unknown");
   assert.equal(getSourceDetail(ad+"&oppref=preview_mock","")?.traffic,"unknown");
   assert.equal(getSource("?oppref=preview_mock",""),"direct_unknown");
+});
+test("etiqueta de pago sin utm_source: la plataforma sale de la referencia",()=>{
+  for (const m of ["paid","cpc","ppc"]) {
+    assert.deepEqual(getSourceDetail("?utm_medium="+m+"&utm_campaign=c1","https://chatgpt.com/"),{platform:"chatgpt",traffic:"paid",method:"utm",campaign:"c1"});
+    assert.equal(getSourceDetail("?utm_source=chatgpt&utm_medium="+m,"")?.traffic,"paid");
+  }
+  assert.equal(getSourceDetail("?utm_medium=cpc&oppref=preview_mock","https://chatgpt.com/")?.traffic,"unknown");
+  assert.equal(getSourceDetail("?utm_medium=cpc","https://www.google.es/"),undefined);
 });
 test("cada asistente se reconoce por etiqueta y por referencia",()=>{
   for (const [host,p] of [["gemini.google.com","gemini"],["copilot.microsoft.com","copilot"],["claude.ai","claude"],["www.perplexity.ai","perplexity"]]) {
@@ -34,6 +42,8 @@ test("el servidor descarta detalles falsos o incoherentes",()=>{
   assert.equal(cleanDetail("ai",{...ok,platform:"x"}),undefined);
   assert.equal(cleanDetail("ai","chatgpt"),undefined);
   assert.equal(cleanDetail("ai",{...ok,traffic:"organic"})?.campaign,undefined);
+  assert.equal(cleanDetail("ai",{...ok,method:"click_id",traffic:"organic"}),undefined);
+  assert.equal(cleanDetail("ai",{...ok,method:"referrer"}),undefined);
   assert.equal(cleanDetail("ai",{...ok,campaign:"a b"})?.campaign,undefined);
 });
 test("el detalle sobrevive al cambio de página y respeta el consentimiento",()=>{
@@ -51,5 +61,19 @@ test("el detalle sobrevive al cambio de página y respeta el consentimiento",()=
   // Pestaña abierta con el formato antiguo: conserva el canal, sin inventar detalle.
   storage.set("karuma.origin",Date.now()+":ai");
   assert.equal(bookingOrigin(),"ai");assert.equal(bookingDetail(),undefined);
-  consent(false);assert.equal(bookingDetail(),undefined);
+  // Rechazo en otra pestaña: se borra también el origen de esta.
+  storage.set("karuma.measurement","no");
+  assert.equal(consentChanged("otra-clave"),undefined);assert.equal(storage.has("karuma.origin"),true);
+  assert.deepEqual(consentChanged("karuma.measurement"),{choice:"no"});
+  assert.equal(storage.has("karuma.origin"),false);
+  // Un "sí" anterior a la versión actual vuelve a preguntar; un "no" se respeta.
+  storage.delete("karuma.measurement.version");
+  assert.equal(preference(),"no");
+  storage.set("karuma.measurement","yes");
+  assert.equal(preference(),null);assert.equal(bookingOrigin(),undefined);
+  consent(true);assert.equal(preference(),"yes");
+  const saved=storage.get("karuma.measurement.version");
+  assert.match(saved!,/^2\|20\d\d-/);
+  consent(true);assert.equal(storage.get("karuma.measurement.version"),saved);
+  consent(false);assert.equal(bookingDetail(),undefined);assert.equal(preference(),"no");
 });

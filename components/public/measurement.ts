@@ -5,11 +5,18 @@ const seen = new Set<string>();
 let last = "";
 let allowed = false;
 const key = "karuma.measurement";
+// Subir la versión cuando cambie lo que se explica en el aviso: quien aceptó una anterior vuelve a verlo.
+// v2 (12/2026): el canal o anuncio se guarda con la reserva. Un rechazo sigue valiendo en cualquier versión.
+const version = "2";
+const versionKey = "karuma.measurement.version";
 export function publicPage() {
   return ["www.karuma.es","karuma.es"].includes(location.hostname) && paths.includes(location.pathname);
 }
 export function preference() {
-  try { return localStorage.getItem(key); } catch { return null; }
+  try {
+    const value = localStorage.getItem(key);
+    return value==="yes" && localStorage.getItem(versionKey)?.split("|")[0]!==version ? null : value;
+  } catch { return null; }
 }
 export function consent(value:boolean) {
   allowed = value;
@@ -17,7 +24,24 @@ export function consent(value:boolean) {
     last="";
     try { sessionStorage.removeItem("karuma.origin"); } catch {}
   }
-  try { localStorage.setItem(key, value ? "yes":"no"); } catch {}
+  try {
+    const next = value ? "yes":"no";
+    if (preference()===next && localStorage.getItem(versionKey)) return;
+    // Primero versión y fecha: otra pestaña recibe el aviso al cambiar la clave principal.
+    localStorage.setItem(versionKey, version+"|"+new Date().toISOString());
+    localStorage.setItem(key, next);
+  } catch {}
+}
+// Otra pestaña cambió la decisión. Devuelve la nueva; si ya no hay permiso, borra el origen de esta.
+export function consentChanged(changed: string | null) {
+  if (changed!==null && changed!==key) return undefined;
+  const now = preference();
+  if (now!=="yes") {
+    allowed=false;
+    last="";
+    try { sessionStorage.removeItem("karuma.origin"); } catch {}
+  }
+  return {choice:now};
 }
 function layer(){
   return ((window as Window & {dataLayer?:unknown[]}).dataLayer ??= []);
