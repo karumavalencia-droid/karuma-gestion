@@ -3,7 +3,7 @@
 //   - New entry in Supabase not in localStorage → add it
 //   - Existing Supabase-backed entries are refreshed from Supabase so tablet/mobile stay aligned.
 
-import { getSupabaseClient } from "@/lib/supabase/client";
+import { fetchReservasDelDia } from "@/lib/reservas/staff-data";
 import { isTableBlockReservation, stripTableBlockNotes } from "@/lib/reservas/helpers";
 import {
   canonicalMesaIds,
@@ -73,13 +73,11 @@ const latest = new Map<string, symbol>();
 export async function syncAndLoadReservas(fecha: string): Promise<ReservaLocal[]> {
   const request = Symbol();
   latest.set(fecha, request);
-  const sb = getSupabaseClient();
-  if (sb) {
+  {
     try {
-      const { data } = await sb
-        .from("reservas")
-        .select("*, clientes_reservas(nombre, telefono, email)")
-        .eq("fecha", fecha);
+      // Los datos de clientes (nombre, teléfono, email) solo se sirven al personal
+      // autenticado a través de la API; el navegador ya no lee la tabla directamente.
+      const data = await fetchReservasDelDia(fecha);
 
       if (data && data.length > 0 && latest.get(fecha) === request) {
         const local = loadReservas();

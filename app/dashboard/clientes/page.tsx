@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { getSupabaseClient } from "@/lib/supabase/client";
 import type { ClienteReserva } from "@/lib/reservas/types";
 import { Star, Ban, Search, X, ChevronRight } from "lucide-react";
 import { ReservasNav } from "@/components/reservas/ReservasNav";
@@ -15,6 +14,17 @@ interface ReservaHistorial {
   estado: string;
   mesa_ids: number[];
   notas: string | null;
+}
+
+// Antes se escribía con la clave pública y la base de datos lo ignoraba sin error;
+// ahora pasa por la API de personal y se comprueba que se guardó.
+async function guardarCliente(cambio: { id: string; vip?: boolean; bloqueado?: boolean; notas?: string | null }): Promise<boolean> {
+  const res = await fetch("/api/reservas/clientes", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(cambio),
+  }).catch(() => null);
+  return !!res?.ok;
 }
 
 const ESTADO_COLOR: Record<string, string> = {
@@ -39,13 +49,9 @@ export default function ClientesReservasPage() {
 
   const cargar = useCallback(async () => {
     setLoading(true);
-    const sb = getSupabaseClient();
-    if (!sb) { setLoading(false); return; }
-    const { data } = await sb
-      .from("clientes_reservas")
-      .select("*")
-      .order("visitas", { ascending: false });
-    setClientes((data ?? []) as ClienteReserva[]);
+    const res = await fetch("/api/reservas/clientes", { cache: "no-store" }).catch(() => null);
+    const body = res?.ok ? await res.json().catch(() => null) as { clientes?: ClienteReserva[] } | null : null;
+    setClientes(body?.clientes ?? []);
     setLoading(false);
   }, []);
 
@@ -56,27 +62,18 @@ export default function ClientesReservasPage() {
     setEditNotas(c.notas ?? "");
     setLoadingHistorial(true);
     setHistorial([]);
-    const sb = getSupabaseClient();
-    if (!sb) { setLoadingHistorial(false); return; }
-    const { data } = await sb
-      .from("reservas")
-      .select("id, fecha, hora_inicio, personas, servicio, estado, mesa_ids, notas")
-      .eq("cliente_id", c.id)
-      .order("fecha", { ascending: false })
-      .limit(20);
-    setHistorial((data ?? []) as ReservaHistorial[]);
+    const res = await fetch("/api/reservas/clientes?id=" + encodeURIComponent(c.id), { cache: "no-store" }).catch(() => null);
+    const body = res?.ok ? await res.json().catch(() => null) as { historial?: ReservaHistorial[] } | null : null;
+    setHistorial(body?.historial ?? []);
     setLoadingHistorial(false);
   }
 
   async function toggleVip(id: string, vip: boolean) {
-    const sb = getSupabaseClient();
-    if (!sb) return;
     const next = !vip;
     setMutationError("");
     setClientes((current) => current.map((c) => c.id === id ? { ...c, vip: next } : c));
     setSeleccionado((p) => p?.id === id ? { ...p, vip: next } : p);
-    const { error } = await sb.from("clientes_reservas").update({ vip: next }).eq("id", id);
-    if (error) {
+    if (!(await guardarCliente({ id, vip: next }))) {
       setClientes((current) => current.map((c) => c.id === id ? { ...c, vip } : c));
       setSeleccionado((p) => p?.id === id ? { ...p, vip } : p);
       setMutationError("No se pudo actualizar el estado VIP.");
@@ -84,14 +81,11 @@ export default function ClientesReservasPage() {
   }
 
   async function toggleBloqueado(id: string, bloqueado: boolean) {
-    const sb = getSupabaseClient();
-    if (!sb) return;
     const next = !bloqueado;
     setMutationError("");
     setClientes((current) => current.map((c) => c.id === id ? { ...c, bloqueado: next } : c));
     setSeleccionado((p) => p?.id === id ? { ...p, bloqueado: next } : p);
-    const { error } = await sb.from("clientes_reservas").update({ bloqueado: next }).eq("id", id);
-    if (error) {
+    if (!(await guardarCliente({ id, bloqueado: next }))) {
       setClientes((current) => current.map((c) => c.id === id ? { ...c, bloqueado } : c));
       setSeleccionado((p) => p?.id === id ? { ...p, bloqueado } : p);
       setMutationError("No se pudo bloquear o desbloquear el cliente.");
@@ -102,14 +96,11 @@ export default function ClientesReservasPage() {
     if (!seleccionado) return;
     setGuardandoNotas(true);
     setMutationError("");
-    const sb = getSupabaseClient();
-    if (!sb) { setGuardandoNotas(false); return; }
     const previous = seleccionado.notas;
     const next = editNotas || null;
     setClientes((current) => current.map((c) => c.id === seleccionado.id ? { ...c, notas: next } : c));
     setSeleccionado((p) => p ? { ...p, notas: next } : p);
-    const { error } = await sb.from("clientes_reservas").update({ notas: next }).eq("id", seleccionado.id);
-    if (error) {
+    if (!(await guardarCliente({ id: seleccionado.id, notas: next }))) {
       setClientes((current) => current.map((c) => c.id === seleccionado.id ? { ...c, notas: previous } : c));
       setSeleccionado((p) => p ? { ...p, notas: previous } : p);
       setMutationError("No se pudieron guardar las notas.");

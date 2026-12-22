@@ -21,6 +21,7 @@ const RESERVATION_STAFF_PAGES = new Set([
 ]);
 const RESERVATION_STAFF_APIS = new Set([
   "/api/reservas/historial-dia", "/api/reservas/recepcion", "/api/reservas/pos",
+  "/api/reservas/dia", "/api/reservas/clientes",
   "/api/reservas/actualizar", "/api/reservas/actualizar-estado", "/api/reservas/historial",
   "/api/reservas/lista-espera", "/api/reservas/reenviar-confirmacion", "/api/reservas/enviar-review",
 ]);
