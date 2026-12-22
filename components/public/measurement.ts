@@ -1,5 +1,5 @@
 import { getSource, validSource } from "@/lib/marketing/source";
-const paths = ["/", "/web", "/restaurante", "/carta", "/contacto", "/grupos", "/reservas"];
+const paths = ["/", "/web", "/en", "/restaurante", "/carta", "/contacto", "/grupos", "/reservas"];
 type Action = "phone_click" | "whatsapp_click" | "booking_cta_click" | "directions_click" | "reservation_completed" | "karuma_page_view";
 const seen = new Set<string>();
 let last = "";

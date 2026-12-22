@@ -3,7 +3,7 @@ import type { HorarioDia, ReservasConfig } from "./types";
 // Horario de apertura del local; ultimoPase es la última hora aceptada para reservar.
 export const APERTURA = {
   comida: { inicio: "13:00", ultimoPase: "15:30" },
-  cena: { inicio: "19:00", ultimoPase: "22:15", cierre: "23:30" },
+  cena: { inicio: "19:00", ultimoPase: "22:15", cierre: "23:30", cierreViernesSabado: "00:00" },
 } as const;
 
 function minutos(hora: string): number {

@@ -221,17 +221,6 @@ function MesaPicker({ mesas, selected, onToggle }: {
   );
 }
 
-// Formatea cuándo hizo el cliente la reserva (created_at): "19/06 · 22:32 · hace 3 días".
-function infoCreado(creadoEn: string): { label: string; dias: number } | null {
-  const d = new Date(creadoEn);
-  if (Number.isNaN(d.getTime())) return null;
-  const fecha = d.toLocaleDateString("es-ES", { day: "2-digit", month: "2-digit" });
-  const hora = d.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
-  const dias = Math.floor((Date.now() - d.getTime()) / 86400000);
-  const rel = dias <= 0 ? "hoy" : dias === 1 ? "ayer" : `hace ${dias} días`;
-  return { label: `${fecha} · ${hora} · ${rel}`, dias };
-}
-
 // ─── Main component ───────────────────────────────────────────────────────────
 
 export default function ReservasPage() {
@@ -1094,12 +1083,11 @@ export default function ReservasPage() {
                         {vistaServicio === "dia" && <span className="text-xs text-gray-500">{r.servicio}</span>}
                         {guestBadge(r)}
                       </div>
+                      {guestBadge(r, "details")}
                       <details className="mt-1 text-xs text-gray-500">
                         <summary className="cursor-pointer w-fit">Datos de la reserva</summary>
                         <div className="flex flex-wrap gap-3 py-1">
                           {!isBlock && <span>{r.telefono}</span>}
-                          {!isBlock && r.canal && <span>{CANAL_LABELS[r.canal]}</span>}
-                          <span>{infoCreado(r.creadoEn) ? `Reservado: ${infoCreado(r.creadoEn)!.label}` : ""}</span>
                         </div>
                       </details>
                       {r.notas && <p className="mt-1 text-xs italic text-gray-500">{r.notas}</p>}
@@ -1310,7 +1298,7 @@ export default function ReservasPage() {
                 );
               })}
             </div>
-            <CancelledBookings rows={reservas} service={servicioPlano} />
+            <CancelledBookings details={r => guestBadge(r, "details")} rows={reservas} service={servicioPlano} />
             <div className="mt-2 flex gap-2 text-[10px] text-gray-400">
               <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm border border-gray-300 bg-white"/>&nbsp;Libre</span>
               <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-emerald-200"/>&nbsp;Reservada</span>

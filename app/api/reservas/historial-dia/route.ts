@@ -10,5 +10,12 @@ export async function GET(req: NextRequest) {
   if (!sb) return new NextResponse(null, { status: 503 });
   const { data, error } = await sb.rpc("reserva_historial_dia" as never, { p_fecha: fecha } as never);
   if (error) return new NextResponse(null, { status: 503 });
-  return NextResponse.json(data, { headers: { "Cache-Control": "private, no-store" } });
+  const rows = (data ?? []) as { reserva_id: string }[];
+  const channels = new Map<string, string>();
+  if (rows.length) {
+    const { data: sources } = await sb.from("booking_sources").select("reservation_id,channel")
+      .in("reservation_id", rows.map(row => row.reserva_id));
+    for (const source of sources ?? []) channels.set(source.reservation_id, source.channel);
+  }
+  return NextResponse.json(rows.map(row => ({ ...row, channel: channels.get(row.reserva_id) })), { headers: { "Cache-Control": "private, no-store" } });
 }

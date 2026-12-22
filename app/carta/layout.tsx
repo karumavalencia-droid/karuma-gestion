@@ -3,6 +3,7 @@ import type { Metadata, Viewport } from "next";
 export const metadata: Metadata = {
   title: "Carta de sushi y buffet en Valencia | Karuma",
   description: "Consulta la carta completa de Karuma en Valencia: sushi, cocina asiática, brasa, bebidas y postres.",
+  alternates: { canonical: "https://www.karuma.es/carta" },
 };
 
 export const viewport: Viewport = {

@@ -987,10 +987,11 @@ ${tabletRules("")}
                   <span>{r.mesaIds.length ? mesaLabel(r.mesaIds) : "Sin mesa"}</span>
                 </span>
                 <span className="block break-words">{r.nombre} · {r.estado}</span>
+                {guestBadge(r, "details")}
               </button>
             );
           })}
-          <CancelledBookings
+          <CancelledBookings details={r => guestBadge(r, "details")}
             rows={reservas.filter(r => r.fecha === fecha)}
             service={servicio}
             onEdit={r => {
@@ -1008,10 +1009,33 @@ ${tabletRules("")}
         </aside>
 
         {sinMesa > 0 && (
-          <div className="mb-2 max-h-24 shrink-0 overflow-auto rounded-xl bg-amber-100 px-3 text-sm font-bold text-amber-900">
-            {pendientes.map(r => <button key={r.id} type="button" className="block w-full py-2 text-left underline" onClick={() => editFromList(r)}>
-              Sin mesa · {r.hora} · {r.nombre} · {r.personas}p · Editar
-            </button>)}
+          <div className="mb-2 max-h-[32vh] shrink-0 divide-y divide-amber-300 overflow-auto rounded-xl bg-amber-100 px-3 text-sm font-bold text-amber-900">
+            {pendientes.map(r => {
+              const phone = (r.telefono || "").trim();
+              const digits = phone.replace(/\D/g, "");
+              const international = phone.startsWith("+") || digits.startsWith("00");
+              const number = international ? digits.replace(/^00/, "") :
+                /^[6789]\d{8}$/.test(digits) ? "34" + digits : digits;
+              const valid = /^\+?[\d\s().-]+$/.test(phone) && /^[1-9]\d{6,14}$/.test(number);
+              return (
+                <div key={r.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 py-1">
+                  <button type="button" className="min-h-11 min-w-0 flex-auto break-words text-left underline" onClick={() => editFromList(r)}>
+                    Sin mesa · {r.hora} · {r.nombre} · {r.personas}p · Editar
+                  </button>
+                  {valid ? (
+                    <>
+                      <a className="inline-flex min-h-11 items-center rounded-lg bg-white px-2 text-blue-800 underline"
+                        href={"tel:+" + number} aria-label={"Llamar a " + r.nombre + " " + phone}>
+                        ☎ {phone}
+                      </a>
+                      <a className="inline-flex min-h-11 items-center rounded-lg bg-emerald-800 px-3 text-white"
+                        href={"https://wa.me/" + number} target="_blank" rel="noopener noreferrer"
+                        aria-label={"WhatsApp · " + r.nombre}>WhatsApp</a>
+                    </>
+                  ) : <span className="break-all">{phone || "Sin teléfono"}</span>}
+                </div>
+              );
+            })}
           </div>
         )}
 
