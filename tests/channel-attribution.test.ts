@@ -10,6 +10,8 @@ test("source buckets reject arbitrary referrers and sensitive values",()=>{
   assert.equal(getSource("?gclid=abcdefghi",""),"google_ads");
   assert.equal(getSource("?utm_source=google&utm_medium=cpc",""),"google_ads");
   assert.equal(getSource("?utm_source=gbp",""),"google_maps");
+  assert.equal(getSource("?utm_source=google&utm_medium=organic&utm_campaign=gbp&utm_content=website",""),"google_maps");
+  assert.equal(getSource("?utm_source=google&utm_medium=organic",""),"organic_search");
   assert.equal(getSource("","https://www.google.es/search?q=foo"),"organic_search");
   assert.equal(getSource("","https://instagram.com.example.org"),"other");
   assert.equal(getSource("","https://chatgpt.com/"),"ai");

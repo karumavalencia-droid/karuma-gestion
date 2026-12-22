@@ -8,6 +8,8 @@ export function getSource(search: string, referrer: string) {
   // Do not store or forward click identifiers, arbitrary URLs or free-form campaign values.
   if (["gclid","gbraid","wbraid"].some(k => /^[a-z0-9._~-]{6,300}$/i.test(params.get(k) || ""))) return "google_ads";
   if (source === "google" && ["cpc","ppc","paidsearch"].includes(medium)) return "google_ads";
+  // Los enlaces de la ficha de Google llevan utm_campaign=gbp con medium=organic.
+  if (source === "google" && params.get("utm_campaign")?.toLowerCase() === "gbp") return "google_maps";
   if (["maps","google_maps","gbp","google_business"].includes(source) || (source==="google" && ["maps","gbp"].includes(medium))) return "google_maps";
   if (["ig","instagram"].includes(source)) return "instagram";
   if (["fb","facebook"].includes(source)) return "facebook";
