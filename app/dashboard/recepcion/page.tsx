@@ -19,7 +19,7 @@ export default function Reception(){
  const [data,setData]=useState<Board|null>(null);
  const [n,setN]=useState(2);
  const [answers,setAnswers]=useState<Record<string,string>>({});
- const picker=(id:string)=><DiscoveryPicker value={answers[id]||""} change={v=>setAnswers(old=>({...old,[id]:v}))}/>;
+ const picker=(id:string)=><DiscoveryPicker title={id==="door"?"Walk-in":"Lista de espera"} value={answers[id]||""} change={v=>setAnswers(old=>({...old,[id]:v}))}/>;
  const [name,setName]=useState(""),[phone,setPhone]=useState("");
  const [form,setForm]=useState(false),[selected,select]=useState("");
  const [busy,setBusy]=useState(false),[offline,setOffline]=useState(false),[notice,setNotice]=useState("");
@@ -49,9 +49,10 @@ export default function Reception(){
    working.current=true;setBusy(true);setNotice("");
    try{
     const response=await fetch(to,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload),signal:AbortSignal.timeout(12000)});
-    if(!response.ok||!(await response.json()).ok)throw Error();
+    const result=await response.json();
+    if(!response.ok||!result.ok)throw Error();
     if(payload.action==="seat")setAnswers(old=>({...old,[String(payload.target||"door")]:""}));
-    setNotice(message);select("");
+    setNotice(result.discoverySaved===false?"Reserva creada. No se guardó el origen. Revisa la reserva antes de corregirlo.":message);select("");
     if(to!==url){setForm(false);setName("");setPhone("")}
    }catch{setNotice("Comprueba los cambios antes de repetir. No se pudo confirmar la operación.")}
    finally{await reload();working.current=false;setBusy(false)}
@@ -63,6 +64,7 @@ export default function Reception(){
  function seat(c:Choice,pax:number,target?:string){
    if(window.confirm((p?.unassigned.length?"Hay reservas sin mesa. Confirma la disponibilidad. ":"")+"¿Sentar ahora a "+pax+" en "+label(c.ids)+"? Comprueba que esté libre y limpia."))
      void send({action:"seat",ids:c.ids,pax,target,discovery:answers[target||"door"]||undefined},"En mesa · "+label(c.ids));
+   else setAnswers(old=>({...old,[target||"door"]:""}));
  }
  const best=p?.options[0];
  const live=p?.cards.find(t=>t.current?.id===selected)?.current;
@@ -76,7 +78,7 @@ export default function Reception(){
  <header className="flex flex-wrap items-center justify-between gap-2">
  <div><h1 className="text-2xl font-black">Recepción</h1>
  <p className="text-sm">{b?.day} · {p&&hh(p.now)} Madrid · {offline?"Sin conexión":p?.fresh?"TPV · lectura hace "+Math.round(p.age)+" s":"TPV sin datos recientes · estimación manual"}</p></div>
- <div className="flex gap-2">{["comida","cena"].map(s=><button key={s} disabled={busy} className={s===service?primary:button} onClick={()=>{setService(s);select("");setForm(false);setNotice("")}}>{s==="comida"?"Comida":"Cena"}</button>)}<button className={button} onClick={()=>void reload()}>Actualizar</button></div>
+ <div className="flex gap-2">{["comida","cena"].map(s=><button key={s} disabled={busy} className={s===service?primary:button} onClick={()=>{setAnswers({});setService(s);select("");setForm(false);setNotice("")}}>{s==="comida"?"Comida":"Cena"}</button>)}<button className={button} onClick={()=>void reload()}>Actualizar</button></div>
  </header>
  {notice&&<button role="status" onClick={()=>setNotice("")} className="sticky top-1 z-10 w-full rounded-xl bg-stone-900 p-3 text-white">{notice} ×</button>}
  {offline&&<p className="rounded-xl bg-red-100 p-3 font-bold">Datos sin actualizar. No uses estas estimaciones hasta recuperar la conexión.</p>}
@@ -94,8 +96,8 @@ export default function Reception(){
  </div>
  {!!p.unassigned.length&&<Link className="block rounded-xl bg-amber-100 p-2" href="/dashboard/reservas">Sin mesa · revisar antes de ofrecer sitio: {p.unassigned.map(r=>r.time.slice(0,5)+" · "+r.n+"p").join(" / ")}</Link>}
  <section className={box}>
- <div className="flex flex-wrap items-center gap-2"><b>¿Cuántos sois?</b>{[1,2,3,4,5,6].map(i=><button disabled={busy} className={(n===i?primary:button)+" min-w-12"} key={i} onClick={()=>setN(i)}>{i}</button>)}
- <select aria-label="Grupos" className={button} value={n>6?n:0} onChange={e=>setN(+e.target.value)}><option value={0} disabled>7+</option>{Array.from({length:14},(_,i)=><option key={i} value={i+7}>{i+7}</option>)}</select>
+ <div className="flex flex-wrap items-center gap-2"><b>¿Cuántos sois?</b>{[1,2,3,4,5,6].map(i=><button disabled={busy} className={(n===i?primary:button)+" min-w-12"} key={i} onClick={()=>{setAnswers(old=>({...old,door:""}));setN(i)}}>{i}</button>)}
+ <select aria-label="Grupos" className={button} value={n>6?n:0} onChange={e=>{setAnswers(old=>({...old,door:""}));setN(+e.target.value)}}><option value={0} disabled>7+</option>{Array.from({length:14},(_,i)=><option key={i} value={i+7}>{i+7}</option>)}</select>
  <span className="text-sm">{p.duration} min · hasta las {hh(p.last)}</span></div>
  {picker("door")}
  <div className="my-3 grid gap-2 sm:grid-cols-3">{p.options.slice(0,3).map((c,i)=><div key={label(c.ids)} className={"rounded-xl p-3 "+(i?"bg-stone-100":"bg-emerald-50")}>

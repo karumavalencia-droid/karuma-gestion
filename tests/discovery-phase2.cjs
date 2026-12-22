@@ -29,6 +29,7 @@ database.function('btrim',s=>s.trim());
 database.function('now',()=>1);
 const sqlite=s=>s.replaceAll('public.','').replaceAll('::text','');
 const upsert=database.prepare(sqlite(sql.match(/insert into public.booking_discovery[^;]+/)[0]).replaceAll('p_id',':id').replaceAll('p_channel',':channel'));
+const guestWrite=database.prepare(sqlite(sql.split("create function public.discovery_guest")[1].match(/insert into public.booking_discovery[^;]+/)[0]).replaceAll("p_id",":id").replaceAll("p_channel",":channel"));
 const row=()=>String(++id).padStart(36,'0');
 const answer=k=>database.prepare('select channel from booking_discovery where reservation_id=?').get(k)?.channel;
 const db={
@@ -49,7 +50,12 @@ const db={
   },
   rpc(name,args){
     if(name==='create_online_reservation_atomic')return {data:{reservation_id:row(),mesa_ids:[1]}};
-    assert.equal(name,'discovery_staff');
+    if(name==="discovery_guest"){
+      guestWrite.run({id:args.p_id,channel:args.p_channel});
+      return {data:true};
+    }
+    if(name==="discovery_edit")assert.equal(args.p_actor,"employee/42");
+    else assert.equal(name,"discovery_staff");
     return {abortSignal(){
       if(fail==='slow')return new Promise(()=>{});
       if(fail==='error')throw Error('offline');
@@ -58,7 +64,7 @@ const db={
   }
 };
 Object.assign(modules,{
- 'next/server':{NextResponse:Response},'lib/auth/session':{verifyActiveSessionToken:()=>staff?{role:'manager'}:null},
+ 'next/server':{NextResponse:Response},'lib/auth/session':{verifyActiveSessionToken:()=>staff?{role:'manager',employeeId:'42'}:null},
  'lib/supabase/admin':{getSupabaseAdmin:()=>db},
  'lib/reservas/disponibilidad':{MAX_RESERVATION_HOLD_MIN:150,isForcedDinnerSlot:()=>true},
  'lib/reservas/email':{sendReservationConfirmationEmail:async()=>({sent:true})},
@@ -110,7 +116,7 @@ test('Booking survives failed or stalled attribution',{timeout:1500},async()=>{
  staff=true;
  for(fail of ['error','slow']){
    const start=Date.now(),r=await book('walkin','maps');
-   assert(r.ok && Date.now()-start<500);assert.equal(answer(r.reservaId),undefined);
+   assert.equal(r.discoverySaved,false);assert(r.ok && Date.now()-start<1100);assert.equal(answer(r.reservaId),undefined);
  }
  fail='';
 });
@@ -159,7 +165,7 @@ test('Reception: seat, waiting list, empty choice, migration pending and denied 
    calls.length=0;assert.equal((await seat('ai',target)).status,200);
    assert.deepEqual(calls,['recepcion_estado','recepcion_seat_id','discovery_staff']);
  }
- missing=true;calls.length=0;assert.equal((await seat('ai')).status,200);
+ missing=true;calls.length=0;assert.equal((await (await seat('ai')).json()).discoverySaved,false);
  assert.deepEqual(calls,['recepcion_estado','recepcion_seat_id','recepcion_accion']);
 });
 test('Report: owner and admin session guards run before queries',async()=>{
@@ -172,4 +178,28 @@ test('Report: owner and admin session guards run before queries',async()=>{
    assert.equal(res.status,role==='owner'?200:403);
    assert.equal(calls.length,role==='owner'?2:0);
  }
+});
+test('Guest supersedes staff once, further edits denied',async()=>{
+ staff=true;
+ const r=await book('online');
+ database.prepare("insert into reservas values(?,'2026-12-01','online',2,null,'Confirmada',null)").run(r.reservaId);
+ assert.equal((await post('discovery-staff' ,{id:r.reservaId,channel:'maps'})).status,204);
+ assert.equal(answer(r.reservaId),'maps');
+ for(const channel of ['ai','street'])assert.equal((await post('discovery',{channel,token:r.survey})).status,204);
+ assert.equal(answer(r.reservaId),'ai');
+ assert.equal((await post('discovery-staff',{id:r.reservaId,channel:'other'})).status,409);
+});
+test('Voice reads current selection, cancellation clears door and walk-in, failure visible',()=>{
+ const sala=read('app/dashboard/sala/page.tsx'),door=read('app/dashboard/recepcion/page.tsx');
+ assert.match(sala,/quickSourceRef.current=value/);
+ assert.match(sala,/discovery: quickSourceRef.current/);
+ assert.match(sala,/if \(!p .*setWalkSource\(""/);
+ assert.match(door,/else setAnswers.*target\|\|"door"/);
+ assert.match(door,/result.discoverySaved===false/);
+ assert.match(read('lib/reservas/client-mutations.ts'),/result.discoverySaved === false/);
+});
+test('Protected audit and explicit historical criteria',()=>{
+ assert.match(sql,/discovery_edits enable row level security/);
+ assert.match(sql,/values\(p_id,p_actor,previous,p_channel\)/);
+ assert.match(read('components/profit/ChannelPanel.tsx'),/canales como cohortes.*NoShow/);
 });

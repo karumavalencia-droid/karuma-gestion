@@ -23,6 +23,17 @@ export async function postReservaMutation(
 
 /** One explicit staff confirmation per server-detected table conflict. */
 export async function fetchStaffReservation(url: string, init: RequestInit): Promise<Response> {
+  const response = await submitWithConflict(url, init);
+  if (response.ok && url === "/api/reservas/crear") {
+    const result = await response.clone().json().catch(()=>null);
+    if (result?.ok && result.discoverySaved === false) {
+      window.alert("Reserva creada. No se guardó el origen. Revisa la reserva antes de corregirlo.");
+    }
+  }
+  return response;
+}
+
+async function submitWithConflict(url:string,init:RequestInit) {
   const initial = await fetch(url, init);
   if (initial.status !== 409 || typeof init.body !== "string") return initial;
   const result = await initial.clone().json().catch(() => null) as { requiereConfirmacion?: boolean; error?: string } | null;

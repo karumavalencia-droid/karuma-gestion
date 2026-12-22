@@ -206,6 +206,7 @@ export async function POST(req: NextRequest) {
     }
   }
 
+  let discoverySaved: boolean | undefined;
   let reservaId = reusedReserva?.id ?? "";
   if (!reusedReserva && origen === "online" && !isTableBlock) {
     const { data, error } = await supabase.rpc("create_online_reservation_atomic", {
@@ -253,7 +254,7 @@ export async function POST(req: NextRequest) {
     }
     reservaId = reserva.id;
     if (!isTableBlock && body.discovery !== undefined) {
-      await saveDiscovery(supabase, reservaId, body.discovery);
+      discoverySaved = await saveDiscovery(supabase, reservaId, body.discovery);
     }
   }
 
@@ -321,6 +322,7 @@ export async function POST(req: NextRequest) {
     ok: true,
     reservaId,
     mesaIds,
+    discoverySaved,
     survey: origen === "online" && !reusedReserva ? surveyToken(reservaId) : undefined,
     duplicate: Boolean(reusedReserva),
     emailSent: emailResult.sent,

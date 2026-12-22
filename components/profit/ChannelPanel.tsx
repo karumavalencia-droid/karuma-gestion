@@ -42,6 +42,7 @@ export function ChannelPanel({month}:{month:string}){
   {message && <p role="alert">{message}</p>}
   {data ? <>
     {data.discovery ? <DiscoveryReport data={data.discovery} names={names} eur={eur}/> : <p>Desglose de origen no disponible.</p>}
+    <p className="rounded-lg bg-amber-50 p-3">Criterio histórico de los informes siguientes. El informe de canales puede incluir bloqueos como reservas. Tanto canales como cohortes cuentan las ausencias (NoShow) con hora de entrada registrada como visitas, incluso para ventas y repetición. A y B excluyen bloqueos y no cuentan esas visitas ni sus ventas.</p>
     <p>{data.tickets} tickets importados · {eur(data.receiptCents)} de {eur(data.sales)} en cierres · Vinculado {eur(total)} · Diferencia con cierres {eur(data.sales==null?null:data.sales-total)}</p>
     <div className="overflow-auto"><table className="w-full whitespace-nowrap text-right [&_td]:p-2 [&_th]:p-2">
       <thead><tr>{["Canal","Reservas¹","Sentadas","Vinculadas","Venta neta","Repetidas","Venta repetida","Gasto parcial o total","Primeras pagadas","Coste / primera²"].map(h=><th key={h}>{h}</th>)}</tr></thead>

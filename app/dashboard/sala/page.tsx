@@ -124,10 +124,11 @@ export default function SalaPage() {
   const noShow = (r: ReservaLocal) => { if (window.confirm(`¿${r.nombre} (${r.hora}) no ha venido?`)) void mutar(() => updateEstado(r.id, "no-show"), r.origen ? "/api/reservas/actualizar-estado" : null, { id: r.id, estado: "no-show" }, "Marcado como no show"); };
 
   const [walkSource,setWalkSource] = useState("");
+  useEffect(()=>{setWalkSource("");},[fecha,modo,vista]);
   async function walkInEn(m: MesaLocal) {
     const p = window.prompt(`Walk-in en ${m.id} (${m.capacidad} plazas). ¿Cuántas personas?`, String(Math.min(2, m.capacidad)));
     const personas = Number(p);
-    if (!p || !(personas >= 1)) return;
+    if (!p || !(personas >= 1)) { setWalkSource(""); return; }
     const hora = nowHora();
     const servicio = servicioParaHora(hora);
     const res = await fetchStaffReservation("/api/reservas/crear", {
@@ -225,7 +226,7 @@ export default function SalaPage() {
 
           {/* Plano o cronograma */}
           <div className="min-w-0 rounded-2xl bg-gray-50 p-1.5 sm:p-2">
-            {modo === "plano" && <DiscoveryPicker value={walkSource} change={setWalkSource} />}
+            {modo === "plano" && <DiscoveryPicker title="Walk-in · Plano" value={walkSource} change={setWalkSource} />}
             {modo === "plano"
               ? <Plano mesas={mesas} delDia={delDia} vista={vista} hoy={fecha === restaurantDate()} onLibre={walkInEn} onSentar={sentar} onLiberar={liberar} />
               : <Cronograma mesas={loadMesas()} delDia={delDia} vista={vista} hoy={fecha === restaurantDate()} />}
@@ -388,7 +389,13 @@ function QuickBar({ fecha, onDone, aviso }: { fecha: string; onDone: (fecha?: st
   useEffect(() => { textoRef.current = texto; }, [texto]);
   const micOk = typeof window !== "undefined" && !!((window as unknown as { SpeechRecognition?: unknown; webkitSpeechRecognition?: unknown }).SpeechRecognition || (window as unknown as { webkitSpeechRecognition?: unknown }).webkitSpeechRecognition);
 
-  const [quickSource,setQuickSource] = useState("");
+  const [quickSource,displaySource] = useState("");
+  const quickSourceRef = useRef("");
+  function setQuickSource(value:string) {
+    quickSourceRef.current=value;
+    displaySource(value);
+  }
+  useEffect(()=>{setQuickSource("");},[fecha]);
   async function enviar(txt = texto) {
     if (rec.current) { enviarTrasMic.current = true; rec.current.stop(); return; }
     setLibres([]);
@@ -402,7 +409,7 @@ function QuickBar({ fecha, onDone, aviso }: { fecha: string; onDone: (fecha?: st
     try {
       const r = await fetchStaffReservation("/api/reservas/crear", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ fecha: fechaR, hora: p.time, servicio, personas: p.party, nombre: p.name, telefono: p.phone, notas: "", origen: "telefono", discovery: quickSource || undefined, ...(p.durationMin ? { duracionMin: p.durationMin } : {}) }),
+        body: JSON.stringify({ fecha: fechaR, hora: p.time, servicio, personas: p.party, nombre: p.name, telefono: p.phone, notas: "", origen: "telefono", discovery: quickSourceRef.current || undefined, ...(p.durationMin ? { duracionMin: p.durationMin } : {}) }),
       });
       const j = await r.json().catch(() => ({})) as { ok?: boolean; error?: string; reservaId?: string; mesaIds?: number[] };
       if (!r.ok || !j.ok) {
@@ -453,9 +460,9 @@ function QuickBar({ fecha, onDone, aviso }: { fecha: string; onDone: (fecha?: st
 
   return (
     <form onSubmit={(e) => { e.preventDefault(); void enviar(); }}>
-      <DiscoveryPicker value={quickSource} change={setQuickSource} />
+      <DiscoveryPicker title="Reserva rápida · Voz o texto" value={quickSource} change={setQuickSource} />
       <div className="flex flex-wrap gap-2">
-        <input value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Reserva rápida: escribe todo seguido, en cualquier orden. Ej.: Ana 612345678 4 pers mañana 20:30"
+        <input value={texto} onChange={(e) => {setTexto(e.target.value);if(!e.target.value.trim())setQuickSource("");}} placeholder="Reserva rápida: escribe todo seguido, en cualquier orden. Ej.: Ana 612345678 4 pers mañana 20:30"
           className="w-full rounded-2xl border-2 sm:w-auto sm:min-w-[260px] sm:flex-1 border-gray-200 bg-white px-4 py-3 text-base text-gray-900 placeholder:text-gray-400 focus:border-karuma-400 focus:outline-none" />
         {micOk && <>
           <button type="button" onClick={() => mic("zh-CN")} className={`flex-1 rounded-2xl border-2 px-3 py-3 font-bold sm:flex-none ${escuchando === "zh-CN" ? "border-karuma-600 bg-karuma-600 text-white" : "border-gray-200 bg-white text-gray-700"}`}><Mic className="mr-1 inline h-4 w-4" />{escuchando === "zh-CN" ? "■" : "Chino"}</button>

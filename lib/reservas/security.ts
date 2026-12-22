@@ -45,10 +45,14 @@ export function canManageReservations(user: SessionUser | null): boolean {
 }
 
 export async function isReservationStaffRequest(request: NextRequest): Promise<boolean> {
+  return Boolean(await reservationStaff(request));
+}
+
+export async function reservationStaff(request: NextRequest) {
   const user = await verifyActiveSessionToken(
     request.cookies.get(SESSION_COOKIE_NAME)?.value,
   );
-  return canManageReservations(user);
+  return canManageReservations(user) ? user : null;
 }
 
 export function reservationCreationNeedsStaff(input: {

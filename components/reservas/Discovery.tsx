@@ -2,9 +2,9 @@
 import { useState } from "react";
 import { answers } from "@/lib/marketing/discovery";
 
-export function DiscoveryPicker({value, change}:{value:string; change:(key:string)=>void}) {
+export function DiscoveryPicker({value, change,title}:{title?:string;value:string; change:(key:string)=>void}) {
   return <fieldset style={{minWidth:0, width:"100%", margin:"8px 0", padding:0, border:0}}>
-    <legend style={{fontSize:13,fontWeight:600,marginBottom:6}}>¿Cómo nos conociste? · Opcional</legend>
+    <legend style={{fontSize:13,fontWeight:600,marginBottom:6}}>{title && title+" · "}¿Cómo nos conociste? · Opcional</legend>
     <div style={{display:"flex",gap:6,overflowX:"auto",padding:"2px 2px 6px"}}>
       {Object.entries(answers).map(([key,label]) =>
         <button type="button" key={key} aria-pressed={key===value} onClick={()=>change(key===value?"":key)}
@@ -12,6 +12,7 @@ export function DiscoveryPicker({value, change}:{value:string; change:(key:strin
             lineHeight:"17px",fontSize:14,border:"1px solid #94a3b8",borderRadius:12,
             color:key===value?"white":"#1c3030",background:key===value?"#11655b":"white"}}>{label}</button>)}
     </div>
+    {value && title && <button type="button" className="min-h-11 underline" onClick={()=>change("")}>Nuevo cliente · Borrar selección</button>}
   </fieldset>;
 }
 

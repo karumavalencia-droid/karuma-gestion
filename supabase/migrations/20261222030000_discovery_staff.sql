@@ -14,6 +14,43 @@ begin
  return found;
 end $$;
 
+-- Guest retries are idempotent. Only a staff response may be replaced.
+create function public.discovery_guest(p_id uuid,p_channel text) returns boolean
+language plpgsql security definer set search_path='' as $$
+begin
+ insert into public.booking_discovery as d(reservation_id,channel,answered_by)
+ values(p_id,p_channel,'guest')
+ on conflict(reservation_id) do update set channel=excluded.channel,answered_by='guest',recorded_at=now()
+ where d.answered_by='staff';
+ return true;
+end $$;
+
+create table public.discovery_edits (
+ reservation_id uuid not null references public.reservas(id) on delete cascade,
+ changed_at timestamptz not null default clock_timestamp(),
+ actor_id text not null,
+ old_channel text,
+ new_channel text not null
+);
+alter table public.discovery_edits enable row level security;
+revoke all on public.discovery_edits from public,anon,authenticated;
+
+create function public.discovery_edit(p_id uuid,p_channel text,p_actor text) returns boolean
+language plpgsql security definer set search_path='' as $$
+declare previous text;
+begin
+ if nullif(btrim(p_actor),'') is null then return false; end if;
+ perform 1 from public.reservas where id=p_id for update;
+ if not found then return false; end if;
+ select channel into previous from public.booking_discovery where reservation_id=p_id for update;
+ if not public.discovery_staff(p_id,p_channel) then return false; end if;
+ if previous is distinct from p_channel then
+   insert into public.discovery_edits(reservation_id,actor_id,old_channel,new_channel)
+   values(p_id,p_actor,previous,p_channel);
+ end if;
+ return true;
+end $$;
+
 -- Same seat checks as recepcion_accion, returning the inserted id without matching by time/table.
 create function public.recepcion_seat_id(s text,target uuid,ids int[],pax int,revision text)
 returns uuid language plpgsql security invoker set search_path=public,pg_temp as $$
@@ -71,8 +108,8 @@ select jsonb_build_object('answers',coalesce((select jsonb_agg(a) from answers a
  'clicks',coalesce((select jsonb_agg(c order by ch,detail,ai_platform,traffic_type) from combined c),'[]'::jsonb))
 $$;
 
-revoke all on function public.discovery_staff(uuid,text), public.discovery_month(date,date),
+revoke all on function public.discovery_guest(uuid,text), public.discovery_edit(uuid,text,text), public.discovery_staff(uuid,text), public.discovery_month(date,date),
  public.recepcion_seat_id(text,uuid,int[],int,text) from public,anon,authenticated;
-grant execute on function public.discovery_staff(uuid,text), public.discovery_month(date,date),
+grant execute on function public.discovery_guest(uuid,text), public.discovery_edit(uuid,text,text), public.discovery_staff(uuid,text), public.discovery_month(date,date),
  public.recepcion_seat_id(text,uuid,int[],int,text) to service_role;
 commit;

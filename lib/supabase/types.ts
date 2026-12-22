@@ -1145,6 +1145,8 @@ export type Database = {
     };
     Views: Record<string, never>;
     Functions: {
+      discovery_guest: { Args: { p_id: string; p_channel: string }; Returns: boolean };
+      discovery_edit: { Args: { p_id: string; p_channel: string; p_actor:string }; Returns: boolean };
       discovery_staff: { Args: { p_id: string; p_channel: string }; Returns: boolean };
       discovery_month: { Args: { p_start: string; p_end: string }; Returns: unknown };
       recepcion_seat_id: { Args: { s: string; target: string | null; ids: number[]; pax: number; revision: string }; Returns: string | null };

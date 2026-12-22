@@ -31,14 +31,14 @@ async function dispatch(req:NextRequest){
    const seat=await db.rpc("recepcion_seat_id",{s,target,ids,pax,revision:board.version});
    if(!seat.error){
      if(!seat.data)return reply(null,409);
-     await saveDiscovery(db,seat.data,body.discovery);
-     return reply({ok:true});
+     const discoverySaved=await saveDiscovery(db,seat.data,body.discovery);
+     return reply({ok:true,discoverySaved});
    }
    // Only retry when the function itself is missing, never on an ambiguous insert.
    if(!["PGRST202","42883"].includes(seat.error.code))return reply(null,503);
  }
  const result=await db.rpc("recepcion_accion" as never,{s,action,target,stage,ids,pax,revision:board.version} as never);
- return result.error?reply(null,503):result.data?reply({ok:true}):reply(null,409);
+ return result.error?reply(null,503):result.data?reply({ok:true,discoverySaved:action==="seat" && body.discovery!==undefined?false:undefined}):reply(null,409);
 }
 export const GET=dispatch;
 export const POST=dispatch;
