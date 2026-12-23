@@ -1299,9 +1299,10 @@ ${tabletRules("")}
                 <p className={`mesa-card-number text-2xl font-black ${occupied ? "text-white" : "text-gray-900"}`}>T{m.numero}</p>
                 {/* Make the following party readable without opening the card. */}
                 {nextGuest && (
-                  <span className={`mesa-card-next mt-1 block w-fit max-w-full rounded-lg px-1.5 py-0.5 text-sm font-bold tabular-nums ${occupied ? "bg-white text-emerald-950" : "bg-emerald-50 text-emerald-950 ring-1 ring-emerald-300"}`}
+                  <span className={`mesa-card-next mt-1 flex items-baseline gap-1 w-fit max-w-full rounded-lg px-1.5 py-0.5 text-sm font-bold tabular-nums ${occupied ? "bg-white text-emerald-950" : "bg-emerald-50 text-emerald-950 ring-1 ring-emerald-300"}`}
                     title={followUps.filter((a) => !isTableBlockReservation(a)).map((a) => `${a.nombre} · ${a.hora} · ${a.personas} pers.`).join(" / ")}>
-                    <span className="whitespace-nowrap">Sig. {nextGuest.hora}</span>{" "}
+                    <span className="min-w-0 truncate">{nextGuest.nombre?.trim() || "Sin nombre"}</span>
+                    <span className="shrink-0 whitespace-nowrap">{nextGuest.hora}</span>
                     <strong className="whitespace-nowrap">{nextGuest.personas}p</strong>
                   </span>
                 )}
