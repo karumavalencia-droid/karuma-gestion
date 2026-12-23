@@ -55,7 +55,6 @@ export default function DashboardPage() {
 
   const todayStr = new Date().toISOString().split("T")[0];
   const yesterdayStr = new Date(Date.now() - 86400000).toISOString().split("T")[0];
-  const thisMonth = todayStr.slice(0, 7);
 
   const [bookings, setBookings] = useState<ReturnType<typeof summarizeBookings> | null>(null);
   const refreshBookings = useCallback(async () => {
