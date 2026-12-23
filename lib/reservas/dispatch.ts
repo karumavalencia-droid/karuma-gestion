@@ -11,7 +11,7 @@ export const clock=(iso:string)=>minutes(madrid.format(new Date(iso)));
 export const label=(ids:number[])=>ids.map(id=>"T"+id).join(" + ");
 export type Choice={ids:number[];at:number;next:number;waste:number;ready:boolean};
 type Span={from:number;to:number};
-function groups(tables:Table[]){
+export function groups(tables:Table[]){
  const sets=new Map<string,Table[]>();
  function visit(group:Table[]){
    const key=group.map(t=>t.id).sort((a,b)=>a-b).join(",");
@@ -64,7 +64,7 @@ export function plan(b:Board,party:number){
    const predicted=due?now+10:end;
    if(predicted)spans.push({from:0,to:predicted});
    const risk=conflict||due||!!(next&&predicted&&predicted>minutes(next.time));
-   return {...t,current,bill,next,source,spans,risk,due,conflict,ongoing,predicted,seated};
+   return {...t,current,bill,next,source,spans,end,risk,due,conflict,ongoing,predicted,seated};
  });
  const combos=groups(cards.filter(t=>!t.conflict)).map(group=>group.map(t=>cards.find(c=>c.id===t.id)!));
  const choices=(n:number)=>{

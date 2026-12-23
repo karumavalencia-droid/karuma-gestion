@@ -968,6 +968,7 @@ export default function MesaViewPage() {
             }}
           />
           <div className="flex justify-around gap-2 p-4 text-sm underline">
+            <Link href="/dashboard/frente">Frente (nuevo)</Link>
             <Link href="/dashboard/recepcion">Recepción</Link>
             <Link href="/dashboard/sala">Sala</Link>
             <Link href="/dashboard/hoy">Hoy</Link>

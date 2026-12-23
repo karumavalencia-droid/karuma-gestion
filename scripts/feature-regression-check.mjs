@@ -79,6 +79,7 @@ const INTENTIONALLY_UNLINKED = {
   "/dashboard/kankyo": "redirección a /compras/kanyo",
   "/dashboard/yongxing": "redirección a /compras/yongxing",
   "/dashboard/recepcion": "Mesas → Lista → Recepción",
+  "/dashboard/frente": "Mesas → Lista → Recepción",
   "/dashboard/hoy": "subnav Reservas",
   "/dashboard/sala": "subnav Reservas (recepción)",
   "/dashboard/mesa-view": "subnav Reservas",
