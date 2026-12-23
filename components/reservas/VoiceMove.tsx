@@ -128,7 +128,7 @@ export function VoiceMove({rows,day,onPick}:{rows:ReservaLocal[];day:string;onPi
       say("核对日期、餐段和桌号 · Revisa fecha, turno y mesas");return;
     }
     if(h.suggested)say("根据偏好建议 · Sugerencia según preferencias");
-    setHint({from:h.from,to:h.to,reason:String(h.reason||"").slice(0,100)});
+    setHint({from:h.from,to:h.to,reason:String(h.reason||"").trim().toLowerCase()===cmd.trim().toLowerCase()?"":String(h.reason||"").slice(0,100)});
   }
   return <div className="shrink-0 no-print">
     <button className="rounded-lg bg-teal-700 px-3 py-2 text-sm font-bold text-white" onClick={()=>{reset();edit("");setPast(readHints());show(true);}}>🎙 换桌 · Voz</button>
@@ -144,16 +144,17 @@ export function VoiceMove({rows,day,onPick}:{rows:ReservaLocal[];day:string;onPi
           </div>}
         <textarea ref={box} className="w-full rounded-lg border p-2 text-base" maxLength={400} value={cmd} placeholder="12桌换到17桌，因为客人想靠窗 / Mesa 12 a 17 porque prefieren ventana" onChange={e=>{reset();edit(e.target.value);}}/>
         <label className="block"><input type="checkbox" checked={ai} onChange={e=>{reset();setAI(e.target.checked);}}/> AI · 将文字和偏好发给 OpenAI，请勿说个人信息 · Enviar texto y preferencias sin datos personales a OpenAI</label>
-        <button disabled={active||busy||!cmd.trim()} className="rounded-lg bg-black p-3 text-white" onClick={parse}>{busy?"…":"查看方案 · Ver propuesta"}</button>
+        <button disabled={active||busy||!cmd.trim()} className="block rounded-lg bg-black p-3 text-white" onClick={parse}>{busy?"…":"查看方案 · Ver propuesta"}</button>
         
         {hint && <>
-          <strong>T{hint.from} → T{hint.to} · 选择客人 / Elige reserva</strong>
-          <input className="w-full rounded-lg border p-2" placeholder="原因 / Motivo" value={hint.reason} maxLength={100} onChange={e=>setHint({...hint,reason:e.target.value})}/>
-          <label className="block"><input type="checkbox" checked={save} onChange={e=>remember(e.target.checked)}/> 成功后在此设备记住原因 · Recordar en este dispositivo</label>
+          <p className="font-bold">T{hint.from} → T{hint.to} · 尚未换桌 / Pendiente de confirmar</p>
+          <input className="w-full rounded-lg border p-2" placeholder="换桌原因（可选） / Motivo opcional" value={hint.reason} maxLength={100} onChange={e=>setHint({...hint,reason:e.target.value})}/>
+          <label className="block"><input type="checkbox" checked={save} onChange={e=>remember(e.target.checked)}/> 只保存偏好，换桌请点下方按钮 · Recordar motivo en este dispositivo</label>
           {rows.filter(r=>r.mesaIds.includes("T"+hint.from)).sort((a,b)=>a.hora.localeCompare(b.hora)).map(r=>{
             const target=mesasDisponiblesParaCambio(r.id).find(m=>m.numero===hint.to);
-            const ok=target && target.capacidad>=r.personas && r.mesaIds.length===1;
-            return <button key={r.id} disabled={!ok} className="block w-full rounded-lg bg-emerald-100 p-3 disabled:opacity-50" onClick={()=>{if(target){show(false);onPick(r,target.id,save&&hint.reason.trim()?hint:null);}}}>{r.hora} · {r.nombre} · {r.personas} pax → T{hint.to} {!ok&&"· 请手动检查 / Revisar"}</button>;
+            const problem=r.mesaIds.length!==1?"涉及拼桌，请手动换桌 · Mesas unidas":!target?"目标桌不可选 · Mesa no disponible":target.capacidad<r.personas?"座位不足 · Capacidad insuficiente":"";
+            const ok=!problem;
+            return <button key={r.id} disabled={!ok} className="block w-full rounded-xl bg-teal-700 p-3 font-bold text-white disabled:bg-amber-100 disabled:text-amber-900" onClick={()=>{if(target){show(false);onPick(r,target.id,save&&hint.reason.trim()?hint:null);}}}>{r.hora} · {r.nombre} · {r.personas} pax → T{hint.to} <span className="block mt-1">{problem||"下一步 · Revisar cambio →"}</span></button>;
           })}
         </>}
         {!!past.length&&<details><summary>偏好 · Preferencias ({past.length})</summary>{past.map((h,i)=><p key={i}>T{h.from} → T{h.to} · {h.reason}</p>)}<button onClick={()=>{localStorage.removeItem(hintKey);setPast([]);reset();}}>清除 · Borrar</button></details>}
