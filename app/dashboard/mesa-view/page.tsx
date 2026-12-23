@@ -1,4 +1,5 @@
 "use client";
+import { VoiceMove, type MoveHint, hintKey, readHints } from "@/components/reservas/VoiceMove";
 
 import { PosStrip } from "@/components/reservas/PosStrip";
 import { CancelledBookings, useGuestHistory } from "@/components/reservas/GuestHistory";
@@ -306,6 +307,7 @@ export default function MesaViewPage() {
   const [seatError, setSeatError]     = useState("");
 
   // Move occupied party to another available table
+  const [moveMemory,setMoveMemory]=useState<MoveHint|null>(null);
   const [moveReserva, setMoveReserva] = useState<ReservaLocal | null>(null);
   const [moveMesaIds, setMoveMesaIds] = useState<string[]>([]);
   const [moveError, setMoveError]     = useState("");
@@ -822,6 +824,7 @@ export default function MesaViewPage() {
 
   // ── Cambiar mesa ─────────────────────────────────────────────────────────────
   function openMove(r: ReservaLocal) {
+    setMoveMemory(null);
     setMoveReserva(r);
     setMoveMesaIds([]);
     setMoveError("");
@@ -850,6 +853,11 @@ export default function MesaViewPage() {
       }
       void reload();
     }
+    if(moveMemory && moveMesaIds.length===1 && moveMesaIds[0]==="T"+moveMemory.to){
+      try { localStorage.setItem(hintKey,JSON.stringify([moveMemory,...readHints()].slice(0,8))); }
+      catch { window.alert("换桌成功，但无法保存偏好 · Mesa cambiada sin guardar preferencia"); }
+    }
+    setMoveMemory(null);
     const destino = mesaLabel(moveMesaIds);
     setMoveReserva(null); setSel(null); showToast(`Cliente trasladado a ${destino}`);
   }
@@ -927,6 +935,9 @@ export default function MesaViewPage() {
   const lista = reservas.filter(r => r.fecha === fecha && getReservationService(r) === servicio &&
     isActiveReservation(r.estado) && !isTableBlockReservation(r))
     .sort((a, b) => arrivalGroup(a) - arrivalGroup(b) || a.hora.localeCompare(b.hora));
+  const voiceButton = <VoiceMove key={fecha+servicio} day={fecha+" · "+servicio}
+    rows={reservas.filter(r=>r.fecha===fecha && getReservationService(r)===servicio && canMoveLocalReservation(r))}
+    onPick={(r,id,h)=>{openMove(r);setMoveMesaIds([id]);setMoveMemory(h);}} />;
   const listaButton = (
     <button type="button" popoverTarget="lista-turno"
       className="shrink-0 rounded-lg bg-gray-900 px-3 py-2 text-sm font-bold text-white">
@@ -960,7 +971,7 @@ ${tabletRules("")}
       <div className="mesa-page-inner mx-auto max-w-5xl">
         <div className="mesa-tablet-hide">
           <div className="flex items-start gap-2">
-            {listaButton}
+            {listaButton} {voiceButton}
             <div className="min-w-0 flex-1"><ReservasNav /></div>
           </div>
         </div>
@@ -1052,7 +1063,7 @@ ${tabletRules("")}
 
         {/* Vista compacta para tablet: controles esenciales + las 21 mesas */}
         <div className="mesa-tablet-toolbar mb-2 hidden shrink-0 flex-wrap items-center gap-2 rounded-2xl border border-white/80 bg-white p-2.5 shadow-sm">
-          {listaButton}
+          {listaButton} {voiceButton}
           <div className="mr-auto min-w-[8rem]">
             <p className="text-base font-black leading-tight text-gray-900">Plano de mesas</p>
             <p className="truncate text-[11px] font-medium text-gray-500">{fechaLarga(fecha)} · Vista a las {horaPlano}</p>
@@ -1860,10 +1871,10 @@ ${tabletRules("")}
                 <div>
                   <h2 className="text-lg font-black text-gray-900">Cambiar de mesa</h2>
                   <p className="text-sm text-gray-500">
-                    {moveReserva.nombre} · {moveReserva.personas} personas
+                    {moveReserva.fecha} · {moveReserva.hora} · {moveReserva.nombre} · {moveReserva.personas} personas
                   </p>
                   <p className="mt-1 text-xs font-semibold text-emerald-800">
-                    Mesa actual: {mesaLabel(moveReserva.mesaIds)}
+                    Mesa actual: {mesaLabel(moveReserva.mesaIds)} → {mesaLabel(moveMesaIds)}
                   </p>
                 </div>
                 <button onClick={() => setMoveReserva(null)} className="rounded-lg p-2 text-gray-400 hover:bg-gray-100">
