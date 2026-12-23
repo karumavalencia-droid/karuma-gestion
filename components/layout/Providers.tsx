@@ -14,6 +14,10 @@ function AppShell({ children }: { children: React.ReactNode }) {
   if (["/", "/web", "/en", "/it", "/fr", "/carta", "/grupos", "/restaurante", "/contacto", "/privacidad", "/play"].includes(pathname) || pathname.startsWith("/kiosk") || pathname.startsWith("/reservas")) {
     return <>{children}</>;
   }
+  // /panel trae su propio menú (panel de reservas) y /tablet va a pantalla completa.
+  if (pathname === "/tablet" || pathname.startsWith("/panel")) {
+    return <>{children}</>;
+  }
   return (
     <SidebarLayout>
       <CorreoObligatorio />
