@@ -987,11 +987,12 @@ ${tabletRules("")}
                   <span>{r.mesaIds.length ? mesaLabel(r.mesaIds) : "Sin mesa"}</span>
                 </span>
                 <span className="block break-words">{r.nombre} · {r.estado}</span>
+                {guestBadge(r)}
                 {guestBadge(r, "details")}
               </button>
             );
           })}
-          <CancelledBookings details={r => guestBadge(r, "details")}
+          <CancelledBookings details={r => <>{guestBadge(r, true)}{guestBadge(r, "details")}</>}
             rows={reservas.filter(r => r.fecha === fecha)}
             service={servicio}
             onEdit={r => {
@@ -1336,7 +1337,6 @@ ${tabletRules("")}
                       </div>
                     : <p className="mesa-card-detail mesa-card-detail-meta mt-2 text-sm text-gray-400">{fecha === hoy() ? "+ Walk-In · Reservar" : "+ Reservar · Bloquear"}</p>
                 )}
-                {shownReserva && guestBadge(shownReserva, true)}
                 {showBlock && (
                   <p className={`mt-1 text-xs font-semibold ${occupied ? "text-white" : "text-rose-900"}`}>
                     Próx. bloqueo · {nextBlock.hora}
@@ -1405,7 +1405,7 @@ ${tabletRules("")}
                         className={`flex w-full items-center justify-between rounded-lg bg-white px-2.5 py-2 text-sm transition-all ${actual ? "ring-2 ring-karuma-400" : "border border-gray-100 hover:bg-gray-50"}`}>
                         <div className="flex min-w-0 items-center gap-2">
                           <span className="font-black text-gray-900">{a.hora}</span>
-                          <span className="truncate text-gray-600">{a.nombre}</span>{guestBadge(a, true)}
+                          <span className="truncate text-gray-600">{a.nombre}</span>
                         </div>
                         <span className="shrink-0 text-xs text-gray-400">
                           {isTableBlockReservation(a) ? "Bloqueo" : `${a.personas}p`} · {ESTADO_CORTO[a.estado] ?? a.estado}
@@ -1428,7 +1428,7 @@ ${tabletRules("")}
                 <div className={`rounded-xl p-4 space-y-2 text-sm ${focusOcc ? "bg-emerald-700 text-white" : focusBlock ? "bg-rose-100 text-rose-950" : "bg-emerald-100"}`}>
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className={focusOcc ? "text-emerald-100" : focusBlock ? "text-rose-600" : "text-gray-500"}>{focusBlock ? "Tipo" : "Cliente"}</span>
-                    <span className="min-w-0 flex-1 break-words font-semibold">{focusBlock ? "Bloqueo mesa" : focusR.nombre}</span> {guestBadge(focusR)}
+                    <span className="min-w-0 flex-1 break-words font-semibold">{focusBlock ? "Bloqueo mesa" : focusR.nombre}</span>
                   </div>
                   <div className="flex justify-between"><span className={focusOcc ? "text-emerald-100" : focusBlock ? "text-rose-600" : "text-gray-500"}>{focusR.estado === "walkin" ? "Sentado a las" : "Hora"}</span><span className="font-semibold">{focusR.hora}</span></div>
                   {focusBlock ? (
