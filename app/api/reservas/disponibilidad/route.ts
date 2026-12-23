@@ -65,10 +65,13 @@ export async function GET(req: NextRequest) {
   }
 
   if (fecha === "2026-12-24" && servicio === "cena") {
-    const open = personas === 2 && configData.reservas_online_activas && configData.duracion_1_2_min === 90 &&
+    const pair = personas === 2;
+    const end = pair ? "21:00" : "21:30";
+    const open = configData.reservas_online_activas &&
+      (pair ? configData.duracion_1_2_min === 90 : [3,4].includes(personas) && configData.duracion_3_4_min === 120) &&
       cierres?.length === 1 && cierres[0].servicio === "cena" && cierres[0].motivo === "Solo 2 personas de 19:30 a 21:00 · mesas 2 y 6" &&
       Date.now() <= Date.parse("2026-12-24T19:00:00+01:00") && reservas &&
-      [2,6].some(id=>mesas.some(m=>m.id===id && m.capacidad===2) && !reservas.some(r=>r.estado!=="Cancelada" && r.mesa_ids?.includes(id) && r.hora_inicio >= "17:00" && r.hora_inicio < "21:00"));
+      (pair ? [2,6] : [15,16,17]).some(id=>mesas.some(m=>m.id===id && m.capacidad===(pair ? 2 : 4)) && !reservas.some(r=>r.estado!=="Cancelada" && r.mesa_ids?.includes(id) && r.hora_inicio >= "17:00" && r.hora_inicio < end));
     return NextResponse.json({slots:open ? [{hora:"19:30",disponible:true}] : [],cerrado:!open});
   }
 

@@ -254,6 +254,8 @@ function Booking() {
   const [fecha, setFecha] = useState("");
   const [servicio, setServicio] = useState<Servicio | null>(null);
   const [hora, setHora] = useState("");
+  const dinnerEnd = personas === 2 ? "21:00" : "21:30";
+  const dinnerLength = personas === 2 ? "1 h 30 min" : "2 h";
   const [acceptedTime,setAcceptedTime] = useState(false);
   const limitedDinner = fecha === "2026-12-24" && servicio === "cena";
   const [slots, setSlots] = useState<{ hora: string; disponible: boolean; servicio: Servicio }[]>([]);
@@ -972,7 +974,7 @@ function Booking() {
                         <span className="text-stone-400" style={{ fontFamily: KANJI }} aria-hidden>{sv === "comida" ? "昼" : "夜"}</span>
                         {sv === "comida" ? "Comida" : "Cena"}
                       </p>
-                      {fecha === "2026-12-24" && sv === "cena" && <p className="mb-3 font-semibold">Mesa para 2 · Turno único de 19:30 a 21:00. Tiempo máximo de mesa de 1 hora y 30 minutos. La mesa debe quedar libre a las 21:00.</p>}
+                      {fecha === "2026-12-24" && sv === "cena" && <p className="mb-3 font-semibold">Mesa para {personas} · 19:30–{dinnerEnd} ({dinnerLength} máximo). La mesa debe quedar libre a las {dinnerEnd}.</p>}
                       <div className="grid grid-cols-3 gap-2.5">
                         {libres.map((x) => (
                           <button
@@ -1065,7 +1067,7 @@ function Booking() {
               </p>
             )}
 
-            {limitedDinner && <label className="mt-4 block rounded-xl bg-amber-100 p-4 font-semibold text-stone-900"><input type="checkbox" checked={acceptedTime} onChange={e=>setAcceptedTime(e.target.checked)} /> Acepto el turno para 2 personas de 19:30 a 21:00 (máximo 1 h 30 min). Dejaremos la mesa libre a las 21:00, aunque lleguemos tarde.</label>}
+            {limitedDinner && <label className="mt-4 block rounded-xl bg-amber-100 p-4 font-semibold text-stone-900"><input type="checkbox" checked={acceptedTime} onChange={e=>setAcceptedTime(e.target.checked)} /> Acepto el turno de 19:30 a {dinnerEnd} (máximo {dinnerLength}). Dejaremos la mesa libre a las {dinnerEnd}, aunque lleguemos tarde.</label>}
             <button
               onClick={confirmarReserva}
               disabled={(limitedDinner && !acceptedTime) || !nombre.trim() || !telefono.trim() || !email.trim() || enviando}
