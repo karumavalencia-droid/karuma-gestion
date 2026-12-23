@@ -254,6 +254,8 @@ function Booking() {
   const [fecha, setFecha] = useState("");
   const [servicio, setServicio] = useState<Servicio | null>(null);
   const [hora, setHora] = useState("");
+  const [acceptedTime,setAcceptedTime] = useState(false);
+  const limitedDinner = fecha === "2026-12-24" && servicio === "cena";
   const [slots, setSlots] = useState<{ hora: string; disponible: boolean; servicio: Servicio }[]>([]);
   const [loadingSlots, setLoadingSlots] = useState(false);
   const [nombre, setNombre] = useState("");
@@ -402,7 +404,7 @@ function Booking() {
       const res = await fetch("/api/reservas/crear", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ nombre, telefono, email: email.trim(), personas, fecha, hora, servicio, notas, bookingSource: bookingOrigin(), bookingDetail: bookingDetail(), origen: "online" }),
+        body: JSON.stringify({ acceptedTime, nombre, telefono, email: email.trim(), personas, fecha, hora, servicio, notas, bookingSource: bookingOrigin(), bookingDetail: bookingDetail(), origen: "online" }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Error al reservar");
@@ -970,11 +972,12 @@ function Booking() {
                         <span className="text-stone-400" style={{ fontFamily: KANJI }} aria-hidden>{sv === "comida" ? "昼" : "夜"}</span>
                         {sv === "comida" ? "Comida" : "Cena"}
                       </p>
+                      {fecha === "2026-12-24" && sv === "cena" && <p className="mb-3 font-semibold">Mesa para 2 · Turno único de 19:00 a 20:30. Tiempo máximo de mesa de 1 hora y 30 minutos. La mesa debe quedar libre a las 20:30.</p>}
                       <div className="grid grid-cols-3 gap-2.5">
                         {libres.map((x) => (
                           <button
                             key={`${sv}-${x.hora}`}
-                            onClick={() => { setServicio(sv); setHora(x.hora); setStep("datos"); }}
+                            onClick={() => { setAcceptedTime(false); setServicio(sv); setHora(x.hora); setStep("datos"); }}
                             className={`rounded-xl border py-3.5 text-base font-medium transition-colors ${
                               hora === x.hora && servicio === sv
                                 ? "border-karuma-700 bg-karuma-700 text-[#f6f3ec]"
@@ -1062,9 +1065,10 @@ function Booking() {
               </p>
             )}
 
+            {limitedDinner && <label className="mt-4 block rounded-xl bg-amber-100 p-4 font-semibold text-stone-900"><input type="checkbox" checked={acceptedTime} onChange={e=>setAcceptedTime(e.target.checked)} /> Acepto el turno para 2 personas de 19:00 a 20:30 (máximo 1 h 30 min). Dejaremos la mesa libre a las 20:30, aunque lleguemos tarde.</label>}
             <button
               onClick={confirmarReserva}
-              disabled={!nombre.trim() || !telefono.trim() || !email.trim() || enviando}
+              disabled={(limitedDinner && !acceptedTime) || !nombre.trim() || !telefono.trim() || !email.trim() || enviando}
               className="mt-7 w-full rounded-xl bg-karuma-700 py-4 text-base font-semibold text-[#f6f3ec] transition-colors hover:bg-karuma-800 disabled:opacity-40"
             >
               {enviando ? "Confirmando…" : "Confirmar reserva"}
