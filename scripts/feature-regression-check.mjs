@@ -62,6 +62,8 @@ const INTENTIONALLY_UNLINKED = {
   "/my-payroll": "portal empleado de nóminas privadas (acceso por sesión de empleado)",
   "/reservas": "reserva pública (cliente, sin sidebar)",
   "/web": "web pública del restaurante en karuma.es (sin sidebar)",
+  "/it": "web pública en italiano",
+  "/fr": "web pública en francés",
   "/en": "web pública del restaurante en inglés (sin sidebar)",
   "/restaurante": "web pública del restaurante (sin sidebar)",
   "/contacto": "web pública del restaurante (sin sidebar)",
@@ -70,6 +72,8 @@ const INTENTIONALLY_UNLINKED = {
   "/grupos": "reservas públicas de empresa y grupos",
   "/play": "KARUMA PLAY: juegos públicos por QR de mesa (sin sidebar)",
   "/reservas/gestionar":
+    "autogestión del cliente (sin id, sin sidebar)",
+  "/reservas/gestionar/:id":
     "autogestión del cliente (enlace del email de confirmación, sin sidebar)",
 
   // Submenús / subnavegación dentro de una página del menú
@@ -79,9 +83,16 @@ const INTENTIONALLY_UNLINKED = {
   "/dashboard/kankyo": "redirección a /compras/kanyo",
   "/dashboard/yongxing": "redirección a /compras/yongxing",
   "/dashboard/recepcion": "Mesas → Lista → Recepción",
-  "/dashboard/frente": "Mesas → Lista → Recepción",
+  "/dashboard/frente": "subnav Reservas (pestaña Frente)",
+  "/panel/frente": "panel de reservas independiente (pestaña Frente)",
   "/dashboard/hoy": "subnav Reservas",
   "/dashboard/sala": "subnav Reservas (recepción)",
+  "/dashboard/recepcion": "subnav Reservas (pestaña Recepción)",
+  "/panel": "panel de reservas independiente (redirige a /panel/reservas)",
+  "/panel/reservas": "panel de reservas independiente (enlace desde el pie del sidebar)",
+  "/panel/mesas": "panel de reservas independiente",
+  "/panel/config": "panel de reservas independiente",
+  "/tablet": "plano de mesas a pantalla completa para la tablet del local",
   "/dashboard/mesa-view": "subnav Reservas",
   "/dashboard/clientes": "subnav Reservas",
   "/dashboard/club": "subnav Reservas (Club KARUMA y estadística de KARUMA PLAY)",

@@ -22,7 +22,7 @@ type Sheet =
   | { kind: "pick"; booking: Booking; mode: "seat" | "move" }
   | { kind: "conflict"; booking: Booking; ids: number[]; mode: "seat" | "move"; error?: string };
 
-export function Frente({ api, quick, notice }: { api: FrenteApi; quick?: (reload: () => void, say: (t: string) => void) => ReactNode; notice?: string }) {
+export function Frente({ api, nav, quick, notice }: { api: FrenteApi; nav?: ReactNode; quick?: (reload: () => void, say: (t: string) => void) => ReactNode; notice?: string }) {
   const [service, setService] = useState<"comida" | "cena">("cena");
   const [board, setBoard] = useState<FrenteBoard | null>(null);
   const [offline, setOffline] = useState(false);
@@ -103,6 +103,7 @@ export function Frente({ api, quick, notice }: { api: FrenteApi; quick?: (reload
   return (
     <div className="tema-fijo-claro min-h-screen bg-[#f7f4ed] px-3 pb-24 pt-3 text-stone-900 sm:px-5">
       <div className="mx-auto max-w-[1400px] space-y-3">
+        {nav}
         {notice && <p className="rounded-xl bg-amber-100 px-3 py-2 text-sm font-semibold text-amber-950">{notice}</p>}
         <header className="flex flex-wrap items-center gap-2">
           <div className="mr-auto">
@@ -265,7 +266,7 @@ function Twice({ children, sure, onDo, className, disabled }: { children: ReactN
 function Plano({ view, onTap, hidden, disabled }: { view: ReturnType<typeof frenteView>; onTap: (c: Mesa) => void; hidden: boolean; disabled: boolean }) {
   const ask = new Set(view.review.filter((x) => x.kind !== "late").flatMap((x) => x.booking.ids));
   return <section className={`${card} p-2 sm:p-3 md:sticky md:top-3 ${hidden ? "hidden md:block" : ""}`}>
-    <div className="grid grid-cols-3 gap-2 sm:grid-cols-7 md:grid-cols-4 lg:grid-cols-7">
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(max(88px,calc(100%/7-8px)),1fr))] gap-2">
       {view.cards.map((c) => {
         const r = c.current;
         const soon = c.next && minutes(c.next.time) - view.now <= 60 ? c.next : undefined;

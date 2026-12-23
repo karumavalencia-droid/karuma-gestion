@@ -6,6 +6,7 @@ import { fetchStaffReservation } from "@/lib/reservas/client-mutations";
 import { restaurantDate } from "@/lib/reservas/view-time";
 import Link from "next/link";
 import { useMemo, useState, useEffect, useCallback, useRef } from "react";
+import { usePathname } from "next/navigation";
 import { X, Users, Clock, Plus, ArrowRightLeft, Lock } from "lucide-react";
 import { ReservasNav } from "@/components/reservas/ReservasNav";
 import { KarumaLogo } from "@/components/brand/KarumaLogo";
@@ -174,8 +175,85 @@ const inp = "w-full rounded-lg border border-gray-300 bg-gray-50 px-3 py-2.5 tex
 
 // ─── Main component ───────────────────────────────────────────────────────────
 
+// Reglas del plano compacto para tablet. Se aplican por tamaño de pantalla (p = "")
+// y de forma forzada en /tablet (p = ".mesa-force-tablet"), sin duplicar el CSS.
+function tabletRules(p: string): string {
+  return `
+          ${p}.mesa-page {
+            height: 100%;
+            min-height: 0;
+            overflow: hidden;
+            padding: 0.75rem;
+          }
+          ${p} .mesa-page-inner {
+            display: flex;
+            height: 100%;
+            max-width: none;
+            flex-direction: column;
+          }
+          ${p} .mesa-tablet-hide {
+            display: none !important;
+          }
+          ${p} .mesa-tablet-toolbar {
+            display: flex !important;
+          }
+          ${p} .mesa-grid {
+            min-height: 0;
+            flex: 1 1 0%;
+            overflow-y: auto;
+            grid-template-columns: repeat(5, minmax(0, 1fr));
+            grid-template-rows: repeat(5, minmax(min-content, 1fr));
+            gap: 0.5rem;
+          }
+          ${p} .mesa-card {
+            min-width: 0;
+            min-height: min-content;
+            border-radius: 0.9rem;
+            padding: 0.65rem;
+          }
+          ${p} .mesa-card-status {
+            right: 0.4rem;
+            top: 0.4rem;
+            padding: 0.1rem 0.35rem;
+            font-size: 0.625rem;
+          }
+          ${p} .mesa-card-number {
+            font-size: 1.35rem;
+            line-height: 1.3;
+          }
+          ${p} .mesa-card-detail {
+            margin-top: 0.3rem;
+          }
+          ${p} .mesa-card-detail-name {
+            font-size: 0.82rem;
+            line-height: 1.15rem;
+          }
+          ${p} .mesa-card-detail-meta {
+            font-size: 0.72rem;
+            line-height: 1rem;
+          }
+          ${p} .mesa-card-next {
+            margin-top: 0.3rem;
+            padding: 0.2rem 0.35rem;
+            font-size: 0.875rem;
+            line-height: 1.1rem;
+          }
+          ${p} .mesa-status-full {
+            display: none;
+          }
+          ${p} .mesa-status-compact {
+            display: inline;
+          }
+`;
+}
+
 export default function MesaViewPage() {
-  const [fecha, setFecha]       = useState(getSharedFecha);
+  // /tablet: plano a pantalla completa del día de hoy, sin menús (para la tablet del local).
+  const pathname = usePathname();
+  const isTablet = pathname === "/tablet";
+  // En /panel y /tablet la lista no saca al usuario hacia las páginas del ERP.
+  const fueraDelErp = isTablet || pathname.startsWith("/panel");
+  const [fecha, setFecha]       = useState(() => (isTablet ? hoy() : getSharedFecha()));
   const [servicio, setServicio] = useState<ServicioLocal>(autoServicio);
   const [horaPlano, setHoraPlano] = useState(() => defaultHoraPlano(getSharedFecha(), autoServicio()));
   const [reservas, setReservas]   = useState<ReservaLocal[]>([]);
@@ -294,6 +372,16 @@ export default function MesaViewPage() {
     ch.subscribe();
     return () => { clearTimeout(pending); void ch.unsubscribe(); };
   }, [reload]);
+
+  // /tablet no tiene selector de fecha: si queda abierta de un día para otro (o el
+  // dispositivo vuelve de reposo), pasa sola al día actual.
+  useEffect(() => {
+    if (!isTablet) return;
+    const alDiaActual = () => setFecha((f) => (f === hoy() ? f : hoy()));
+    const id = setInterval(alDiaActual, 60_000);
+    document.addEventListener("visibilitychange", alDiaActual);
+    return () => { clearInterval(id); document.removeEventListener("visibilitychange", alDiaActual); };
+  }, [isTablet]);
 
   // Auto-refresh 60s
   useEffect(() => {
@@ -841,74 +929,10 @@ export default function MesaViewPage() {
   const sinMesa = pendientes.length;
 
   return (
-    <div className="mesa-page min-h-full bg-[#f7f3ec] p-4 text-gray-900 md:p-6">
+    <div className={`mesa-page min-h-full bg-[#f7f3ec] p-4 text-gray-900 md:p-6${isTablet ? " mesa-force-tablet" : ""}`}>
       <style>{`
         @media (min-width: 768px) and (max-width: 1535px) {
-          .mesa-page {
-            height: 100%;
-            min-height: 0;
-            overflow: hidden;
-            padding: 0.75rem;
-          }
-          .mesa-page-inner {
-            display: flex;
-            height: 100%;
-            max-width: none;
-            flex-direction: column;
-          }
-          .mesa-tablet-hide {
-            display: none !important;
-          }
-          .mesa-tablet-toolbar {
-            display: flex !important;
-          }
-          .mesa-grid {
-            min-height: 0;
-            flex: 1 1 0%;
-            overflow-y: auto;
-            grid-template-columns: repeat(5, minmax(0, 1fr));
-            grid-template-rows: repeat(5, minmax(min-content, 1fr));
-            gap: 0.5rem;
-          }
-          .mesa-card {
-            min-width: 0;
-            min-height: min-content;
-            border-radius: 0.9rem;
-            padding: 0.65rem;
-          }
-          .mesa-card-status {
-            right: 0.4rem;
-            top: 0.4rem;
-            padding: 0.1rem 0.35rem;
-            font-size: 0.625rem;
-          }
-          .mesa-card-number {
-            font-size: 1.35rem;
-            line-height: 1.3;
-          }
-          .mesa-card-detail {
-            margin-top: 0.3rem;
-          }
-          .mesa-card-detail-name {
-            font-size: 0.82rem;
-            line-height: 1.15rem;
-          }
-          .mesa-card-detail-meta {
-            font-size: 0.72rem;
-            line-height: 1rem;
-          }
-          .mesa-card-next {
-            margin-top: 0.3rem;
-            padding: 0.2rem 0.35rem;
-            font-size: 0.875rem;
-            line-height: 1.1rem;
-          }
-          .mesa-status-full {
-            display: none;
-          }
-          .mesa-status-compact {
-            display: inline;
-          }
+${tabletRules("")}
         }
         @media (min-width: 768px) and (max-width: 1535px) and (orientation: landscape) {
           .mesa-grid {
@@ -916,6 +940,13 @@ export default function MesaViewPage() {
             grid-template-rows: repeat(3, minmax(min-content, 1fr));
           }
         }
+        ${isTablet ? `${tabletRules(".mesa-force-tablet")}
+        @media (orientation: landscape) {
+          .mesa-force-tablet .mesa-grid {
+            grid-template-columns: repeat(7, minmax(0, 1fr));
+            grid-template-rows: repeat(3, minmax(0, 1fr));
+          }
+        }` : ""}
       `}</style>
       <div className="mesa-page-inner mx-auto max-w-5xl">
         <div className="mesa-tablet-hide">
@@ -933,7 +964,8 @@ export default function MesaViewPage() {
                 className="flex items-center gap-2 rounded-lg bg-gray-900 px-3 py-2 text-sm font-bold text-white">
                 <X size={16}/> Lista
               </button>
-              <Link href="/dashboard/reservas" className="text-sm font-bold underline">Lista completa</Link>
+              {!fueraDelErp && <Link href="/dashboard/reservas" className="text-sm font-bold underline">Lista completa</Link>}
+              {fueraDelErp && !isTablet && <Link href="/panel/reservas" className="text-sm font-bold underline">Lista completa</Link>}
             </div>
             <p className="mt-3 text-sm font-semibold">{fechaLarga(fecha)} · {SERVICIO_LABEL[servicio]}</p>
             <p className="text-sm">{lista.length} reservas · {lista.reduce((sum,r) => sum + getReservationGuests(r), 0)} pax</p>
@@ -967,12 +999,14 @@ export default function MesaViewPage() {
               editFromList(r);
             }}
           />
-          <div className="flex justify-around gap-2 p-4 text-sm underline">
-            <Link href="/dashboard/frente">Frente (nuevo)</Link>
-            <Link href="/dashboard/recepcion">Recepción</Link>
-            <Link href="/dashboard/sala">Sala</Link>
-            <Link href="/dashboard/hoy">Hoy</Link>
-          </div>
+          {!fueraDelErp && (
+            <div className="flex justify-around gap-2 p-4 text-sm underline">
+              <Link href="/dashboard/frente">Frente (nuevo)</Link>
+              <Link href="/dashboard/recepcion">Recepción</Link>
+              <Link href="/dashboard/sala">Sala</Link>
+              <Link href="/dashboard/hoy">Hoy</Link>
+            </div>
+          )}
         </aside>
 
         {sinMesa > 0 && (
@@ -1013,9 +1047,13 @@ export default function MesaViewPage() {
             <p className="text-base font-black leading-tight text-gray-900">Plano de mesas</p>
             <p className="truncate text-[11px] font-medium text-gray-500">{fechaLarga(fecha)} · Vista a las {horaPlano}</p>
           </div>
-          <button onClick={() => { setFecha(hoy()); setSharedFecha(hoy()); }} className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs font-semibold">Hoy</button>
-          <input aria-label="Fecha del plano" type="date" value={fecha} onChange={(e) => { setFecha(e.target.value); setSharedFecha(e.target.value); }}
-            className="rounded-lg border border-gray-300 bg-white px-2.5 py-2 text-xs font-semibold text-gray-700 focus:border-karuma-500 focus:outline-none" />
+          {!isTablet && (
+            <>
+              <button onClick={() => { setFecha(hoy()); setSharedFecha(hoy()); }} className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs font-semibold">Hoy</button>
+              <input aria-label="Fecha del plano" type="date" value={fecha} onChange={(e) => { setFecha(e.target.value); setSharedFecha(e.target.value); }}
+                className="rounded-lg border border-gray-300 bg-white px-2.5 py-2 text-xs font-semibold text-gray-700 focus:border-karuma-500 focus:outline-none" />
+            </>
+          )}
           <div className="flex overflow-hidden rounded-lg border border-gray-300">
             {(["comida", "cena"] as const).map((s) => (
               <button key={s} onClick={() => selectServicio(s)}

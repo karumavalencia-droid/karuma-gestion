@@ -1,4 +1,12 @@
 export const publicEnglish: Record<string, string> = {
+  "¿Qué postres incluye el buffet?": "Which desserts are included?",
+  "La tarta de queso y el brownie están incluidos en el buffet, según disponibilidad. Las bebidas se pagan aparte.": "Cheesecake and brownies are included in the buffet, subject to availability. Drinks cost extra.",
+  "¿Y si alguien no come pescado crudo?": "What if someone doesn’t eat raw fish?",
+  "Podéis compartir mesa y pedir platos distintos. Hay carnes a la brasa, platos calientes y opciones como el maki de aguacate.": "Share a table and order different dishes, from grilled meats and hot dishes to avocado maki.",
+  "Cumpleaños y comidas en grupo": "Birthdays and group meals",
+  "Junto a la plaza del Ayuntamiento de Valencia, podéis reservar online para hasta 12 personas. Para más de 12, consultad disponibilidad por WhatsApp o teléfono.": "Near Valencia Town Hall Square, you can book online for up to 12 guests. For larger parties, check availability by phone or WhatsApp.",
+  "Ver precios para grupos": "Check group prices",
+  "Sushi y brasa para grupos en Valencia": "Sushi and grill for groups in Valencia",
   "¿Qué es Karuma?":"What is Karuma?",
   "Karuma Sushi & Grill es un buffet libre japonés en el centro de Valencia. Pides a la carta sushi, platos calientes y carnes y pescados a la brasa, y todo se prepara al momento.":"Karuma Sushi & Grill is an all-you-can-eat Japanese restaurant in central Valencia. You order sushi, hot dishes and charcoal-grilled meat and fish from the menu, and everything is made to order.",
   "¿Cuál es el horario?":"What are the opening hours?",
