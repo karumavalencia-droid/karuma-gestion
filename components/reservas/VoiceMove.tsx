@@ -50,25 +50,66 @@ export function VoiceMove({rows,day,onPick}:{rows:ReservaLocal[];day:string;onPi
   const [ai,setAI]=useState(false);
   const [busy,wait]=useState(false);
   const [past,setPast]=useState<MoveHint[]>([]);
-  const mic=useRef<{abort:()=>void}|null>(null);
+  const mic=useRef<{abort:()=>void;stop:()=>void}|null>(null);
+  const [active,setActive]=useState(false);
+  const box=useRef<HTMLTextAreaElement>(null);
   const version=useRef(0);
   function reset(){
     version.current++; mic.current?.abort(); mic.current=null;
-    setHint(null); say(""); wait(false); remember(false);
+    setActive(false); setHint(null); say(""); wait(false); remember(false);
   }
   useEffect(()=>()=>{version.current++; mic.current?.abort();},[]);
+  const denied="麦克风或语音识别被拒绝，请检查 Safari 网站权限 · Revisa permisos de Safari";
+  const fallback="点「键盘听写」，再按键盘上的麦克风 · Usa el micrófono del teclado";
+  async function testMic(){
+    reset(); const id=version.current;
+    setActive(true); say("正在请求麦克风权限 · Solicitando permiso…");
+    const timer=setTimeout(()=>{if(id===version.current){reset();say("未收到权限响应 · Sin respuesta");}},12000);
+    try {
+      const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+      const ok=stream.getAudioTracks().some(t=>t.readyState==="live"&&!t.muted);
+      stream.getTracks().forEach(t=>t.stop());
+      if(id===version.current)say(ok?"麦克风可打开。点中文开始说话 · Micrófono disponible":"没有可用音轨 · Sin audio");
+    } catch(e){
+      if(id===version.current)say(e instanceof Error && e.name==="NotAllowedError"?denied:"麦克风无法打开 · "+(e instanceof Error?e.name:"Error"));
+    } finally {clearTimeout(timer);if(id===version.current)setActive(false);}
+  }
   function listen(lang:string){
-    reset();
-    const w=window as unknown as Record<string,new()=>{lang:string;start:()=>void;abort:()=>void;onresult:(e:{results:{transcript:string}[][]})=>void;onerror:()=>void;onend:()=>void}>;
+    reset(); edit("");
+    const w=window as unknown as Record<string,new()=>{lang:string;interimResults:boolean;start:()=>void;stop:()=>void;abort:()=>void;onstart:()=>void;onresult:(e:{results:ArrayLike<ArrayLike<{transcript:string}>>})=>void;onerror:(e:{error:string})=>void;onend:()=>void}>;
     const id=version.current;
+    let heard="";
+    let timer:ReturnType<typeof setTimeout>;
+    function finish(message:string){
+      if(id!==version.current)return;
+      reset();say(message);
+    }
+    const done=()=>finish(heard?"请核对文字，再查看方案 · Revisa el texto":"没有识别到文字 · "+fallback);
     try {
       const API=w.SpeechRecognition||w.webkitSpeechRecognition;
-      const rec=new API(); mic.current=rec; rec.lang=lang;
-      rec.onresult=e=>{if(id===version.current){edit(e.results[0][0].transcript);say("");}};
-      rec.onerror=()=>{if(id===version.current)say("请改用键盘听写 · Usa el dictado del teclado");};
-      rec.onend=()=>{if(id===version.current)say(m=>m==="🎙 …"?"":m);};
-      say("🎙 …"); rec.start();
-    } catch {say("请用键盘听写 · Usa el dictado del teclado");}
+      if(!API){say(fallback);return;}
+      const rec=new API(); rec.lang=lang; rec.interimResults=true;
+      const stop=()=>{
+        clearTimeout(timer);
+        say("正在识别 · Procesando…");
+        timer=setTimeout(done,3000);
+        try{rec.stop();}catch{done();}
+      };
+      mic.current={stop,abort:()=>{clearTimeout(timer);try{rec.abort();}catch{}}};
+      rec.onstart=()=>{if(id===version.current)say("正在听，请说话 · Escuchando…");};
+      rec.onresult=e=>{
+        if(id!==version.current)return;
+        heard=Array.from(e.results,r=>r[0].transcript).join(" ").trim();
+        edit(heard.slice(0,400));
+      };
+      rec.onerror=e=>finish(["not-allowed","service-not-allowed"].includes(e.error)?denied:
+        e.error==="audio-capture"?"无法采集声音，请点测试麦克风 · Prueba el micrófono":
+        "识别失败 ("+e.error+") · "+fallback);
+      rec.onend=done;
+      setActive(true);say("正在启动，请允许使用麦克风 · Iniciando…");
+      timer=setTimeout(stop,15000);
+      rec.start();
+    } catch {finish(fallback);}
   }
   async function parse(){
     reset(); const id=version.current;
@@ -94,11 +135,17 @@ export function VoiceMove({rows,day,onPick}:{rows:ReservaLocal[];day:string;onPi
     <Modal open={open} title={"🎙 "+day} onClose={()=>{reset();show(false);}}>
       <div className="space-y-3 text-sm">
         <p>仅当前日期和所选餐段 · Solo fecha y turno visibles</p>
-        <div className="flex gap-4">{["zh-CN","es-ES"].map(l=><button key={l} className="rounded-lg bg-gray-100 p-3" onClick={()=>listen(l)}>🎙 {l==="zh-CN"?"中文":"Español"}</button>)}</div>
-        <textarea className="w-full rounded-lg border p-2 text-base" maxLength={400} value={cmd} placeholder="12桌换到17桌，因为客人想靠窗 / Mesa 12 a 17 porque prefieren ventana" onChange={e=>{reset();edit(e.target.value);}}/>
+        <div className="flex gap-4">{["zh-CN","es-ES"].map(l=><button key={l} disabled={active} className="rounded-lg bg-gray-100 p-3" onClick={()=>listen(l)}>🎙 {l==="zh-CN"?"中文":"Español"}</button>)}</div>
+        <p role="status" className="font-bold text-teal-800">{msg}</p>
+        {active?<button className="rounded-lg bg-red-600 p-3 text-white" onClick={()=>mic.current?mic.current.stop():reset()}>■ 停止 · Parar</button>:
+          <div className="flex flex-wrap gap-3 text-teal-800">
+            <button onClick={testMic}>测试麦克风 · Probar micro</button>
+            <button onClick={()=>{reset();box.current?.focus();say(fallback);}}>键盘听写 · Dictado</button>
+          </div>}
+        <textarea ref={box} className="w-full rounded-lg border p-2 text-base" maxLength={400} value={cmd} placeholder="12桌换到17桌，因为客人想靠窗 / Mesa 12 a 17 porque prefieren ventana" onChange={e=>{reset();edit(e.target.value);}}/>
         <label className="block"><input type="checkbox" checked={ai} onChange={e=>{reset();setAI(e.target.checked);}}/> AI · 将文字和偏好发给 OpenAI，请勿说个人信息 · Enviar texto y preferencias sin datos personales a OpenAI</label>
-        <button disabled={busy||!cmd.trim()} className="rounded-lg bg-black p-3 text-white" onClick={parse}>{busy?"…":"查看方案 · Ver propuesta"}</button>
-        <p role="status">{msg}</p>
+        <button disabled={active||busy||!cmd.trim()} className="rounded-lg bg-black p-3 text-white" onClick={parse}>{busy?"…":"查看方案 · Ver propuesta"}</button>
+        
         {hint && <>
           <strong>T{hint.from} → T{hint.to} · 选择客人 / Elige reserva</strong>
           <input className="w-full rounded-lg border p-2" placeholder="原因 / Motivo" value={hint.reason} maxLength={100} onChange={e=>setHint({...hint,reason:e.target.value})}/>
