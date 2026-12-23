@@ -10,7 +10,8 @@ const rates = [
   ["Comida de lunes a viernes",1990],
   ["Cena de lunes a jueves",2490],
   ["Viernes noche, fines de semana y festivos",2650],
-  ["Comidas del 24 y 31 de diciembre de 2026",2490],
+  ["Comida del 24 de diciembre de 2026",1990],
+  ["Comida del 31 de diciembre de 2026",2490],
   ["Cenas del 24 y 31 de diciembre · Todo el día el 25 de diciembre y el 1 de enero",2990],
 ] as const;
 const euros = (cents:number) => (cents/100).toFixed(2).replace(".",",")+" €";

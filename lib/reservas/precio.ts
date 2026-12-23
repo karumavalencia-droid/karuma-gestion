@@ -2,9 +2,9 @@ import { esFestivo, esTarifaEspecial } from "@/lib/reservas/festivos";
 
 export const PRECIO_FIN_DE_SEMANA = "26,50 €";
 
-// Precio acordado para estas dos comidas de 2026; no se repite en años futuros.
+// Precio acordado para la comida de Nochevieja de 2026; no se repite en años futuros.
 export function esComidaEspecial2026(fecha: string): boolean {
-  return fecha === "2026-12-24" || fecha === "2026-12-31";
+  return fecha === "2026-12-31";
 }
 
 // Precio del buffet por persona según día y hora (regla de Karuma):
