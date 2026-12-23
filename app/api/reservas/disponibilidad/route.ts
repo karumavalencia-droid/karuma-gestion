@@ -39,7 +39,7 @@ export async function GET(req: NextRequest) {
     supabase.from("mesas").select("*").eq("activa", true),
     supabase.from("reservas").select("*").eq("fecha", fecha),
     supabase.from("reservas_config").select("*").eq("id", 1).single(),
-    supabase.from("cierres_servicio").select("servicio").eq("fecha", fecha),
+    supabase.from("cierres_servicio").select("servicio,motivo").eq("fecha", fecha),
     supabase.from("horario_semanal").select("*").eq("dia", diaSemana).single(),
   ]);
 
@@ -62,6 +62,14 @@ export async function GET(req: NextRequest) {
     if (servicio === "cena" && !horarioDia.cena_activa) {
       return NextResponse.json({ slots: [], cerrado: true });
     }
+  }
+
+  if (fecha === "2026-12-24" && servicio === "cena") {
+    const open = personas === 2 && configData.reservas_online_activas && configData.duracion_1_2_min === 90 &&
+      cierres?.length === 1 && cierres[0].servicio === "cena" && cierres[0].motivo === "Solo 2 personas de 19:00 a 20:30 · mesas 2 y 6" &&
+      Date.now() <= Date.parse("2026-12-24T18:30:00+01:00") && reservas &&
+      [2,6].some(id=>mesas.some(m=>m.id===id && m.capacidad===2) && !reservas.some(r=>r.estado!=="Cancelada" && r.mesa_ids?.includes(id) && r.hora_inicio >= "17:00" && r.hora_inicio < "21:00"));
+    return NextResponse.json({slots:open ? [{hora:"19:00",disponible:true}] : [],cerrado:!open});
   }
 
   // Cierre puntual (override manual)
