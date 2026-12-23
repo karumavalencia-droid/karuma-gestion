@@ -1281,6 +1281,8 @@ ${tabletRules("")}
             const visualStatus = proxima ? "reserved" : m.status;
             const st = isBlocked ? BLOCKED_STYLE : STATUS_STYLE[visualStatus];
             const occupied = m.status === "occupied";
+            const turns = agenda.filter((a) => isActiveReservation(a.estado))
+              .sort((a, b) => a.hora.localeCompare(b.hora));
             const followUps = tableCardFollowUps(agenda, shownReserva, horaPlano);
             const nextGuest = followUps.find((a) => !isTableBlockReservation(a));
             const nextBlock = followUps.find(isTableBlockReservation);
@@ -1297,7 +1299,18 @@ ${tabletRules("")}
                   </span>
                 </span>}
                 <p className={`mesa-card-number text-2xl font-black ${occupied ? "text-white" : "text-gray-900"}`}>T{m.numero}</p>
-                {/* Make the following party readable without opening the card. */}
+                {turns.length >= 3 ? (
+                  <span className="block space-y-1">
+                    {turns.map((turn, index) => (
+                      <span key={turn.id} className={`mesa-card-next block rounded-lg px-1.5 py-1 text-sm font-bold tabular-nums [overflow-wrap:anywhere] ${isTableBlockReservation(turn) ? "bg-rose-50 text-rose-950" : "bg-white text-emerald-950"}`}>
+                        <span className="block">{index + 1}º · {turn.hora}</span>
+                        <span className="block">{isTableBlockReservation(turn) ? "Bloqueada" : <>{turn.nombre?.trim() || "Sin nombre"} · {turn.personas}p</>}</span>
+                        {occupied && r?.id === turn.id && <span className="block text-xs">En mesa · {duracion(r.seatedAt, fecha, horaPlano)}</span>}
+                      </span>
+                    ))}
+                  </span>
+                ) : (
+                  <>
                 {nextGuest && (
                   <span className={`mesa-card-next mt-1 block w-full max-w-full rounded-lg px-1.5 py-0.5 text-sm font-bold tabular-nums ${occupied ? "bg-white text-emerald-950" : "bg-emerald-50 text-emerald-950 ring-1 ring-emerald-300"}`}
                     title={followUps.filter((a) => !isTableBlockReservation(a)).map((a) => `${a.nombre} · ${a.hora} · ${a.personas} pers.`).join(" / ")}>
@@ -1350,6 +1363,8 @@ ${tabletRules("")}
                   <p className={`mt-1 text-xs font-semibold ${occupied ? "text-white" : "text-rose-900"}`}>
                     Próx. bloqueo · {nextBlock.hora}
                   </p>
+                )}
+                  </>
                 )}
               </button>
             );
