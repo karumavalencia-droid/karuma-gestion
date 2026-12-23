@@ -6,7 +6,7 @@ import { PublicShell, ReservationCta, RESTAURANT } from "@/components/public/Pub
 export const metadata = {
   title: "Buffet libre de sushi y brasa en Valencia centro | Karuma Sushi & Grill",
   description: "Buffet libre japonés en el centro de Valencia: sushi al momento y carnes y pescados a la brasa. Comida 19,90 €, cena desde 24,90 €. Abierto todos los días.",
-  alternates: { canonical: "https://www.karuma.es", languages: { es: "https://www.karuma.es", en: "https://www.karuma.es/en" } },
+  alternates: { canonical: "https://www.karuma.es", languages: { es: "https://www.karuma.es", en: "https://www.karuma.es/en", it: "https://www.karuma.es/it", fr: "https://www.karuma.es/fr" } },
   openGraph: { title: "Karuma Sushi & Grill · Valencia", description: "Buffet libre de sushi y brasa en el centro de Valencia.", url: "https://www.karuma.es", images: ["https://www.karuma.es/images/karuma/restosuite/046-crazy-salmon.jpg"], locale: "es_ES", type: "website" },
 };
 
@@ -31,6 +31,8 @@ const menus = [
   { name: "Menú infantil", price: "12,50 €", detail: "Para los más pequeños" },
 ];
 const questions = [
+  { question: "¿Qué postres incluye el buffet?", answer: <>La tarta de queso y el brownie están incluidos en el buffet, según disponibilidad. Las bebidas se pagan aparte.</> },
+  { question: "¿Y si alguien no come pescado crudo?", answer: <>Podéis compartir mesa y pedir platos distintos. Hay carnes a la brasa, platos calientes y opciones como el maki de aguacate.</> },
   { question: "¿Qué es Karuma?", answer: <>Karuma Sushi &amp; Grill es un buffet libre japonés en el centro de Valencia. Pides a la carta sushi, platos calientes y carnes y pescados a la brasa, y todo se prepara al momento.</> },
   { question: "¿Cuál es el horario?", answer: <>Abrimos todos los días, de 13:00 a 17:00 y de 19:00 a 23:30 (viernes y sábado, hasta las 00:00). La última reserva online es a las 15:30 para comer y a las 22:15 para cenar.</> },
   { question: "¿Cuánto cuesta el buffet?", answer: <>19,90 € a mediodía de lunes a viernes no festivos, 24,90 € en las cenas de lunes a jueves y 26,50 € el viernes noche, sábados, domingos y festivos. El menú infantil cuesta 12,50 €.</> },
@@ -87,6 +89,7 @@ export default function HomePage() {
         </section>
         <section className="editorial-section" aria-label="La experiencia Karuma"><p>Sushi al momento.<br />El fuego de la <span className="inline-food inline-grill" role="img" aria-label="Plato a la brasa" /> brasa.<br />Una mesa para <span className="inline-food inline-sushi" role="img" aria-label="Sushi para compartir" /><br /><em>compartir sin prisa.</em></p><Link href="/restaurante" className="text-link">Así es Karuma <ArrowRight size={18} /></Link></section>
         <section className="about-banner"><div><p className="eyebrow">Nosotros</p><h2>Japón, brasa<br />y Valencia.</h2><p>Una carta para descubrir nuevos sabores y volver a los de siempre. Te esperamos en el centro de la ciudad.</p><Link href="/restaurante" className="button button-light">Conócenos <ArrowRight size={17} /></Link></div></section>
+        <section className="section-space"><h2>Cumpleaños y comidas en grupo</h2><p className="section-description">Junto a la plaza del Ayuntamiento de Valencia, podéis reservar online para hasta 12 personas. Para más de 12, consultad disponibilidad por WhatsApp o teléfono.</p><Link className="text-link" href="/grupos">Ver precios para grupos <ArrowRight size={17} /></Link></section>
         <section className="faq-section section-space"><div className="section-top"><div><p className="eyebrow">Antes de venir</p><h2>Preguntas frecuentes</h2><p className="section-description">Lo que necesitas saber antes de sentarte a la mesa.</p></div></div><div className="faq-layout"><div className="faq-list">{questions.map(item => <details key={item.question}><summary>{item.question}<span aria-hidden="true">+</span></summary><p>{item.answer}</p></details>)}</div><aside className="faq-contact"><p className="eyebrow">¿Nos vemos en Karuma?</p><h3>Tu próxima mesa<br />empieza aquí.</h3><ReservationCta /><a className="text-link" href="tel:+34676706776">{RESTAURANT.phone} <ArrowRight size={16} /></a></aside></div></section>
       </main>
     </PublicShell>

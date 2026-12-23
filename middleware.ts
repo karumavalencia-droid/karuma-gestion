@@ -80,7 +80,7 @@ export async function middleware(request: NextRequest) {
 
 
   if (
-    ["/web", "/en", "/restaurante", "/contacto", "/privacidad"].includes(pathname) ||
+    ["/web", "/en", "/it", "/fr", "/restaurante", "/contacto", "/privacidad"].includes(pathname) ||
     PUBLIC_PATHS.has(pathname) ||
     // Endpoints de login (OTP, admin 2FA, registro): siempre públicos.
     pathname.startsWith("/api/auth/login") ||

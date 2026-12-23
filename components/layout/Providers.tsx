@@ -11,11 +11,11 @@ function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   // El kiosco es la tablet del local (sin sesión personal) y /reservas es
   // público: ni barra lateral ni pantalla de correo.
-  // /panel trae su propio menú (panel de reservas) y /tablet va a pantalla completa.
-  if (pathname === "/tablet" || pathname.startsWith("/panel")) {
+  if (["/", "/web", "/en", "/it", "/fr", "/carta", "/grupos", "/restaurante", "/contacto", "/privacidad", "/play"].includes(pathname) || pathname.startsWith("/kiosk") || pathname.startsWith("/reservas")) {
     return <>{children}</>;
   }
-  if (["/", "/web", "/en", "/carta", "/grupos", "/restaurante", "/contacto", "/privacidad", "/play"].includes(pathname) || pathname.startsWith("/kiosk") || pathname.startsWith("/reservas")) {
+  // /panel trae su propio menú (panel de reservas) y /tablet va a pantalla completa.
+  if (pathname === "/tablet" || pathname.startsWith("/panel")) {
     return <>{children}</>;
   }
   return (
