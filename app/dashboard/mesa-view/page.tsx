@@ -915,9 +915,18 @@ export default function MesaViewPage() {
   const wiPlazas = wiMesaIds.reduce((t, id) => t + (mesasList.find((m) => m.id === id)?.capacidad ?? 0), 0);
   const wiShowPicker = wiGeneral || wiPersonas > wiPlazas || wiMesaIds.length > 1;
 
+  const currentTime = fecha === hoy()
+    ? new Intl.DateTimeFormat("es-ES", {
+        timeZone: "Europe/Madrid", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+      }).format(new Date())
+    : "";
+  const arrivalGroup = (r: ReservaLocal) => {
+    if (r.estado === "sentada" || r.estado === "walkin") return 2;
+    return r.hora.slice(0, 5) < currentTime ? 1 : 0;
+  };
   const lista = reservas.filter(r => r.fecha === fecha && getReservationService(r) === servicio &&
     isActiveReservation(r.estado) && !isTableBlockReservation(r))
-    .sort((a, b) => a.hora.localeCompare(b.hora));
+    .sort((a, b) => arrivalGroup(a) - arrivalGroup(b) || a.hora.localeCompare(b.hora));
   const listaButton = (
     <button type="button" popoverTarget="lista-turno"
       className="shrink-0 rounded-lg bg-gray-900 px-3 py-2 text-sm font-bold text-white">
