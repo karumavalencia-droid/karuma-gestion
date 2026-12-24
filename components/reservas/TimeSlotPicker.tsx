@@ -107,10 +107,10 @@ export function TimeSlotPicker({
     if (!prepared) return;
 
     const dateInput = prepared.modal.querySelector('input[type="date"]');
-    const peopleInput = prepared.modal.querySelector('input[type="number"]');
+    const peopleInput = prepared.modal.querySelector("input[data-personas]");
     const fecha = dateInput instanceof HTMLInputElement ? dateInput.value : "";
     const personas = peopleInput instanceof HTMLInputElement
-      ? Math.max(1, Number(peopleInput.value) || 1)
+      ? Math.max(1, Number(peopleInput.dataset.personas) || 1)
       : 1;
 
     const refreshTables = () => {
