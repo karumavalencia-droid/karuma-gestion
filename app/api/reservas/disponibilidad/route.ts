@@ -66,12 +66,12 @@ export async function GET(req: NextRequest) {
 
   if (fecha === "2026-12-24" && servicio === "cena") {
     const pair = personas === 2;
-    const end = pair ? "21:00" : "21:30";
+    const end = pair ? "20:45" : "21:30"; // pairs at 19:30 stay 75 min
     const open = configData.reservas_online_activas &&
       (pair ? configData.duracion_1_2_min === 90 : [3,4].includes(personas) && configData.duracion_3_4_min === 120) &&
       cierres?.length === 1 && cierres[0].servicio === "cena" && cierres[0].motivo === "Solo 2 personas de 19:30 a 21:00 · mesas 2 y 6" &&
       Date.now() <= Date.parse("2026-12-24T19:00:00+01:00") && reservas &&
-      (pair ? [2,6] : [15,16,17]).some(id=>mesas.some(m=>m.id===id && m.capacidad===(pair ? 2 : 4)) && !reservas.some(r=>r.estado!=="Cancelada" && r.mesa_ids?.includes(id) && r.hora_inicio >= "17:00" && r.hora_inicio < end));
+      (pair ? [2,6,18,19] : [15,16,17]).some(id=>mesas.some(m=>m.id===id && m.capacidad===(pair ? 2 : 4)) && !reservas.some(r=>r.estado!=="Cancelada" && r.mesa_ids?.includes(id) && r.hora_inicio >= "17:00" && r.hora_inicio < end));
     // 19:00–20:30 for two, only on the tables that are free until the 20:30 turn.
     const early = pair && configData.reservas_online_activas && configData.duracion_1_2_min === 90 &&
       cierres?.length === 1 && cierres[0].servicio === "cena" && cierres[0].motivo === "Solo 2 personas de 19:30 a 21:00 · mesas 2 y 6" &&

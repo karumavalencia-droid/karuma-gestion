@@ -254,8 +254,8 @@ function Booking() {
   const [fecha, setFecha] = useState("");
   const [servicio, setServicio] = useState<Servicio | null>(null);
   const [hora, setHora] = useState("");
-  const dinnerEnd = personas === 2 ? (hora === "19:00" ? "20:30" : "21:00") : "21:30";
-  const dinnerLength = personas === 2 ? "1 h 30 min" : "2 h";
+  const dinnerEnd = personas === 2 ? (hora === "19:00" ? "20:30" : "20:45") : "21:30";
+  const dinnerLength = personas === 2 ? (hora === "19:00" ? "1 h 30 min" : "1 h 15 min") : "2 h";
   const [acceptedTime,setAcceptedTime] = useState(false);
   const limitedDinner = fecha === "2026-12-24" && servicio === "cena";
   const [slots, setSlots] = useState<{ hora: string; disponible: boolean; servicio: Servicio }[]>([]);
@@ -974,7 +974,7 @@ function Booking() {
                         <span className="text-stone-400" style={{ fontFamily: KANJI }} aria-hidden>{sv === "comida" ? "昼" : "夜"}</span>
                         {sv === "comida" ? "Comida" : "Cena"}
                       </p>
-                      {fecha === "2026-12-24" && sv === "cena" && <p className="mb-3 font-semibold">Mesa para {personas} · {libres.map((x) => `${x.hora}–${personas === 2 ? (x.hora === "19:00" ? "20:30" : "21:00") : "21:30"}`).join(" o ")} ({dinnerLength} máximo). La mesa debe quedar libre al terminar el turno.</p>}
+                      {fecha === "2026-12-24" && sv === "cena" && <p className="mb-3 font-semibold">Mesa para {personas} · {libres.map((x) => `${x.hora}–${personas === 2 ? (x.hora === "19:00" ? "20:30" : "20:45") : "21:30"}`).join(" o ")}. La mesa debe quedar libre al terminar el turno.</p>}
                       <div className="grid grid-cols-3 gap-2.5">
                         {libres.map((x) => (
                           <button
