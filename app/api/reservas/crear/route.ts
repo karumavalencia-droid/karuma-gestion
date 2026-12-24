@@ -14,6 +14,7 @@ import {
   isReservationStaffRequest,
   reservationCreationNeedsStaff,
 } from "@/lib/reservas/security";
+import { ofertaNavidad } from "@/lib/reservas/turno-navidad";
 import { staffTableConflicts, staffTableIds } from "@/lib/reservas/staff-tables";
 import { actorPersonal, registrarEvento } from "@/lib/reservas/historial";
 
@@ -115,9 +116,16 @@ export async function POST(req: NextRequest) {
     }
   }
 
+  const turnoNavidad = !isTableBlock && origen === "online" && !reusedReserva
+    ? ofertaNavidad(mesas as Mesa[], (reservasExistentes ?? []) as Reserva[], config, fecha, servicio, hora, personasReserva)
+    : null;
+  if (turnoNavidad && (body.acceptedTime !== true || body.acceptedEnd !== turnoNavidad.hasta)) {
+    return NextResponse.json({ error: `A esa hora la mesa solo está libre hasta las ${turnoNavidad.hasta}. Vuelve a elegir la hora.` }, { status: 409 });
+  }
   const duracion = isTableBlock
     ? Math.max(15, Math.min(480, Number(duracionMin) || config.duracion_1_2_min))
     : origen === "online" && fecha === "2026-12-24" && servicio === "cena" && hora === "19:30" && personasReserva === 2 ? 75
+    : turnoNavidad ? turnoNavidad.duracion
     : Math.min(MAX_RESERVATION_HOLD_MIN, personasReserva <= 2 ? config.duracion_1_2_min : (personasReserva <= 4 ? config.duracion_3_4_min : config.duracion_5_6_min));
 
   if (origen === "online" && !reusedReserva) {
@@ -211,7 +219,7 @@ export async function POST(req: NextRequest) {
 
   let reservaId = reusedReserva?.id ?? "";
   if (!reusedReserva && origen === "online" && !isTableBlock) {
-    const { data, error } = await supabase.rpc(fecha === "2026-12-24" && servicio === "cena" ? (personasReserva === 2 ? "reserve_20261224_pair" : "reserve_20261224_four") : "create_online_reservation_atomic", {
+    const { data, error } = await supabase.rpc(turnoNavidad ? "reserve_20261225_1300" : fecha === "2026-12-24" && servicio === "cena" ? (personasReserva === 2 ? "reserve_20261224_pair" : "reserve_20261224_four") : "create_online_reservation_atomic", {
       p_cliente_id: clienteId,
       p_fecha: fecha,
       p_hora_inicio: hora,

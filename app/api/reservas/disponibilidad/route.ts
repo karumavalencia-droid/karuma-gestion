@@ -4,6 +4,7 @@ import { calcularSlotsDisponibles } from "@/lib/reservas/disponibilidad";
 import type { Mesa, Reserva, ReservasConfig, HorarioDia } from "@/lib/reservas/types";
 import { isValidOnlinePartySize, MAX_ONLINE_PARTY_SIZE } from "@/lib/reservas/config";
 import { horarioEfectivo } from "@/lib/reservas/horario-publico";
+import { ofertaNavidad } from "@/lib/reservas/turno-navidad";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -93,7 +94,7 @@ export async function GET(req: NextRequest) {
   const config = configData as ReservasConfig;
   const effectiveConfig: ReservasConfig = horarioEfectivo(config, horarioDia);
 
-  let slots = calcularSlotsDisponibles(
+  let slots: { hora: string; disponible: boolean; hasta?: string }[] = calcularSlotsDisponibles(
     mesas as Mesa[],
     (reservas ?? []) as Reserva[],
     effectiveConfig,
@@ -101,6 +102,12 @@ export async function GET(req: NextRequest) {
     servicio,
     personas,
   );
+
+  // 25/12 a las 13:00: turno corto hasta la siguiente reserva (el cliente ve la hora límite).
+  slots = slots.map((s) => {
+    const oferta = s.disponible ? null : ofertaNavidad(mesas as Mesa[], (reservas ?? []) as Reserva[], effectiveConfig, fecha, servicio, s.hora, personas);
+    return oferta ? { ...s, disponible: true, hasta: oferta.hasta } : s;
+  });
 
   // Filter past/too-soon slots for today
   const now = new Date();
