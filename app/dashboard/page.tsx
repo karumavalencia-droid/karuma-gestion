@@ -55,7 +55,6 @@ export default function DashboardPage() {
 
   const todayStr = new Date().toISOString().split("T")[0];
   const yesterdayStr = new Date(Date.now() - 86400000).toISOString().split("T")[0];
-  const thisMonth = todayStr.slice(0, 7);
 
   const [bookings, setBookings] = useState<ReturnType<typeof summarizeBookings> | null>(null);
   const refreshBookings = useCallback(async () => {
@@ -119,9 +118,6 @@ export default function DashboardPage() {
   const salesRecords = sales?.records ?? [];
   const todayRec = salesRecords.find((r) => r.date === todayStr);
   const yesterdayRec = salesRecords.find((r) => r.date === yesterdayStr);
-  const monthTotal = salesRecords
-    .filter((r) => r.date.startsWith(thisMonth))
-    .reduce((s, r) => s + r.grossSales, 0);
 
   const salesConfigured = sales?.configured === true;
 
@@ -134,11 +130,6 @@ export default function DashboardPage() {
     {
       label: t("dashboard.yesterdaySales"),
       value: salesConfigured ? (yesterdayRec ? fmt(yesterdayRec.grossSales) : "€0") : "—",
-      live: salesConfigured,
-    },
-    {
-      label: t("dashboard.monthSales"),
-      value: salesConfigured ? fmt(monthTotal) : "—",
       live: salesConfigured,
     },
     {
@@ -210,7 +201,7 @@ export default function DashboardPage() {
       )}
 
       {/* Ventas */}
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-3">
         {salesCards.map((item) => (
           <div key={item.label} className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
             <div className="flex items-center justify-between">
