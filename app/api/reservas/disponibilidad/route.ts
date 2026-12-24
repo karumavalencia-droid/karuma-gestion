@@ -72,7 +72,13 @@ export async function GET(req: NextRequest) {
       cierres?.length === 1 && cierres[0].servicio === "cena" && cierres[0].motivo === "Solo 2 personas de 19:30 a 21:00 · mesas 2 y 6" &&
       Date.now() <= Date.parse("2026-12-24T19:00:00+01:00") && reservas &&
       (pair ? [2,6] : [15,16,17]).some(id=>mesas.some(m=>m.id===id && m.capacidad===(pair ? 2 : 4)) && !reservas.some(r=>r.estado!=="Cancelada" && r.mesa_ids?.includes(id) && r.hora_inicio >= "17:00" && r.hora_inicio < end));
-    return NextResponse.json({slots:open ? [{hora:"19:30",disponible:true}] : [],cerrado:!open});
+    // 19:00–20:30 for two, only on the tables that are free until the 20:30 turn.
+    const early = pair && configData.reservas_online_activas && configData.duracion_1_2_min === 90 &&
+      cierres?.length === 1 && cierres[0].servicio === "cena" && cierres[0].motivo === "Solo 2 personas de 19:30 a 21:00 · mesas 2 y 6" &&
+      Date.now() <= Date.parse("2026-12-24T18:30:00+01:00") && reservas &&
+      [3,4,12,18,19,21].some(id=>mesas.some(m=>m.id===id && m.capacidad===2) && !reservas.some(r=>r.servicio==="cena" && r.estado!=="Cancelada" && r.mesa_ids?.includes(id) && r.hora_inicio < "20:30"));
+    const slots = [...(early ? ["19:00"] : []), ...(open ? ["19:30"] : [])].map(hora=>({hora,disponible:true}));
+    return NextResponse.json({slots,cerrado:!slots.length});
   }
 
   // Cierre puntual (override manual)

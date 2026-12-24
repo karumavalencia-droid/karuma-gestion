@@ -131,7 +131,8 @@ export async function POST(req: NextRequest) {
     const horarioDia = horario as HorarioDia | null;
     const cerrado = horarioDia && (!horarioDia.activo || (servicio === "comida" ? !horarioDia.comida_activa : !horarioDia.cena_activa));
     const limited = fecha === "2026-12-24" && servicio === "cena";
-    const allowed = limited && hora === "19:30" && ((personasReserva === 2 && duracion === 90) || ([3,4].includes(personasReserva) && duracion === 120)) && Date.now() <= Date.parse("2026-12-24T19:00:00+01:00") && body.acceptedTime === true && cierres?.some(c=>c.servicio==="cena" && c.motivo==="Solo 2 personas de 19:30 a 21:00 · mesas 2 y 6");
+    const early = hora === "19:00" && personasReserva === 2 && duracion === 90 && Date.now() <= Date.parse("2026-12-24T18:30:00+01:00");
+    const allowed = limited && (early || (hora === "19:30" && ((personasReserva === 2 && duracion === 90) || ([3,4].includes(personasReserva) && duracion === 120)) && Date.now() <= Date.parse("2026-12-24T19:00:00+01:00"))) && body.acceptedTime === true && cierres?.some(c=>c.servicio==="cena" && c.motivo==="Solo 2 personas de 19:30 a 21:00 · mesas 2 y 6");
     if (cerrado || (limited && !allowed) || (cierres ?? []).some((c) => (c.servicio === servicio && !allowed) || c.servicio === "todo")
       || (!isForcedDinnerSlot(servicio, hora) && !reservaDentroDeHorario(hora, servicio, duracion, horarioEfectivo(config, horarioDia)))) {
       return NextResponse.json({ error: "Horario de reserva no disponible" }, { status: 409 });
