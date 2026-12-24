@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Sidebar } from "./Sidebar";
 import { Header } from "./Header";
+import { KITCHEN_FORECAST_PATH } from "@/lib/kitchen/access";
 import { useAuth } from "@/lib/auth/AuthProvider";
 import { useLanguage } from "@/lib/i18n/LanguageProvider";
 import { resolvePageTitle } from "@/lib/layout/page-title";
@@ -21,7 +22,7 @@ export function SidebarLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const { user, ready } = useAuth();
   const { t } = useLanguage();
-  const noSidebar = NO_SIDEBAR_ROUTES.includes(pathname) || (pathname === "/recetas" && Boolean(user?.employeeId));
+  const noSidebar = NO_SIDEBAR_ROUTES.includes(pathname) || ((pathname === "/recetas" || pathname === KITCHEN_FORECAST_PATH) && Boolean(user?.employeeId));
   const publicPage = pathname === "/login";
 
   useEffect(() => {
