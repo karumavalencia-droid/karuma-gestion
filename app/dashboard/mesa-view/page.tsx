@@ -1301,7 +1301,7 @@ ${tabletRules("")}
             return (
               <button key={m.id} onClick={() => handleMesaClick(m)}
                 className={`mesa-card relative rounded-2xl border-2 p-3.5 text-left transition-all hover:shadow-md active:scale-95 ${st.bg} ${st.border}`}>
-                {(visualStatus !== "reserved" || (proxima && turns.length > 1) || isBlocked) && <span className={`mesa-card-status block w-fit ml-auto mb-1 rounded-full px-2 py-0.5 text-xs font-bold ${st.badge}`}>
+                {(visualStatus !== "reserved" || isBlocked) && <span className={`mesa-card-status block w-fit ml-auto mb-1 rounded-full px-2 py-0.5 text-xs font-bold ${st.badge}`}>
                   <span className="mesa-status-full">
                     {proxima ? `${isBlocked ? "Bloq" : "Próx"} ${proxima.hora}` : st.label}
                   </span>
@@ -1322,13 +1322,6 @@ ${tabletRules("")}
                   </span>
                 ) : (
                   <>
-                {nextGuest && (
-                  <span className={`mesa-card-next mt-1 block w-full max-w-full rounded-lg px-1.5 py-0.5 text-sm font-bold tabular-nums ${occupied ? "bg-white text-emerald-950" : "bg-emerald-50 text-emerald-950 ring-1 ring-emerald-300"}`}
-                    title={followUps.filter((a) => !isTableBlockReservation(a)).map((a) => `${a.nombre} · ${a.hora} · ${a.personas} pers.`).join(" / ")}>
-                    <span className="block whitespace-normal [overflow-wrap:anywhere]">{nextGuest.nombre?.trim() || "Sin nombre"}</span>
-                    <span className="block whitespace-nowrap">{nextGuest.hora} · <strong>{nextGuest.personas}p</strong></span>
-                  </span>
-                )}
                 <div className="flex items-center gap-1.5">
                   {!nextGuest && agenda.length > 1 && (
                     <span className={`rounded-full px-1.5 py-0.5 text-[11px] font-bold text-white ${occupied ? "bg-white/20" : "bg-tinta"}`}
@@ -1374,6 +1367,14 @@ ${tabletRules("")}
                   <p className={`mt-1 text-xs font-semibold ${occupied ? "text-white" : "text-rose-900"}`}>
                     Próx. bloqueo · {nextBlock.hora}
                   </p>
+                )}
+                {/* Turno siguiente: siempre debajo del actual o primero. */}
+                {nextGuest && (
+                  <span className={`mesa-card-next mt-2 block w-full max-w-full rounded-lg px-1.5 py-0.5 text-sm font-bold tabular-nums ${occupied ? "bg-white text-emerald-950" : "bg-emerald-50 text-emerald-950 ring-1 ring-emerald-300"}`}
+                    title={followUps.filter((a) => !isTableBlockReservation(a)).map((a) => `${a.nombre} · ${a.hora} · ${a.personas} pers.`).join(" / ")}>
+                    <span className="block whitespace-normal [overflow-wrap:anywhere]">{nextGuest.nombre?.trim() || "Sin nombre"}</span>
+                    <span className="block whitespace-nowrap">{nextGuest.hora} · <strong>{nextGuest.personas}p</strong></span>
+                  </span>
                 )}
                   </>
                 )}
