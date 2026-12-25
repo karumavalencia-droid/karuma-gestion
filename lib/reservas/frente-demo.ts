@@ -69,7 +69,7 @@ export function demoApi(): FrenteApi {
       if (!force && bookings.some((r) => r.id !== id && isSeated(r) && r.ids.some((x) => ids.includes(x)) && clock(r.seated!) + r.duration > from)) return CONFLICT; return patch(id, { ids }); },
     async finish(id) { await wait(); return drop(id); },
     async noShow(id) { await wait(); return drop(id); },
-    async unseat(id) { await wait(); return back(id, { state: "Confirmada", seated: null }); },
+    async unseat(id, state) { await wait(); return back(id, { state: state === "EnEspera" ? state : "Confirmada", seated: null }, true); },
     async reopen(id, _state, force) { await wait(); return back(id, {}, force); },
     async edit(id, c) { await wait(); return patch(id, { ...(c.hora ? { time: `${c.hora}:00` } : {}), ...(c.personas ? { n: c.personas, duration: c.duracionMin ?? dur(c.personas) } : {}) }); },
     async block(_s, _d, from, ids) { await wait(); bookings = [...bookings, { ...mk("Bloqueo mesa", from, 0, ids), duration: 90, block: true }]; return done(); },

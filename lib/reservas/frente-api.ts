@@ -10,8 +10,8 @@ export type FrenteApi = {
   move(id: string, ids: number[], force?: boolean): Promise<Result>;
   finish(id: string): Promise<Result>;
   noShow(id: string): Promise<Result>;
-  /** Deshacer «sentar» o «no vino»: vuelve a «confirmada». */
-  unseat(id: string): Promise<Result>;
+  /** Deshacer «sentar», «no vino» o «cancelar»: vuelve a «confirmada», o a «ha llegado» si `state` lo era. */
+  unseat(id: string, state?: string): Promise<Result>;
   /** Deshacer «se fue»: vuelve a la mesa con su hora de entrada original. */
   reopen(id: string, state: string, force?: boolean): Promise<Result>;
   /** Deshacer «vuelve a por llegar»: recupera estado, mesa y hora de entrada. */
@@ -52,7 +52,10 @@ export const serverApi: FrenteApi = {
   move: (id, ids, force) => post("/api/reservas/actualizar", { action: "cambiar-mesa", id, mesaIds: ids, ...(force ? { confirmarConflicto: true } : {}) }, "No se pudo cambiar la mesa."),
   finish: (id) => estado({ id, estado: "finished" }),
   noShow: (id) => estado({ id, estado: "no-show" }),
-  unseat: (id) => estado({ id, estado: "confirmada" }),
+  async unseat(id, state) {
+    const r = await estado({ id, estado: "confirmada" });
+    return r.ok && state === "EnEspera" ? estado({ id, estado: "llegada" }) : r;
+  },
   reopen: (id, state, force) => estado({ id, estado: state === "WalkIn" ? "walkin" : "sentada", deshacer: true, ...(force ? { confirmarConflicto: true } : {}) }),
   edit: (id, change) => post("/api/reservas/actualizar", { action: "editar", id, ...change, confirmarConflicto: true }, "No se pudo cambiar la reserva."),
   block: (service, day, from, ids) => post("/api/reservas/crear", { bloqueo: true, fecha: day, hora: from, servicio: service, duracionMin: 90, personas: 0, nombre: "Bloqueo mesa", telefono: "", notas: "", origen: "manual", forceMesaIds: ids }, "No se pudo bloquear la mesa."),

@@ -211,8 +211,8 @@ export function Frente({ api, nav, quick, notice, turno, onExit, floating = fals
       const go = (x: (typeof c.list)[number]) => x.do === "finish" ? api.finish(x.r.id) : x.do === "noshow" ? api.noShow(x.r.id) : x.do === "seat" ? api.seat(x.r.id, x.ids, true) : api.move(x.r.id, x.ids, true);
       const back = async (x: (typeof c.list)[number]): Promise<Result> => {
         if (x.do === "finish") return api.reopen(x.r.id, x.r.state, true);
-        if (x.do === "noshow") return api.unseat(x.r.id);
-        if (x.do === "seat") { const u = await api.unseat(x.r.id); if (!u.ok || x.r.ids.join() === x.ids.join()) return u; }
+        if (x.do === "noshow") return api.unseat(x.r.id, x.r.state);
+        if (x.do === "seat") { const u = await api.unseat(x.r.id, x.r.state); if (!u.ok || x.r.ids.join() === x.ids.join()) return u; }
         return x.r.ids.length ? api.move(x.r.id, x.r.ids, true) : { ok: true };
       };
       // Si el segundo paso falla, el primero queda hecho: se dice claramente y se puede deshacer.
@@ -234,12 +234,12 @@ export function Frente({ api, nav, quick, notice, turno, onExit, floating = fals
     if (c.do === "noshow") {
       const text = zh ? `${r.name} 记为没来` : `${r.name} · no vino`;
       predict([{ id: r.id, ids: r.ids, state: "NoShow" }]);
-      return void run(() => api.noShow(r.id), text, undefined, undo(text, () => api.unseat(r.id), [r]));
+      return void run(() => api.noShow(r.id), text, undefined, undo(text, () => api.unseat(r.id, r.state), [r]));
     }
     if (c.do === "cancel" || c.do === "unblock") {
       const text = c.do === "unblock" ? (zh ? `${label(r.ids)} 已解锁` : `${label(r.ids)} desbloqueada`) : zh ? `已取消 ${r.name} ${r.time.slice(0, 5)}` : `Cancelada: ${r.name}, ${r.time.slice(0, 5)}`;
       predict([{ id: r.id, ids: r.ids, state: "Cancelada" }]);
-      return void run(() => api.dropWalkIn(r.id), text, undefined, undo(text, () => api.unseat(r.id), [r]));
+      return void run(() => api.dropWalkIn(r.id), text, undefined, undo(text, () => api.unseat(r.id, r.state), [r]));
     }
     if (c.do === "unseat") {
       const text = zh ? `${r.name} 改回还没到` : `${r.name} vuelve a «por llegar»`;
@@ -261,7 +261,7 @@ export function Frente({ api, nav, quick, notice, turno, onExit, floating = fals
       return;
     }
     place(r, c.ids, "seat", true, undo(text, async () => {
-      const x = await api.unseat(r.id);
+      const x = await api.unseat(r.id, r.state);
       return x.ok && !same && r.ids.length ? api.move(r.id, r.ids, true) : x;
     }, [r]));
   };
