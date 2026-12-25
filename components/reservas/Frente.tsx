@@ -122,7 +122,7 @@ export function Frente({ api, nav, quick, notice, turno, onExit, floating = fals
     const before = { id: r.id, ids: r.ids, state: r.state };
     if (!ids.length) { setSheet({ kind: "pick", booking: r, mode }); return; }
     const taken = mode === "seat" && !force && view?.cards.some((c) => ids.includes(c.id) && c.current && c.current.id !== r.id);
-    if (taken) { setSheet({ kind: "conflict", booking: r, ids, mode }); return; }
+    if (taken && !voice) { setSheet({ kind: "conflict", booking: r, ids, mode }); return; }
     if (voice) predict([{ ...before, ids, ...(mode === "seat" ? { state: "Sentado" } : {}) }]);
     void run(() => (mode === "seat" ? api.seat(r.id, ids, force) : api.move(r.id, ids, force)),
       voice ? voice().text : mode === "seat" ? `${r.name} · en ${label(ids)}` : `${r.name} pasa a ${label(ids)}`,
@@ -142,6 +142,13 @@ export function Frente({ api, nav, quick, notice, turno, onExit, floating = fals
       const seats = latest.current ? tooSmall(latest.current, r, ids) : null;
       return seats === null ? "" : zh ? `（${r.name} 少 ${r.n - seats} 个座位）` : ` (a ${r.name} le faltan ${r.n - seats} plazas)`;
     };
+    /** La voz manda igual que la mano: si la mesa coincide con otro grupo se hace, sin tocar al otro, y se avisa. */
+    const clash = (r: Booking, ids: number[], ignore: string[] = [], seat = false) => {
+      const now = latest.current;
+      const other = now && blockedBy(now, seat ? { ...r, state: "Sentado", seated: now.now } : r, ids, ignore);
+      return !other ? "" : other.block ? (zh ? "（注意：这张桌锁着）" : " (ojo: la mesa está bloqueada)")
+        : zh ? `（注意：${label(other.ids.filter((x) => ids.includes(x)))} 还有 ${other.name} ${other.time.slice(0, 5)}）` : ` (ojo: ${label(other.ids.filter((x) => ids.includes(x)))} también la tiene ${other.name}, ${other.time.slice(0, 5)})`;
+    };
     if (c.do === "undo") {
       if (!note?.undo) return { do: "none", why: zh ? "没有可以撤销的。" : "No hay nada que deshacer." };
       note.undo();
@@ -156,8 +163,19 @@ export function Frente({ api, nav, quick, notice, turno, onExit, floating = fals
     if (c.do === "walkin") {
       const before = new Set(latest.current?.bookings.map((r) => r.id));
       const text = zh ? `${c.n} 位散客 → ${label(c.ids)}` : `${c.n} sin reserva → ${label(c.ids)}`;
-      void run(() => api.walkIn(service, c.n, c.ids), text, undefined, () => {
+      void run(() => api.walkIn(service, c.n, c.ids, undefined, { day: latest.current!.day, hora: hh(plan(latest.current!, c.n).now) }), text, undefined, () => {
         const mine = latest.current?.bookings.filter((r) => !before.has(r.id) && r.state === "WalkIn" && r.n === c.n && r.ids.join() === c.ids.join()) ?? [];
+        return mine.length === 1 ? undo(text, () => api.dropWalkIn(mine[0].id))() : { text };
+      }, true);
+      return;
+    }
+    if (c.do === "block") {
+      const now = latest.current;
+      if (!now) return { do: "none", why: zh ? "请再说一次。" : "Repítelo." };
+      const before = new Set(now.bookings.map((r) => r.id));
+      const text = zh ? `${label(c.ids)} 已锁 90 分钟` : `${label(c.ids)} bloqueada 90 min`;
+      void run(() => api.block(service, now.day, hh(Math.max(plan(now, 2).now, minutes(now.start))), c.ids), text, undefined, () => {
+        const mine = latest.current?.bookings.filter((r) => !before.has(r.id) && r.block && r.ids.join() === c.ids.join()) ?? [];
         return mine.length === 1 ? undo(text, () => api.dropWalkIn(mine[0].id))() : { text };
       }, true);
       return;
@@ -167,34 +185,34 @@ export function Frente({ api, nav, quick, notice, turno, onExit, floating = fals
       const same = (x: Booking) => { const r = now?.bookings.find((b) => b.id === x.id); return !!r && r.state === x.state && r.ids.join() === x.ids.join(); };
       if (!now || !same(c.a) || !same(c.b)) return { do: "none", why: zh ? "刚才有变化，什么都没改。请再说一次。" : "Algo ha cambiado. No se ha hecho nada; repítelo." };
       const { a, b } = c;
-      const other = blockedBy(now, a, b.ids, [b.id]) ?? blockedBy(now, b, a.ids, [a.id]);
-      if (other) return { do: "none", why: zh ? `换不了：${label(other.ids)} 那个时间还有 ${other.name}（${other.time.slice(0, 5)}）。什么都没改。` : `No se puede: ${other.name} (${other.time.slice(0, 5)}) tiene ${label(other.ids)}. No se ha cambiado nada.` };
       // El primero pisa al otro un instante; si el segundo falla, el primero vuelve a su sitio.
       const swap = async (toA: number[], toB: number[], backA: number[]): Promise<Result> => {
         const x = await api.move(a.id, toA, true);
         if (!x.ok) return x;
-        const y = await api.move(b.id, toB);
+        const y = await api.move(b.id, toB, true);
         if (y.ok) return y;
         const z = await api.move(a.id, backA, true);
         return z.ok ? { ok: false, error: y.error } : { ok: false, error: `Revisa ${label(toA)}: ${a.name} y ${b.name} han quedado en la misma mesa.` };
       };
-      const text = zh ? `已交换：${a.name} → ${label(b.ids)}，${b.name} → ${label(a.ids)}${tight(a, b.ids)}${tight(b, a.ids)}` : `Cambiadas: ${a.name} → ${label(b.ids)}, ${b.name} → ${label(a.ids)}${tight(a, b.ids)}${tight(b, a.ids)}`;
+      const extra = tight(a, b.ids) + tight(b, a.ids) + clash(a, b.ids, [b.id]) + clash(b, a.ids, [a.id]);
+      const text = zh ? `已交换：${a.name} → ${label(b.ids)}，${b.name} → ${label(a.ids)}${extra}` : `Cambiadas: ${a.name} → ${label(b.ids)}, ${b.name} → ${label(a.ids)}${extra}`;
       predict([{ id: a.id, ids: b.ids, state: a.state }, { id: b.id, ids: a.ids, state: b.state }]);
       return void run(() => swap(b.ids, a.ids, a.ids), text, undefined, undo(text, () => swap(a.ids, b.ids, b.ids), [a, b]));
     }
     if (c.do === "steps") {
       const changed = c.list.some((x) => { const r = latest.current?.bookings.find((b) => b.id === x.r.id); return !r || r.state !== x.r.state || r.ids.join() !== x.r.ids.join(); });
       if (changed) return { do: "none", why: zh ? "刚才有变化，什么都没改。请再说一次。" : "Algo ha cambiado. No se ha hecho nada; repítelo." };
+      const gone = c.list.filter((x) => x.do === "finish" || x.do === "noshow").map((x) => x.r.id);
       const text = c.list.map((x) => x.do === "finish" ? (zh ? `${label(x.r.ids)} 走了` : `${label(x.r.ids)} libre`) : x.do === "noshow" ? (zh ? `${x.r.name} 没来` : `${x.r.name} no vino`)
-        : `${x.r.name} → ${label(x.ids)}${tight(x.r, x.ids)}`).join(zh ? "，" : ", ");
+        : `${x.r.name} → ${label(x.ids)}${tight(x.r, x.ids)}${clash(x.r, x.ids, gone, x.do === "seat")}`).join(zh ? "，" : ", ");
       predict(c.list.map((x) => ({ id: x.r.id, ids: "ids" in x ? x.ids : x.r.ids, state: x.do === "finish" ? "Finalizada" : x.do === "noshow" ? "NoShow" : x.do === "seat" ? "Sentado" : x.r.state })));
       const did: (typeof c.list)[number][] = [];
-      const go = (x: (typeof c.list)[number]) => x.do === "finish" ? api.finish(x.r.id) : x.do === "noshow" ? api.noShow(x.r.id) : x.do === "seat" ? api.seat(x.r.id, x.ids) : api.move(x.r.id, x.ids);
+      const go = (x: (typeof c.list)[number]) => x.do === "finish" ? api.finish(x.r.id) : x.do === "noshow" ? api.noShow(x.r.id) : x.do === "seat" ? api.seat(x.r.id, x.ids, true) : api.move(x.r.id, x.ids, true);
       const back = async (x: (typeof c.list)[number]): Promise<Result> => {
-        if (x.do === "finish") return api.reopen(x.r.id, x.r.state);
+        if (x.do === "finish") return api.reopen(x.r.id, x.r.state, true);
         if (x.do === "noshow") return api.unseat(x.r.id);
         if (x.do === "seat") { const u = await api.unseat(x.r.id); if (!u.ok || x.r.ids.join() === x.ids.join()) return u; }
-        return x.r.ids.length ? api.move(x.r.id, x.r.ids) : { ok: true };
+        return x.r.ids.length ? api.move(x.r.id, x.r.ids, true) : { ok: true };
       };
       // Si el segundo paso falla, el primero queda hecho: se dice claramente y se puede deshacer.
       return void run(async () => {
@@ -210,23 +228,40 @@ export function Frente({ api, nav, quick, notice, turno, onExit, floating = fals
     if (c.do === "finish") {
       const text = zh ? `${label(r.ids)} ${r.name} 走了，桌子空了` : `${label(r.ids)} libre · ${r.name} se fue`;
       predict([{ id: r.id, ids: r.ids, state: "Finalizada" }]);
-      return void run(() => api.finish(r.id), text, undefined, undo(text, () => api.reopen(r.id, r.state), [r]));
+      return void run(() => api.finish(r.id), text, undefined, undo(text, () => api.reopen(r.id, r.state, true), [r]));
     }
     if (c.do === "noshow") {
       const text = zh ? `${r.name} 记为没来` : `${r.name} · no vino`;
       predict([{ id: r.id, ids: r.ids, state: "NoShow" }]);
       return void run(() => api.noShow(r.id), text, undefined, undo(text, () => api.unseat(r.id), [r]));
     }
-    const text = (c.do === "seat" ? (zh ? `${r.name} 入座 ${label(c.ids)}` : `${r.name} en ${label(c.ids)}`) : zh ? `${r.name} 换到 ${label(c.ids)}` : `${r.name} pasa a ${label(c.ids)}`) + tight(r, c.ids);
+    if (c.do === "cancel" || c.do === "unblock") {
+      const text = c.do === "unblock" ? (zh ? `${label(r.ids)} 已解锁` : `${label(r.ids)} desbloqueada`) : zh ? `已取消 ${r.name} ${r.time.slice(0, 5)}` : `Cancelada: ${r.name}, ${r.time.slice(0, 5)}`;
+      predict([{ id: r.id, ids: r.ids, state: "Cancelada" }]);
+      return void run(() => api.dropWalkIn(r.id), text, undefined, undo(text, () => api.unseat(r.id), [r]));
+    }
+    if (c.do === "unseat") {
+      const text = zh ? `${r.name} 改回还没到` : `${r.name} vuelve a «por llegar»`;
+      predict([{ id: r.id, ids: r.ids, state: "Confirmada" }]);
+      return void run(() => api.unseat(r.id), text, undefined, r.ids.length ? undo(text, () => api.seat(r.id, r.ids, true), [r]) : () => ({ text }));
+    }
+    if (c.do === "edit") {
+      const next = { ...r, ...(c.hora ? { time: `${c.hora}:00` } : {}), ...(c.personas ? { n: c.personas } : {}) };
+      const change = { ...(c.hora ? { hora: c.hora } : {}), ...(c.personas ? { personas: c.personas } : {}) };
+      const was = { ...(c.hora ? { hora: r.time.slice(0, 5) } : {}), ...(c.personas ? { personas: r.n } : {}) };
+      const text = `${r.name} → ${[c.hora, c.personas && (zh ? `${c.personas} 位` : `${c.personas} pers.`)].filter(Boolean).join(" · ")}${tight(next, r.ids)}${clash(next, r.ids)}`;
+      return void run(() => api.edit(r.id, change), text, undefined, undo(text, () => api.edit(r.id, was)));
+    }
+    const text = (c.do === "seat" ? (zh ? `${r.name} 入座 ${label(c.ids)}` : `${r.name} en ${label(c.ids)}`) : zh ? `${r.name} 换到 ${label(c.ids)}` : `${r.name} pasa a ${label(c.ids)}`) + tight(r, c.ids) + clash(r, c.ids, [], c.do === "seat");
     const same = r.ids.join() === c.ids.join();
     if (c.do === "move") {
       if (same) return { do: "none", why: zh ? "已经在这张桌了。" : "Ya está en esa mesa." };
-      place(r, c.ids, "move", false, r.ids.length ? undo(text, () => api.move(r.id, r.ids), [r]) : () => ({ text }));
+      place(r, c.ids, "move", true, r.ids.length ? undo(text, () => api.move(r.id, r.ids, true), [r]) : () => ({ text }));
       return;
     }
-    place(r, c.ids, "seat", false, undo(text, async () => {
+    place(r, c.ids, "seat", true, undo(text, async () => {
       const x = await api.unseat(r.id);
-      return x.ok && !same && r.ids.length ? api.move(r.id, r.ids) : x;
+      return x.ok && !same && r.ids.length ? api.move(r.id, r.ids, true) : x;
     }, [r]));
   };
   /** Reserva dictada con todos los datos: ya está creada, se puede deshacer. */

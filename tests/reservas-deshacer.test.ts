@@ -54,6 +54,8 @@ test("no se deshace si la mesa ya tiene a otro grupo", async () => {
   rows = [row({}), row({ id: "r2", estado: "WalkIn", finished_at: null })];
   assert.equal((await call({ id: "r1", estado: "sentada", deshacer: true })).status, 409);
   assert.equal(rows[0].estado, "Finalizada");
+  // La voz lo pide expresamente, como quien confirma a mano.
+  assert.equal((await call({ id: "r1", estado: "sentada", deshacer: true, confirmarConflicto: true })).status, 200);
 });
 test("no se deshace pasado el margen, ni una cancelada, ni sin pedirlo expresamente", async () => {
   rows = [row({ finished_at: new Date(Date.now() - 11 * 60_000).toISOString() })];

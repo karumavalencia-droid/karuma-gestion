@@ -4,7 +4,7 @@ import { hh, label, minutes, plan, type Booking } from "@/lib/reservas/dispatch"
 import { freeTables, isSeated, type FrenteBoard } from "@/lib/reservas/frente";
 import { normalizeVoice, who, type Command, type Heard, type Lang, type Simple } from "@/lib/reservas/voice";
 
-export const ACTIONS = ["cambiar", "intercambiar", "sentar", "se_fue", "no_vino", "sin_reserva", "reservar", "hay_sitio", "mesas_libres", "ver_reserva", "preguntar", "responder", "nada"] as const;
+export const ACTIONS = ["cambiar", "intercambiar", "sentar", "se_fue", "no_vino", "sin_reserva", "cancelar", "editar", "levantar", "bloquear", "desbloquear", "reservar", "hay_sitio", "mesas_libres", "ver_reserva", "preguntar", "responder", "nada"] as const;
 export type AiStep = { accion: (typeof ACTIONS)[number]; grupos: number[]; mesas: number[]; personas: number | null; hora: string | null };
 export type AiReply = { pasos: AiStep[]; seguro: boolean; pregunta: string };
 /** Lo mínimo para entender la frase. Sin teléfonos, notas ni correos. */
@@ -30,7 +30,11 @@ Acciones:
 - se_fue: un grupo «en mesa» ha terminado y se ha ido (grupos=[g]).
 - no_vino: una reserva no se ha presentado (grupos=[g]).
 - sin_reserva: llegan clientes sin reserva (personas; mesas si se dicen).
-- reservar: quieren apuntar una reserva nueva.
+- cancelar: anular una reserva «por llegar» (grupos=[g]).
+- editar: cambiar la hora (hora=nueva hora HH:MM) y/o el número de personas (personas=nuevo número) de una reserva que ya existe (grupos=[g]).
+- levantar: un grupo «en mesa» se sentó por error y vuelve a «por llegar» (grupos=[g]).
+- bloquear: que no se use una mesa (mesas). desbloquear: que se pueda volver a usar (mesas).
+- reservar: quieren apuntar una reserva nueva. «La reserva de X» ya existe: si piden cambiarla es cambiar o editar.
 - hay_sitio: preguntan si caben N personas (personas; hora HH:MM si se dice otra hora).
 - mesas_libres: preguntan qué mesas están libres.
 - ver_reserva: preguntan por reservas o grupos concretos (grupos=[todos los que encajen]).
@@ -41,6 +45,8 @@ Reglas:
 - Identifica grupos por mesa, nombre (también por sonido: 巴勃罗=Pablo, 王=Wang), hora o número de personas. «g» es el número de la lista, no la mesa.
 - Como máximo 2 pasos, en el orden en que deben hacerse. Si uno se va y otro ocupa su mesa: primero se_fue, luego sentar con mesas=esa mesa.
 - No sabes dónde está cada mesa (ventana, puerta, fondo): si solo se dice el lugar y nada más lo aclara, usa preguntar.
+- El personal manda: haz lo que piden aunque la mesa esté ocupada, reservada o sea pequeña. No preguntes ni dudes por eso.
+- Una mesa puede tener a un grupo «en mesa» y una reserva «por llegar»: si dicen «reserva», un nombre o una hora, es ese grupo.
 - Un problema, comentario o plan futuro no es una orden. No inventes mesas ni grupos.
 - seguro=true solo si la frase da claramente la acción, el grupo y la mesa. Ante la duda, false.
 - El restaurante abre a las 13:00: «a las 9» o «9点» es 21:00.
@@ -85,6 +91,11 @@ function describe(c: Command, zh: boolean): string {
     case "walkin": return zh ? `${c.n} 位散客 → ${label(c.ids)}` : `${c.n} sin reserva → ${label(c.ids)}`;
     case "walkin-form": return zh ? `${c.n} 位散客` : `${c.n} sin reserva`;
     case "booking": return zh ? "新订位" : "Reserva nueva";
+    case "cancel": return zh ? `取消 ${c.r.name}` : `Cancelar ${c.r.name}`;
+    case "edit": return `${c.r.name} → ${[c.hora, c.personas && (zh ? `${c.personas}位` : `${c.personas} pers.`)].filter(Boolean).join(" · ")}`;
+    case "unseat": return zh ? `${c.r.name} 还没到` : `${c.r.name}, por llegar`;
+    case "block": return zh ? `锁 ${label(c.ids)}` : `Bloquear ${label(c.ids)}`;
+    case "unblock": return zh ? `解锁 ${label(c.r.ids)}` : `Desbloquear ${label(c.r.ids)}`;
     case "undo": return zh ? "撤销" : "Deshacer";
     case "steps": return c.list.map((x, i) => `${i + 1}. ${describe(x, zh)}`).join(" · ");
   }
@@ -148,7 +159,7 @@ export function fromAi(reply: AiReply, refs: Booking[], board: FrenteBoard, said
 
   const make = (s: AiStep): Command[] => {
     const ids = idsOf(s);
-    if (ids.length > 3 || ids.some((x) => !tables.has(x))) return [];
+    if (ids.some((x) => !tables.has(x))) return [];
     const list = groupsOf(s);
     switch (s.accion) {
       case "cambiar": return ids.length ? list.map((r) => ({ do: "move", r, ids })) : [];
@@ -159,9 +170,20 @@ export function fromAi(reply: AiReply, refs: Booking[], board: FrenteBoard, said
         const n = s.personas;
         if (!n || n < 1 || n > 20) return [];
         const ready = plan(board, n).options.filter((o) => o.ready);
-        const pick = ids.length ? ready.find((o) => [...o.ids].sort((a, b) => a - b).join() === ids.join()) : ready[0];
+        const pick = ids.length ? { ids } : ready[0];
         return [pick ? { do: "walkin", n, ids: pick.ids } : { do: "walkin-form", n }];
       }
+      case "cancelar": return list.filter((r) => !isSeated(r)).map((r) => ({ do: "cancel", r }));
+      case "levantar": return list.filter(isSeated).map((r) => ({ do: "unseat", r }));
+      case "editar": {
+        const hora = validTime(s.hora) ?? undefined;
+        const personas = s.personas && s.personas > 0 && s.personas <= 40 ? s.personas : undefined;
+        // Solo horas del turno que se ve; otro turno u otro día, a mano.
+        if (!hora && !personas || hora && (minutes(hora) < minutes(board.start) || minutes(hora) > minutes(board.last) + 90)) return [];
+        return list.map((r) => ({ do: "edit", r, ...(hora ? { hora } : {}), ...(personas ? { personas } : {}) }));
+      }
+      case "bloquear": return ids.length ? [{ do: "block", ids }] : [];
+      case "desbloquear": return ids.length ? board.bookings.filter((r) => r.block && r.ids.some((x) => ids.includes(x))).map((r) => ({ do: "unblock", r })) : [];
       default: return [];
     }
   };

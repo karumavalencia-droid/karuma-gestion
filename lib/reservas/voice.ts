@@ -15,6 +15,13 @@ export type Command = Simple
   | { do: "walkin"; n: number; ids: number[] }
   | { do: "walkin-form"; n: number }
   | { do: "booking"; text: string }
+  | { do: "cancel"; r: Booking }
+  /** Cambiar la hora o el número de personas. */
+  | { do: "edit"; r: Booking; hora?: string; personas?: number }
+  /** Estaba sentado por error: vuelve a «por llegar». */
+  | { do: "unseat"; r: Booking }
+  | { do: "block"; ids: number[] }
+  | { do: "unblock"; r: Booking }
   /** Deshacer lo último que se hizo por voz. */
   | { do: "undo" };
 export type Heard = Command
@@ -56,7 +63,7 @@ export function normalizeVoice(text: string): string {
 const T = {
   unknown: { zh: "没听懂，什么都没改。", es: "No lo he entendido. No se ha cambiado nada." },
   question: { zh: "这听起来是个问题，什么都没改。", es: "Parece una pregunta. No se ha cambiado nada." },
-  negative: { zh: "听到了“不要/取消”，什么都没改。取消订位请手动操作。", es: "He oído «no» o «cancela». No se ha cambiado nada; las cancelaciones, a mano." },
+  negative: { zh: "听到了“不要/取消”，什么都没改。", es: "He oído «no» o «cancela». No se ha cambiado nada." },
   many: { zh: "一次只说一件事，什么都没改。", es: "Una sola cosa cada vez. No se ha cambiado nada." },
   noTable: { zh: "没有这个桌号，什么都没改。", es: "Esa mesa no existe. No se ha cambiado nada." },
   otherDay: { zh: "这里只管现在这一餐，什么都没改。", es: "Aquí solo se maneja el turno actual. No se ha cambiado nada." },
@@ -78,7 +85,7 @@ function distance1(a: string, b: string): boolean {
   while (i < a.length && i < b.length && a[i] === b[i]) i++;
   return a.slice(i + 1) === b.slice(i + 1) || a.slice(i) === b.slice(i + 1) || a.slice(i + 1) === b.slice(i);
 }
-const GENERIC = new Set(["walk", "familia", "the", "del", "los", "las", "para", "mesa", "grupo", "sr", "sra"]);
+const GENERIC = new Set(["walk", "familia", "the", "del", "los", "las", "para", "mesa", "grupo", "sr", "sra", "reserva"]);
 
 /** Reservas cuyo nombre suena en la frase. `said` indica si se dijo algún nombre reconocible. */
 function byName(text: string, raw: string, list: Booking[]): { found: Booking[]; said: boolean } {
@@ -99,8 +106,15 @@ function byName(text: string, raw: string, list: Booking[]): { found: Booking[];
   return { found: scored.filter((x) => x.s === top).map((x) => x.r), said: !!surname || !!scored.length };
 }
 
-/** Hora dicha («8点半», «20:30», «a las 9»), en minutos. */
+/** «9 y media», «a las 9 y cuarto», «10 menos cuarto»: es una hora, nunca una mesa. */
+const ES_PART = /(?:\b(?:a|de) )?(?:\blas? )?\b(\d{1,2}) (y media|y cuarto|menos cuarto)\b/;
+/** Hora dicha («8点半», «20:30», «a las 9», «9 y media»), en minutos. */
 function saidTime(t: string): number | null {
+  const part = t.match(ES_PART);
+  if (part && Number(part[1]) <= 23) {
+    const h = Number(part[1]);
+    return (h < 12 ? h + 12 : h) * 60 + (part[2] === "y media" ? 30 : part[2] === "y cuarto" ? 15 : -15);
+  }
   const m = t.match(/(\d{1,2})\s*[:.：]\s*(\d{2})/) ?? t.match(/(\d{1,2})\s*点\s*(半|\d{1,2})?/) ?? t.match(/\b(?:a|de) las (\d{1,2})(?: y (media|cuarto))?/);
   if (!m) return null;
   const h = Number(m[1]);
@@ -121,18 +135,28 @@ export function parseVoice(raw: string, board: FrenteBoard, lang: Lang): Heard {
   if (/^(?:撤销|撤回|撤消|恢复|回退|deshac\w*|deshaz\w*)/.test(t) && t.length <= 14) return { do: "undo" };
 
   const phone = t.replace(/[ -]/g, "").match(/\d{9,}/);
-  if (phone || /(?:预订|预约|订位|订桌|订个|订一|定位|定桌)/.test(t) && !/(?:没有?|无)(?:预订|预约|订位)/.test(t) || /\b(?:reservar?|apunta)\b/.test(t) && !/sin reserva/.test(t))
+  // «Cambia la reserva de Anas a la 3» habla de una reserva que ya existe: no es una reserva nueva.
+  const existing = /换|改|挪|移到|调|搬|取消|走了|到了|来了|没来|没到|入座/.test(t) || /\b(?:cambi\w*|muev\w*|mover|pasa\w*|traslad\w*|cancel\w*|pon(?:er|le|lo|la)?|lleg\w*|sient\w*|sentar\w*|vino|venido|ido)\b|\b(?:la|esa|su|de) reserva\b/.test(t);
+  if (phone || !existing && (/(?:预订|预约|订位|订桌|订个|订一|定位|定桌)/.test(t) && !/(?:没有?|无)(?:预订|预约|订位)/.test(t) || /\b(?:reservar?|apunta)\b/.test(t) && !/sin reserva/.test(t)))
     return { do: "booking", text: raw.trim() };
 
   if (/[?？¿]|吗|是不是|有没有/.test(t) || /^(?:que|cual|cuant\w+|donde|hay)\b/.test(t)) return none(T.question[lang]);
   const noShow = /没来|没有来|没到|不来了|\bno (?:ha venido|han venido|vino|vinieron|viene|vienen|se ha presentado)\b|no ?show/.test(t);
   const walk = /没有?(?:预订|预约|订位)|散客|\bsin reserva\b|walk ?-?in/.test(t);
   if (/明天|后天|昨天|\bmanana\b|\bayer\b/.test(t)) return none(T.otherDay[lang]);
+  // «取消Elena的预订»: solo si no se habla de otra cosa (un cambio, una mesa…); lo demás lo mira la IA.
+  if (/取消|\bcancel\w*/.test(t) && !/不要|别|不用|不是|没|换|改|坐|桌|\bno\b|\bcambi|\bmesa|\bmuev|\bpas/.test(t)) {
+    const at = saidTime(t);
+    const n = byName(t, raw, board.bookings.filter((r) => !isSeated(r) && !r.block));
+    const list = at === null ? n.found : n.found.filter((r) => minutes(r.time) === at);
+    if (list.length === 1) return { do: "cancel", r: list[0] };
+    if (list.length > 1 && list.length <= MAX_OPTIONS) return { do: "ask", q: T.which[lang], options: list.map((r) => ({ text: who(r, lang), then: { do: "cancel", r } })) };
+  }
   if (!noShow && (/不要|别|不用|不换|不是|取消|撤销|没走|还没|不走/.test(t) || /\b(?:no|cancela\w*|todavia|aun)\b/.test(t))) return none(T.negative[lang]);
 
   // Mesas nombradas y mesas de destino.
   const valid = new Set(board.tables.map((x) => x.id));
-  const rest = t.replace(/\d{1,2}\s*[:.：]\s*\d{2}|\d{1,2}\s*点\s*(?:半|\d{1,2}(?!\d*桌))?/g, " ").replace(/\b(?:a|de) las \d{1,2}(?: y (?:media|cuarto))?/g, " ")
+  const rest = t.replace(new RegExp(ES_PART, "g"), " ").replace(/\d{1,2}\s*[:.：]\s*\d{2}|\d{1,2}\s*点\s*(?:半|\d{1,2}(?!\d*桌))?/g, " ").replace(/\b(?:a|de) las \d{1,2}(?: y (?:media|cuarto))?/g, " ")
     .replace(/\d{1,2}\s*个?\s*(?:大人|客人|人|位)/g, " ").replace(/\d{1,2}\s*(?:personas?|pers|pax|comensales|clientes)\b/g, " ");
   const zhMove = rest.match(/换|改到|移到|挪|转到|调到|搬/);
   const swap = /互换|对换|对调|交换|调换|\d桌?\s*(?:和|跟|与|同)\s*\d+桌?[^\d]{0,5}[换调](?![到去成])/.test(rest) || /\bintercambi\w*/.test(rest)
@@ -203,7 +227,9 @@ export function parseVoice(raw: string, board: FrenteBoard, lang: Lang): Heard {
     if (from.length) {
       const here = seated.filter((r) => from.every((x) => r.ids.includes(x)));
       const later = coming.filter((r) => from.every((x) => r.ids.includes(x)));
-      const list = here.length ? here : later;
+      // En una mesa ocupada con otra reserva detrás, «la reserva de la 1» es la que viene.
+      const booked = /\breserva\b|预订|预约|订位/.test(t) && later.length;
+      const list = here.length && !booked ? here : later;
       return list.length ? choose(list, make) : none(T.empty[lang](label(from)));
     }
     const list = find([...seated, ...coming]);
@@ -245,7 +271,8 @@ export function parseVoice(raw: string, board: FrenteBoard, lang: Lang): Heard {
     if (count < 1 || count > 20) return none(T.unknown[lang]);
     const wanted = people === null ? [] : all;
     const ready = plan(board, count).options.filter((o) => o.ready);
-    const pick = wanted.length ? ready.find((o) => [...o.ids].sort((a, b) => a - b).join() === [...wanted].sort((a, b) => a - b).join()) : ready[0];
+    // Si se dice la mesa, es esa, como a mano. Si no, la mejor libre.
+    const pick = wanted.length ? { ids: [...new Set(wanted)].sort((a, b) => a - b) } : ready[0];
     const seat: Command = pick ? { do: "walkin", n: count, ids: pick.ids } : { do: "walkin-form", n: count };
     if (walk) return seat;
     const near = coming.filter((r) => r.n === count && Math.abs(minutes(r.time) - plan(board, count).now) <= 45).slice(0, MAX_OPTIONS - 1);

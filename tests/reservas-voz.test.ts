@@ -6,7 +6,7 @@ import type { FrenteBoard } from "../lib/reservas/frente";
 
 const load = async (api = demoApi()) => { const r = await api.load("cena", ""); assert.ok("board" in r); return r.board; };
 const short = (h: Heard): string => h.do === "ask" ? `ask(${h.options.map((o) => short(o.then)).join("|")})` : h.do === "none" || h.do === "undo" || h.do === "booking" || h.do === "answer" || h.do === "steps" ? h.do
-  : h.do === "swap" ? `swap ${h.a.name} ${h.b.name}` : h.do === "walkin-form" ? `form ${h.n}` : h.do === "walkin" ? `walkin ${h.n}` : `${h.do} ${h.r.name}${"ids" in h ? " " + h.ids.join("+") : ""}`;
+  : h.do === "swap" ? `swap ${h.a.name} ${h.b.name}` : h.do === "walkin-form" ? `form ${h.n}` : h.do === "walkin" ? `walkin ${h.n}` : !("r" in h) ? h.do : `${h.do} ${h.r.name}${"ids" in h ? " " + h.ids.join("+") : ""}`;
 
 const cases: [Lang, string, string][] = [
   // Cambiar de mesa
@@ -35,7 +35,10 @@ const cases: [Lang, string, string][] = [
   ["zh", "5桌走了吗", "none"], ["zh", "不要换7桌到17桌", "none"], ["zh", "5桌还没走", "none"], ["es", "La 5 todavía no se ha ido", "none"], ["zh", "7桌和17桌互换", "move Marcos R. 17"], ["es", "Intercambia mesa uno a mesa dos", "move Lucía P. 2"], ["zh", "7桌和13桌换一下", "swap Marcos R. Familia Gil"],
   ["es", "Intercambia la mesa siete y la trece", "swap Marcos R. Familia Gil"], ["es", "cambia la 7 por la 13", "swap Marcos R. Familia Gil"], ["zh", "14桌跟16桌对调", "swap Clara D. Nuria F."],
   ["zh", "把7桌换一下到17桌", "move Marcos R. 17"], ["zh", "7号多跟13号多互换一下", "swap Marcos R. Familia Gil"], ["es", "Intercámbiame cada siete y Mesa trece", "swap Marcos R. Familia Gil"], ["zh", "2桌和4桌互换", "none"], ["zh", "7桌互换", "none"], ["zh", "7和8桌换到17桌", "none"],
-  ["zh", "5桌走了，7桌换到17桌", "none"], ["zh", "5桌走了9桌也走了", "none"], ["zh", "7桌换到35桌", "none"], ["zh", "17桌走了", "none"], ["zh", "取消Elena", "none"],
+  ["zh", "5桌走了，7桌换到17桌", "none"], ["zh", "5桌走了9桌也走了", "none"], ["zh", "7桌换到35桌", "none"], ["zh", "17桌走了", "none"], ["zh", "取消Elena", "cancel Elena V."], ["es", "Cancela la reserva de Elena", "cancel Elena V."], ["zh", "不要取消Elena", "none"], ["zh", "取消Elena换桌", "none"], ["es", "No canceles la de Elena", "none"], ["zh", "取消", "none"],
+  // Una reserva que ya existe no es una reserva nueva
+  ["es", "Cambia la mesa de reserva Jorge de nueve y media a la 3", "move Jorge H. 3"], ["es", "Cambia la reserva de Jorge a la mesa 3", "move Jorge H. 3"], ["zh", "把Jorge的预订换到3桌", "move Jorge H. 3"], ["zh", "Jorge的预订到了", "seat Jorge H. 10"], ["es", "Cambia la reserva de la 5 a la 12", "move Pablo T. 12"], ["es", "Cambia la mesa 5 a la 12", "move Walk-In 12"],
+  ["es", "la reserva de Jorge a las diez menos cuarto", "none"], ["es", "Quiero reservar para Ana a las nueve y media dos personas", "booking"], ["zh", "两位散客坐7桌", "walkin 2"],
   ["zh", "今天天气不错", "none"], ["es", "vamos a cenar", "none"], ["zh", "", "none"], ["zh", "换到17桌", "none"], ["zh", "走了", "none"], ["zh", "7桌", "none"],
   ["es", "¿Se ha ido la 5?", "none"], ["zh", "明天7桌换到17桌", "none"], ["zh", "赵先生到了", "none"], ["zh", "7桌换到17桌18桌", "none"],
 ];
@@ -88,4 +91,15 @@ test("intercambio: cuenta desde que se sentaron, no desde la hora reservada", as
   const late = { ...b, bookings: b.bookings.map((r) => (r.name === "Marcos R." ? { ...r, seated: "2027-01-16T19:30:00.000Z" } : r)) };
   const marcos = late.bookings.find((r) => r.name === "Marcos R.")!;
   assert.equal(blockedBy(late, marcos, [16], [])?.name, "Nuria F."); // sentados 20:30 → hasta las 22:00
+});
+
+test("a la voz no la para una mesa ocupada: manda igual que la mano, sin tocar al otro grupo", async () => {
+  const api = demoApi();
+  const jorge = (await load(api)).bookings.find((r) => r.name === "Jorge H.")!;
+  const c = parseVoice("Cambia la mesa de reserva Jorge de nueve y media a la 7", await load(api), "es");
+  assert.equal(short(c), "move Jorge H. 7");
+  assert.deepEqual(await api.move(jorge.id, [7], true), { ok: true });
+  const b = await load(api);
+  assert.deepEqual(b.bookings.filter((r) => r.ids.includes(7)).map((r) => r.name).sort(), ["Andrés L.", "Jorge H.", "Marcos R."]);
+  assert.deepEqual(await api.walkIn("cena", 2, [7], undefined, { day: b.day, hora: "20:40" }), { ok: true });
 });

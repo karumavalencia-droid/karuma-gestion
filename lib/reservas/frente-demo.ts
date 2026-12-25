@@ -39,10 +39,10 @@ export function demoApi(): FrenteApi {
   const CONFLICT: Result = { ok: false, conflict: true, error: "La mesa sigue ocupada." };
   const patch = (id: string, change: Partial<Booking>) => { bookings = bookings.map((r) => (r.id === id ? { ...r, ...change } : r)); return done(); };
   const gone = new Map<string, Booking>();
-  const back = (id: string, change: Partial<Booking>) => {
+  const back = (id: string, change: Partial<Booking>, force = false) => {
     const r = bookings.find((x) => x.id === id) ?? gone.get(id);
     if (!r) return { ok: false, error: "Ya no se puede deshacer." } as Result;
-    if (change.state !== "Confirmada" && busy(r.ids, id)) return CONFLICT;
+    if (!force && change.state !== "Confirmada" && busy(r.ids, id)) return CONFLICT;
     bookings = [...bookings.filter((x) => x.id !== id), { ...r, ...change }].sort((a, b) => minutes(a.time) - minutes(b.time));
     return done();
   };
@@ -70,11 +70,13 @@ export function demoApi(): FrenteApi {
     async finish(id) { await wait(); return drop(id); },
     async noShow(id) { await wait(); return drop(id); },
     async unseat(id) { await wait(); return back(id, { state: "Confirmada", seated: null }); },
-    async reopen(id) { await wait(); return back(id, {}); },
+    async reopen(id, _state, force) { await wait(); return back(id, {}, force); },
+    async edit(id, c) { await wait(); return patch(id, { ...(c.hora ? { time: `${c.hora}:00` } : {}), ...(c.personas ? { n: c.personas, duration: dur(c.personas) } : {}) }); },
+    async block(_s, _d, from, ids) { await wait(); bookings = [...bookings, { ...mk("Bloqueo mesa", from, 0, ids), duration: 90, block: true }]; return done(); },
     async dropWalkIn(id) { await wait(); return drop(id); },
-    async walkIn(_s, n, ids, waitingId) {
+    async walkIn(_s, n, ids, waitingId, forceAt) {
       await wait();
-      if (busy(ids)) return CONFLICT;
+      if (!forceAt && busy(ids)) return CONFLICT;
       const q = queue.find((x) => x.id === waitingId);
       queue = queue.filter((x) => x.id !== waitingId);
       const t = hh(clock(now()));
