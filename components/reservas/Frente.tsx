@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { hh, label, minutes, plan, type Booking } from "@/lib/reservas/dispatch";
 import { freeTables, frenteView, isSeated, type FrenteBoard, type Mesa, type TableIssue } from "@/lib/reservas/frente";
 import type { FrenteApi, Result } from "@/lib/reservas/frente-api";
-import { tooSmall, type Command, type Heard, type Lang } from "@/lib/reservas/voice";
+import { blockedBy, tooSmall, type Command, type Heard, type Lang } from "@/lib/reservas/voice";
 import { VoiceBar, type VoiceNote } from "@/components/reservas/VoiceBar";
 
 const POLL_MS = 5000;
@@ -119,6 +119,28 @@ export function Frente({ api, nav, quick, notice }: { api: FrenteApi; nav?: Reac
         return mine.length === 1 ? undo(text, () => api.dropWalkIn(mine[0].id))() : { text };
       });
       return;
+    }
+    if (c.do === "swap") {
+      const now = latest.current;
+      const same = (x: Booking) => { const r = now?.bookings.find((b) => b.id === x.id); return !!r && r.state === x.state && r.ids.join() === x.ids.join(); };
+      if (!now || !same(c.a) || !same(c.b)) return { do: "none", why: zh ? "刚才有变化，什么都没改。请再说一次。" : "Algo ha cambiado. No se ha hecho nada; repítelo." };
+      const { a, b } = c;
+      const other = blockedBy(now, a, b.ids, [b.id]) ?? blockedBy(now, b, a.ids, [a.id]);
+      if (other) return { do: "none", why: zh ? `换不了：${label(other.ids)} 那个时间还有 ${other.name}（${other.time.slice(0, 5)}）。什么都没改。` : `No se puede: ${other.name} (${other.time.slice(0, 5)}) tiene ${label(other.ids)}. No se ha cambiado nada.` };
+      const tight = tooSmall(now, a, b.ids) !== null ? { r: a, ids: b.ids } : tooSmall(now, b, a.ids) !== null ? { r: b, ids: a.ids } : null;
+      if (tight && !c.sure) return { do: "ask", q: zh ? `${label(tight.ids)} 座位不够，${tight.r.name} 是 ${tight.r.n} 位。` : `En ${label(tight.ids)} no caben: ${tight.r.name} son ${tight.r.n}.`,
+        options: [{ text: zh ? "照样交换" : "Cambiarlas igualmente", then: { ...c, sure: true } }] };
+      // El primero pisa al otro un instante; si el segundo falla, el primero vuelve a su sitio.
+      const swap = async (toA: number[], toB: number[], backA: number[]): Promise<Result> => {
+        const x = await api.move(a.id, toA, true);
+        if (!x.ok) return x;
+        const y = await api.move(b.id, toB);
+        if (y.ok) return y;
+        const z = await api.move(a.id, backA, true);
+        return z.ok ? { ok: false, error: y.error } : { ok: false, error: `Revisa ${label(toA)}: ${a.name} y ${b.name} han quedado en la misma mesa.` };
+      };
+      const text = zh ? `已交换：${a.name} → ${label(b.ids)}，${b.name} → ${label(a.ids)}` : `Cambiadas: ${a.name} → ${label(b.ids)}, ${b.name} → ${label(a.ids)}`;
+      return void run(() => swap(b.ids, a.ids, a.ids), text, undefined, undo(text, () => swap(a.ids, b.ids, b.ids)));
     }
     if (c.do === "steps") {
       const changed = c.list.some((x) => { const r = latest.current?.bookings.find((b) => b.id === x.r.id); return !r || r.state !== x.r.state || r.ids.join() !== x.r.ids.join(); });

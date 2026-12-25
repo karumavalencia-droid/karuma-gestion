@@ -10,6 +10,8 @@ export type Simple =
   | { do: "noshow"; r: Booking };
 export type Command = Simple
   | { do: "steps"; list: Simple[]; sure?: boolean }
+  /** Dos grupos que se cambian las mesas entre sí. */
+  | { do: "swap"; a: Booking; b: Booking; sure?: boolean }
   | { do: "walkin"; n: number; ids: number[] }
   | { do: "walkin-form"; n: number }
   | { do: "booking"; text: string };
@@ -37,6 +39,7 @@ const plainText = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, 
 /** Números a cifras, sin tildes, y corrige las confusiones típicas del dictado («12捉» → «12桌»). */
 export function normalizeVoice(text: string): string {
   let t = plainText(text.replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 65248)));
+  t = t.replace(/一(?=[下起些边])/g, ""); // «换一下» no es un 1
   t = t.replace(/[零〇一幺二两三四五六七八九十]+/g, (m, at: number, all: string) => {
     const gap = /\d/.test(all[at - 1] ?? "") ? " " : ""; // «45两位» son 45 y 2, no 452
     if (!m.includes("十")) return gap + m.split("").map((c) => D[c]).join("");
@@ -128,13 +131,13 @@ export function parseVoice(raw: string, board: FrenteBoard, lang: Lang): Heard {
   const rest = t.replace(/\d{1,2}\s*[:.：]\s*\d{2}|\d{1,2}\s*点\s*(?:半|\d{1,2}(?!\d*桌))?/g, " ").replace(/\b(?:a|de) las \d{1,2}(?: y (?:media|cuarto))?/g, " ")
     .replace(/\d{1,2}\s*个?\s*(?:大人|客人|人|位)/g, " ").replace(/\d{1,2}\s*(?:personas?|pers|pax|comensales|clientes)\b/g, " ");
   const zhMove = rest.match(/换|改到|移到|挪|转到|调到|搬/);
-  const swap = /互换|对换|对调|\bintercambia\w*/.test(rest);
+  const swap = /互换|对换|对调|交换|调换|\d桌?\s*(?:和|跟|与|同)\s*\d+桌?[^\d]{0,5}[换调](?![到去成])/.test(rest) || /\bintercambi\w*/.test(rest)
+    || /\bcambi\w*/.test(rest) && /^[^\d]*\d+\s+(?:por|y)\s+(?:la |el )?(?:mesa )?\d+[^\d]*$/.test(rest);
   const esMove = /\b(?:cambia\w*|mueve\w*|mover|pasa(?:r|lo|la|los|las)?|traslada\w*)\b/.test(rest) || /\d\s+(?:a|por) (?:la |el )?(?:mesa )?\d/.test(rest);
-  const isMove = !!zhMove || esMove;
+  const isMove = !swap && (!!zhMove || esMove);
   const isLeft = /走了|走啦|离开|吃完|结完账|买完单|空了|空出来|清台/.test(rest) || /\b(?:se (?:ha|han) ido|se fue|se fueron|ya (?:se )?(?:fue|fueron)|libre|libera\w*|vacia|han terminado|ha terminado)\b/.test(rest);
   const isSeat = /到了|来了|到店|入座|坐|安排/.test(rest) || /\b(?:ha|han) (?:llegado|venido)\b|\blleg(?:o|aron)\b|\bya esta\w* aqui\b|\bsienta\w*|\bsentar\w*/.test(rest) && !noShow;
-  if (swap) return none(T.many[lang]);
-  if ([isMove, isLeft, noShow, walk || (isSeat && !isMove)].filter(Boolean).length > 1) return none(T.many[lang]);
+  if ([swap, isMove, isLeft, noShow, walk || (isSeat && !isMove && !swap)].filter(Boolean).length > 1) return none(T.many[lang]);
 
   const nums = (s: string) => [...s.matchAll(/\d+/g)].map((m) => Number(m[0]));
   const all = nums(rest);
@@ -163,6 +166,20 @@ export function parseVoice(raw: string, board: FrenteBoard, lang: Lang): Heard {
     if (people !== null) out = out.filter((r) => r.n === people);
     return out;
   };
+
+  if (swap) {
+    if (all.length !== 2 || all[0] === all[1]) return none(T.sayWho[lang]);
+    // En cada mesa, quien está sentado; si no hay nadie, las reservas que vienen.
+    const at = (n: number) => { const s = seated.filter((r) => r.ids.includes(n)); return s.length ? s : coming.filter((r) => r.ids.includes(n)); };
+    const [x, y] = all.map(at);
+    if (!x.length && !y.length) return none(T.empty[lang](label(all)));
+    if (!y.length) return choose(x, (r) => ({ do: "move", r, ids: [all[1]] }));
+    if (!x.length) return choose(y, (r) => ({ do: "move", r, ids: [all[0]] }));
+    const pairs = x.flatMap((a) => y.filter((b) => b.id !== a.id).map((b) => ({ do: "swap" as const, a, b })));
+    if (pairs.length === 1) return pairs[0];
+    if (!pairs.length || pairs.length > MAX_OPTIONS) return none(T.sayWho[lang]);
+    return { do: "ask", q: T.which[lang], options: pairs.map((p) => ({ text: `${who(p.a, lang)} ⇄ ${who(p.b, lang)}`, then: p })) };
+  }
 
   if (isMove) {
     const cut = zhMove ? zhMove.index! + zhMove[0].length : -1;
@@ -240,4 +257,12 @@ export function parseVoice(raw: string, board: FrenteBoard, lang: Lang): Heard {
 export function tooSmall(board: FrenteBoard, r: Booking, ids: number[]): number | null {
   const seats = board.tables.filter((x) => ids.includes(x.id)).reduce((v, x) => v + x.cap, 0);
   return ids.length && seats < r.n ? seats : null;
+}
+
+/** ¿Hay un tercero en esas mesas a la hora del grupo? Se mira antes de un intercambio, que pisa al otro grupo a propósito. */
+export function blockedBy(board: FrenteBoard, r: Booking, ids: number[], ignore: string[]): Booking | undefined {
+  const now = plan(board, 2).now;
+  const start = (x: Booking) => (isSeated(x) ? Math.min(now, minutes(x.time)) : minutes(x.time));
+  const end = (x: Booking) => (isSeated(x) ? Math.max(now + 1, start(x) + x.duration) : start(x) + x.duration);
+  return board.bookings.find((x) => x.id !== r.id && !ignore.includes(x.id) && x.ids.some((id) => ids.includes(id)) && start(x) < end(r) && end(x) > start(r));
 }

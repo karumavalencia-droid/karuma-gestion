@@ -4,7 +4,7 @@ import { hh, label, minutes, plan, type Booking } from "@/lib/reservas/dispatch"
 import { freeTables, isSeated, type FrenteBoard } from "@/lib/reservas/frente";
 import { normalizeVoice, who, type Command, type Heard, type Lang, type Simple } from "@/lib/reservas/voice";
 
-export const ACTIONS = ["cambiar", "sentar", "se_fue", "no_vino", "sin_reserva", "reservar", "hay_sitio", "mesas_libres", "ver_reserva", "preguntar", "nada"] as const;
+export const ACTIONS = ["cambiar", "intercambiar", "sentar", "se_fue", "no_vino", "sin_reserva", "reservar", "hay_sitio", "mesas_libres", "ver_reserva", "preguntar", "nada"] as const;
 export type AiStep = { accion: (typeof ACTIONS)[number]; grupos: number[]; mesas: number[]; personas: number | null; hora: string | null };
 export type AiReply = { pasos: AiStep[]; seguro: boolean; pregunta: string };
 /** Lo mínimo para entender la frase. Sin teléfonos, notas ni correos. */
@@ -25,6 +25,7 @@ export const REPLY_SCHEMA = {
 export const PROMPT = `Interpretas lo que dice el personal de sala de un restaurante japonés, en chino, español o mezclado, dictado con ruido. Recibes el turno actual y la frase. Devuelve JSON.
 Acciones:
 - cambiar: mover un grupo (grupos=[g]) a otras mesas (mesas=destino).
+- intercambiar: dos grupos se cambian las mesas entre sí (grupos=[g1,g2], mesas=[]).
 - sentar: un grupo «por llegar» ha llegado (grupos=[g]; mesas solo si se dice otra mesa, si no []).
 - se_fue: un grupo «en mesa» ha terminado y se ha ido (grupos=[g]).
 - no_vino: una reserva no se ha presentado (grupos=[g]).
@@ -71,6 +72,7 @@ function describe(c: Command, zh: boolean): string {
     case "noshow": return zh ? `${c.r.name} 没来` : `${c.r.name} no vino`;
     case "move": return `${c.r.name}（${c.r.n}） ${label(c.r.ids) || "—"} → ${label(c.ids)}`;
     case "seat": return zh ? `${c.r.name}（${c.r.n}位）入座 ${label(c.ids) || "（选桌）"}` : `Sentar a ${c.r.name} (${c.r.n}) en ${label(c.ids) || "(elegir mesa)"}`;
+    case "swap": return `${c.a.name} ${label(c.a.ids)} ⇄ ${c.b.name} ${label(c.b.ids)}`;
     case "walkin": return zh ? `${c.n} 位散客 → ${label(c.ids)}` : `${c.n} sin reserva → ${label(c.ids)}`;
     case "walkin-form": return zh ? `${c.n} 位散客` : `${c.n} sin reserva`;
     case "booking": return zh ? "新订位" : "Reserva nueva";
@@ -124,6 +126,12 @@ export function fromAi(reply: AiReply, refs: Booking[], board: FrenteBoard, said
       return list.length ? { do: "answer", text: list.map((r) => who(r, lang) + (isSeated(r) ? (zh ? " · 已入座" : " · en mesa") : "")).join("\n") } : none;
     }
     if (first.accion === "preguntar") return { do: "none", why: String(reply.pregunta || "").slice(0, 160) || M.unknown[lang] };
+    if (first.accion === "intercambiar") {
+      const [a, b, ...more] = groupsOf(first);
+      if (!a || !b || more.length || !a.ids.length || !b.ids.length || a.ids.some((x) => b.ids.includes(x))) return none;
+      const c: Command = { do: "swap", a, b };
+      return reply.seguro === true && !confirm ? c : { do: "ask", q: `${M.mean[lang]} ${describe(c, zh)}`, options: [{ text: M.yes[lang], then: c }] };
+    }
     if (first.accion === "reservar") return { do: "booking", text: said };
   }
 

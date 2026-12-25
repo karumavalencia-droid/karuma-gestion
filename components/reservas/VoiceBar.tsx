@@ -37,7 +37,7 @@ const T = {
   denied: { zh: "麦克风没有权限。请在 Safari 设置里允许，或者用键盘听写。", es: "El micrófono no tiene permiso. Actívalo en Safari o usa el dictado del teclado." },
   failed: { zh: "语音识别没成功。请再试一次，或者打字。", es: "El dictado ha fallado. Prueba otra vez o escríbelo." },
   missing: { zh: "这个浏览器不支持语音。请点输入框，用键盘上的麦克风。", es: "Este navegador no tiene dictado. Toca el cuadro y usa el micrófono del teclado." },
-  examples: { zh: "例如：7桌换到17桌 · 5桌走了 · 9点的到了 · 3桌没来 · 两位散客", es: "Ej.: la 7 a la 17 · la 5 se ha ido · ha llegado Pablo · Elena no ha venido · dos sin reserva" },
+  examples: { zh: "例如：7桌换到17桌 · 1桌和2桌互换 · 5桌走了 · 9点的到了 · 3桌没来 · 两位散客", es: "Ej.: la 7 a la 17 · intercambia la 1 y la 2 · la 5 se ha ido · ha llegado Pablo · Elena no ha venido · dos sin reserva" },
   type: { zh: "也可以打字", es: "También puedes escribir" },
   undo: { zh: "撤销", es: "Deshacer" }, close: { zh: "关闭", es: "Cerrar" }, ok: { zh: "确定", es: "Enviar" },
 };
@@ -65,6 +65,8 @@ export function VoiceBar({ board, off, note, onCommand, onClear }: {
   const turn = useRef(0);
   const freeUntil = useRef(0);
 
+  // Se llega desde el botón de voz de otra página: panel abierto, listo para tocar el micrófono.
+  useEffect(() => { if (new URLSearchParams(window.location.search).get("voz") === "1") setOpen(true); }, []);
   useEffect(() => { try { if (localStorage.getItem(LANG_KEY) === "es") setLang("es"); } catch { /* sin almacenamiento */ } }, []);
   useEffect(() => () => { turn.current++; cancel.current?.(); }, []);
   useEffect(() => {

@@ -6,6 +6,7 @@ import { CancelledBookings, useGuestHistory } from "@/components/reservas/GuestH
 import { fetchStaffReservation } from "@/lib/reservas/client-mutations";
 import { restaurantDate } from "@/lib/reservas/view-time";
 import Link from "next/link";
+import { VoiceLink } from "@/components/reservas/VoiceLink";
 import { useMemo, useState, useEffect, useCallback, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { X, Users, Clock, Plus, ArrowRightLeft, Lock } from "lucide-react";
@@ -935,7 +936,7 @@ export default function MesaViewPage() {
   const lista = reservas.filter(r => r.fecha === fecha && getReservationService(r) === servicio &&
     isActiveReservation(r.estado) && !isTableBlockReservation(r))
     .sort((a, b) => arrivalGroup(a) - arrivalGroup(b) || a.hora.localeCompare(b.hora));
-  const voiceButton = <VoiceMove key={fecha+servicio} day={fecha+" · "+servicio}
+  const voiceButton = fecha === hoy() ? <VoiceLink /> : <VoiceMove key={fecha+servicio} day={fecha+" · "+servicio}
     rows={reservas.filter(r=>r.fecha===fecha && getReservationService(r)===servicio && canMoveLocalReservation(r))}
     onPick={(r,id,h)=>{openMove(r);setMoveMesaIds([id]);setMoveMemory(h);}} />;
   const listaButton = (
