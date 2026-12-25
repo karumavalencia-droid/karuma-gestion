@@ -251,7 +251,7 @@ export function Frente({ api, nav, quick, notice, turno, onExit, floating = fals
       return void run(() => api.unseat(r.id), text, undefined, r.ids.length ? undo(text, () => api.reseat(r.id, r.state, r.ids, r.seated), [r]) : () => ({ text }));
     }
     if (c.do === "edit") {
-      const next = { ...r, ...(c.hora ? { time: `${c.hora}:00` } : {}), ...(c.personas ? { n: c.personas } : {}) };
+      const next = { ...r, ...(c.hora ? { time: `${c.hora}:00` } : {}), ...(c.personas ? { n: c.personas, ...(latest.current ? { duration: plan(latest.current, c.personas).duration } : {}) } : {}) };
       const change = { ...(c.hora ? { hora: c.hora } : {}), ...(c.personas ? { personas: c.personas } : {}) };
       const was = { ...(c.hora ? { hora: r.time.slice(0, 5) } : {}), ...(c.personas ? { personas: r.n, duracionMin: r.duration } : {}) };
       const text = `${r.name} → ${[c.hora, c.personas && (zh ? `${c.personas} 位` : `${c.personas} pers.`)].filter(Boolean).join(" · ")}${tight(next, r.ids)}${clash(next, r.ids)}`;
