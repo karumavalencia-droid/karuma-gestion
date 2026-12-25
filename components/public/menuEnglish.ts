@@ -28,6 +28,7 @@ export const menuEnglish: Record<string, string> = {
   "Shumai de cerdo": "Pork shumai",
   "Gyoza al vapor": "Steamed gyoza",
   "Gyoza frita": "Fried gyoza",
+  "Contiene gluten": "Contains gluten",
   "Arroz frito": "Fried rice",
   "Tallarines fritos": "Stir-fried noodles",
   "Champiñón con salsa miso": "Mushrooms with miso sauce",

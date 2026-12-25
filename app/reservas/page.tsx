@@ -43,7 +43,7 @@ interface PublicConfig {
 }
 
 // Carta completa (importada del menú de Karuma · RestoSuite). Orientativa.
-interface PlatoCarta { n: string; d?: string; p: string }
+interface PlatoCarta { n: string; d?: string; p: string; contieneGluten?: boolean }
 export const CARTA: { cat: string; items: PlatoCarta[] }[] = [
   {
     cat: "Entrantes fríos",
@@ -95,8 +95,8 @@ export const CARTA: { cat: string; items: PlatoCarta[] }[] = [
   {
     cat: "Salteados",
     items: [
-      { n: "Arroz frito", d: "Arroz, maíz, guisantes, zanahoria, huevo", p: "5,90 €" },
-      { n: "Tallarines fritos", d: "Fideos, zanahoria, brotes de soja, cebolla, bok choy, huevo", p: "5,90 €" },
+      { n: "Arroz frito", d: "Arroz, maíz, guisantes, zanahoria, huevo", contieneGluten: true, p: "5,90 €" },
+      { n: "Tallarines fritos", d: "Fideos, zanahoria, brotes de soja, cebolla, bok choy, huevo", contieneGluten: true, p: "5,90 €" },
       { n: "Champiñón con salsa miso", p: "4,50 €" },
     ],
   },
@@ -703,7 +703,7 @@ function Booking() {
                           <div key={`${c.cat}-${i}`} className="flex items-start justify-between gap-4 border-t border-[#efe9dc] py-3 first:border-t-0">
                             <div className="min-w-0">
                               <p className="text-sm font-medium text-stone-900">{it.n}</p>
-                              {it.d && <p className="mt-0.5 text-xs leading-snug text-stone-400">{it.d}</p>}
+                              {it.d && <p className="mt-0.5 text-xs leading-snug text-stone-400">{it.d}</p>}{it.contieneGluten && <p className="mt-1 text-sm font-semibold text-amber-900">Contiene gluten</p>}
                             </div>
                             <span className="shrink-0 text-sm font-semibold text-karuma-700" style={{ fontFamily: SERIF }}>{it.p}</span>
                           </div>
