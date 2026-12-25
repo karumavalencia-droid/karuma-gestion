@@ -26,8 +26,8 @@ type Sheet =
   | { kind: "pick"; booking: Booking; mode: "seat" | "move" }
   | { kind: "conflict"; booking: Booking; ids: number[]; mode: "seat" | "move"; error?: string };
 
-export function Frente({ api, nav, quick, notice }: { api: FrenteApi; nav?: ReactNode; quick?: (reload: () => void, say: (t: string) => void, dictated: string) => ReactNode; notice?: string }) {
-  const [service, setService] = useState<"comida" | "cena">("cena");
+export function Frente({ api, nav, quick, notice, turno, onExit }: { turno?: "comida" | "cena"; onExit?: () => void; api: FrenteApi; nav?: ReactNode; quick?: (reload: () => void, say: (t: string) => void, dictated: string) => ReactNode; notice?: string }) {
+  const [service, setService] = useState<"comida" | "cena">(turno ?? "cena");
   const [board, setBoard] = useState<FrenteBoard | null>(null);
   const [offline, setOffline] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -43,8 +43,8 @@ export function Frente({ api, nav, quick, notice }: { api: FrenteApi; nav?: Reac
   const latest = useRef<FrenteBoard | null>(null);
 
   useEffect(() => {
-    if (!notice && Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Madrid", hour: "2-digit", hourCycle: "h23" }).format(new Date())) < 17) setService("comida");
-  }, [notice]);
+    if (!turno && !notice && Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Madrid", hour: "2-digit", hourCycle: "h23" }).format(new Date())) < 17) setService("comida");
+  }, [notice, turno]);
 
   const reload = useCallback(async () => {
     const mine = ++seq.current;
@@ -201,21 +201,21 @@ export function Frente({ api, nav, quick, notice }: { api: FrenteApi; nav?: Reac
   const toCome = current?.bookings.filter((r) => !isSeated(r) && !r.block) ?? [];
 
   return (
-    <div className="tema-fijo-claro min-h-screen bg-[#f7f4ed] px-3 pb-36 pt-3 text-stone-900 sm:px-5">
+    <div className="tema-fijo-claro bg-[#f7f4ed] px-3 pb-36 pt-3 text-stone-900 sm:px-5">
       <div className="mx-auto max-w-[1400px] space-y-3">
         {nav}
         {notice && <p className="rounded-xl bg-amber-100 px-3 py-2 text-sm font-semibold text-amber-950">{notice}</p>}
         <header className="flex flex-wrap items-center gap-2">
           <div className="mr-auto">
-            <h1 className="text-xl font-black">{view ? hh(view.now) : "Frente"}</h1>
+            <h1 className="text-xl font-black">{turno && (turno === "comida" ? "Comida · " : "Cena · ")}{view ? hh(view.now) : "…"}</h1>
             <p className="text-sm text-stone-600">{current ? `${pax(seatedAll)} en mesa · ${pax(toCome)} por llegar` : offline ? "" : "Cargando…"}</p>
           </div>
-          <div className="flex rounded-xl border border-stone-300 bg-white p-1" role="group" aria-label="Turno">
+          {onExit ? <button className={plain} disabled={busy} onClick={onExit}>Cerrar · 关闭</button> : <div className="flex rounded-xl border border-stone-300 bg-white p-1" role="group" aria-label="Turno">
             {(["comida", "cena"] as const).map((s) => (
               <button key={s} aria-pressed={service === s} disabled={busy} onClick={() => { setSheet(null); setService(s); }}
                 className={`min-h-10 rounded-lg px-4 text-sm font-bold ${service === s ? "bg-stone-900 text-white" : "text-stone-600"}`}>{s === "comida" ? "Comida" : "Cena"}</button>
             ))}
-          </div>
+          </div>}
           {quick && <button className={plain} aria-expanded={showQuick} onClick={() => setShowQuick(!showQuick)}>+ Reserva</button>}
           <button className={green} disabled={off || !current} onClick={() => setSheet({ kind: "walkin" })}>+ Sin reserva</button>
         </header>
@@ -223,14 +223,14 @@ export function Frente({ api, nav, quick, notice }: { api: FrenteApi; nav?: Reac
         {current?.closed && <p className="rounded-xl bg-stone-200 px-3 py-2 font-semibold">Este turno está cerrado.</p>}
         {showQuick && quick && <section className={`${card} p-3`}>{quick(() => void reload(), say, dictated)}</section>}
 
-        <div className="flex rounded-xl border border-stone-300 bg-white p-1 md:hidden" role="group" aria-label="Vista">
+        {!turno && <div className="flex rounded-xl border border-stone-300 bg-white p-1 md:hidden" role="group" aria-label="Vista">
           {(["lista", "plano"] as const).map((t) => (
             <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)} className={`min-h-10 flex-1 rounded-lg text-sm font-bold ${tab === t ? "bg-stone-900 text-white" : "text-stone-600"}`}>{t === "lista" ? "Clientes" : "Mesas"}</button>
           ))}
-        </div>
+        </div>}
 
         {current && view && (
-          <div className="grid items-start gap-3 md:grid-cols-[minmax(320px,440px)_minmax(0,1fr)]">
+          <div className={turno ? "" : "grid items-start gap-3 md:grid-cols-[minmax(320px,440px)_minmax(0,1fr)]"}>
             <div className={`space-y-4 ${tab === "lista" ? "" : "hidden md:block"}`}>
               {view.review.length > 0 && (
                 <Section title="Por revisar" n={view.review.length} tone>
@@ -271,7 +271,7 @@ export function Frente({ api, nav, quick, notice }: { api: FrenteApi; nav?: Reac
                 ))}
               </Section>
             </div>
-            <Plano view={view} hidden={tab !== "plano"} onTap={(c) => setSheet(c.current ? { kind: "table", id: c.id } : { kind: "walkin", ids: [c.id] })} disabled={off} />
+            {!turno && <Plano view={view} hidden={tab !== "plano"} onTap={(c) => setSheet(c.current ? { kind: "table", id: c.id } : { kind: "walkin", ids: [c.id] })} disabled={off} />}
           </div>
         )}
       </div>
@@ -311,7 +311,7 @@ export function Frente({ api, nav, quick, notice }: { api: FrenteApi; nav?: Reac
           })()}
         </SheetBox>
       )}
-      {current && <VoiceBar key={service} board={current} off={off} note={note} onCommand={command} onClear={() => setNote(null)} />}
+      {current && <VoiceBar initiallyOpen={!!turno} key={service} board={current} off={off} note={note} onCommand={command} onClear={() => setNote(null)} />}
       <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-28 z-[60] flex justify-center px-4">
         {toast && <p className="rounded-xl bg-stone-900 px-4 py-3 text-sm font-semibold text-white">{toast}</p>}
       </div>

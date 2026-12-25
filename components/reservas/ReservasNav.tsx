@@ -2,23 +2,21 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CalendarCheck, ConciergeBell, LayoutGrid, LogOut, Settings, Tablet, Users, Gamepad2 } from "lucide-react";
+import { CalendarCheck, LayoutGrid, LogOut, Settings, Tablet, Users, Gamepad2 } from "lucide-react";
 import { useAuth } from "@/lib/auth/AuthProvider";
 
 // Dentro del ERP: Mesas es la entrada y la lista va en su lateral.
 const TABS_ERP = [
   { href: "/dashboard/mesa-view", label: "Mesas", icon: LayoutGrid },
-  { href: "/dashboard/frente", label: "Frente", icon: ConciergeBell },
   { href: "/dashboard/clientes", label: "Clientes", icon: Users },
   { href: "/dashboard/club", label: "Club", icon: Gamepad2 },
   { href: "/dashboard/config", label: "Config", icon: Settings },
 ];
 
-// Panel de reservas independiente (/panel): las pestañas del de Spicy Soul más Frente.
+// Panel de reservas independiente (/panel): reservas, mesas y configuración.
 const TABS_PANEL = [
   { href: "/panel/reservas", label: "Reservas", icon: CalendarCheck },
   { href: "/panel/mesas", label: "Mesas", icon: LayoutGrid },
-  { href: "/panel/frente", label: "Frente", icon: ConciergeBell },
   { href: "/panel/config", label: "Config", icon: Settings },
 ];
 

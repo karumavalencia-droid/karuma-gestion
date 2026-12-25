@@ -6,7 +6,8 @@ import { CancelledBookings, useGuestHistory } from "@/components/reservas/GuestH
 import { fetchStaffReservation } from "@/lib/reservas/client-mutations";
 import { restaurantDate } from "@/lib/reservas/view-time";
 import Link from "next/link";
-import { VoiceLink } from "@/components/reservas/VoiceLink";
+import dynamicImport from "next/dynamic";
+import { Mic as VoiceIcon } from "lucide-react";
 import { useMemo, useState, useEffect, useCallback, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { X, Users, Clock, Plus, ArrowRightLeft, Lock } from "lucide-react";
@@ -77,6 +78,8 @@ const ESTADO_CORTO: Record<string, string> = {
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function hoy() { return restaurantDate(); }
+const VoiceDrawer = dynamicImport(() => import("@/components/reservas/FrentePage").then(m => m.VoiceDrawer), { ssr: false });
+
 function autoServicio(): ServicioLocal { return servicioActual(); }
 function fechaLarga(f: string): string {
   const s = new Date(f + "T12:00:00").toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" });
@@ -256,6 +259,8 @@ export default function MesaViewPage() {
   // En /panel y /tablet la lista no saca al usuario hacia las páginas del ERP.
   const fueraDelErp = isTablet || pathname.startsWith("/panel");
   const [fecha, setFecha]       = useState(() => (isTablet ? hoy() : getSharedFecha()));
+  const [voiceOpen, setVoiceOpen] = useState(false);
+  useEffect(() => { if (new URLSearchParams(window.location.search).get("voz") === "1") { setFecha(hoy()); setSharedFecha(hoy()); setVoiceOpen(true); } }, []);
   const [servicio, setServicio] = useState<ServicioLocal>(autoServicio);
   const [horaPlano, setHoraPlano] = useState(() => defaultHoraPlano(getSharedFecha(), autoServicio()));
   const [reservas, setReservas]   = useState<ReservaLocal[]>([]);
@@ -936,7 +941,7 @@ export default function MesaViewPage() {
   const lista = reservas.filter(r => r.fecha === fecha && getReservationService(r) === servicio &&
     isActiveReservation(r.estado) && !isTableBlockReservation(r))
     .sort((a, b) => arrivalGroup(a) - arrivalGroup(b) || a.hora.localeCompare(b.hora));
-  const voiceButton = fecha === hoy() ? <VoiceLink /> : <VoiceMove key={fecha+servicio} day={fecha+" · "+servicio}
+  const voiceButton = fecha === hoy() ? <button type="button" onClick={() => setVoiceOpen(true)} className="no-print inline-flex shrink-0 items-center gap-1 rounded-lg bg-emerald-700 px-3 py-2 text-sm font-bold text-white"><VoiceIcon className="h-4 w-4" />语音 · Voz</button> : <VoiceMove key={fecha+servicio} day={fecha+" · "+servicio}
     rows={reservas.filter(r=>r.fecha===fecha && getReservationService(r)===servicio && canMoveLocalReservation(r))}
     onPick={(r,id,h)=>{openMove(r);setMoveMesaIds([id]);setMoveMemory(h);}} />;
   const listaButton = (
@@ -1401,6 +1406,7 @@ ${tabletRules("")}
       )}
 
       {/* ── Detail modal ──────────────────────────────────────────────────────── */}
+      {voiceOpen && fecha === hoy() && <VoiceDrawer key={servicio} turno={servicio} onExit={() => { setVoiceOpen(false); reload(); }} />}
       <Modal open={!!directEdit} onClose={() => {
         if (!savingEdit) { setDirectEdit(null); setEditing(false); }
       }}>
