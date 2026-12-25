@@ -3,10 +3,31 @@
 import ReservationLanguage from "@/app/reservas/ReservationLanguage";
 import Link from "next/link";
 import { ChevronDown, ArrowRight } from "lucide-react";
-import { useState } from "react";
+import { useSyncExternalStore, useState } from "react";
 import { CARTA } from "@/app/reservas/page";
 
+const inicioNavidad = Date.parse("2026-12-25T00:00:00+01:00");
+const finNavidad = Date.parse("2026-12-26T00:00:00+01:00");
+
+function esNavidad() {
+  const ahora = Date.now();
+  return ahora >= inicioNavidad && ahora < finNavidad;
+}
+
+function observarFecha(actualizar: () => void) {
+  const temporizadores = [inicioNavidad, finNavidad]
+    .map(fecha => fecha - Date.now())
+    .filter(ms => ms >= 0 && ms < 2147483647)
+    .map(ms => window.setTimeout(actualizar, ms + 50));
+  document.addEventListener("visibilitychange", actualizar);
+  return () => {
+    temporizadores.forEach(id => window.clearTimeout(id));
+    document.removeEventListener("visibilitychange", actualizar);
+  };
+}
+
 export default function CartaPage() {
+  const navidad = useSyncExternalStore(observarFecha, esNavidad, () => null);
   const [abierta, setAbierta] = useState<string | null>(CARTA[0]?.cat ?? null);
 
   return (
@@ -35,7 +56,15 @@ export default function CartaPage() {
         <section className="rounded-3xl border border-[#ddd4c1] bg-white/70 p-5 shadow-sm sm:p-8">
           <div className="flex flex-col gap-6 border-b border-[#e8e1d2] pb-6 sm:flex-row sm:items-start sm:justify-between">
             <div><p className="text-xs font-semibold uppercase tracking-[0.24em] text-[#7d5d38]">Karuma Sushi &amp; Grill</p><h2 className="mt-2 font-serif text-2xl sm:text-3xl">Carta completa</h2></div>
-            <div className="text-left text-sm leading-6 text-stone-600 sm:text-right">Buffet comida · L–V no festivo <strong className="text-stone-900">19,90 €</strong><br />Buffet noche · lunes a jueves <strong className="text-stone-900">24,90 €</strong><br />Fin de semana · viernes noche, sábado, domingo y festivos <strong className="text-stone-900">26,50 €</strong><br />Menú infantil · <strong className="text-stone-900">12,50 €</strong></div>
+            <div className="text-left text-sm leading-6 text-stone-600 sm:text-right">{navidad === null ? <span>Buffet · Comida y cena</span> : navidad ? (
+                <span className="mb-1 inline-block rounded-xl bg-[#f7efe1] px-4 py-2 text-[#704422]">
+                  <strong>Hoy, 25 de diciembre · Navidad</strong><br />
+                  Buffet de comida y cena<br />
+                  <strong className="text-xl">29,90 €</strong> por adulto
+                </span>
+              ) : (
+                <>Buffet comida · L–V no festivo <strong className="text-stone-900">19,90 €</strong><br />Buffet noche · lunes a jueves <strong className="text-stone-900">24,90 €</strong><br />Fin de semana · viernes noche, sábado, domingo y festivos <strong className="text-stone-900">26,50 €</strong></>
+              )}<br />Menú infantil · <strong className="text-stone-900">12,50 €</strong></div>
           </div>
           <div className="mt-6 grid gap-3 sm:grid-cols-2">
             {CARTA.map((grupo) => {
