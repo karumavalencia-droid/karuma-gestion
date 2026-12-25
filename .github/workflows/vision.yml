@@ -1,0 +1,26 @@
+name: KARUMA Vision
+
+# Pruebas del servicio local de cámaras. No despliega nada.
+
+on:
+  pull_request:
+    paths:
+      - "vision/**"
+      - ".github/workflows/vision.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - name: Shellcheck
+        run: shellcheck vision/deploy/install.sh
+      - name: Tests
+        working-directory: vision
+        run: /usr/bin/python3 -m unittest -v

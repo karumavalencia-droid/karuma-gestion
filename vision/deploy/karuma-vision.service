@@ -1,0 +1,54 @@
+[Unit]
+Description=KARUMA Vision (captura local de cámaras)
+After=network-online.target
+Wants=network-online.target
+# Sin límite de reintentos: el equipo funciona sin nadie delante.
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+User=karuma-vision
+Group=karuma-vision
+Environment=PYTHONPATH=/opt/karuma-vision PYTHONDONTWRITEBYTECODE=1
+LoadCredential=rtsp_password:/etc/karuma-vision/rtsp_password
+ExecStart=/usr/bin/python3 -P -m karuma_vision run --config /etc/karuma-vision/config.toml
+Restart=always
+RestartSec=5
+# 78 = configuración errónea: reintentar no la arregla.
+RestartPreventExitStatus=78
+WatchdogSec=60
+TimeoutStopSec=30
+
+# Solo red local: aunque hubiera un error en el código, las imágenes no pueden
+# salir a internet.
+IPAddressDeny=any
+IPAddressAllow=localhost 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+
+# Sin escritura en disco, volcados de memoria ni privilegios.
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+LimitCORE=0
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+UMask=0077
+
+MemoryMax=2G
+TasksMax=256
+
+[Install]
+WantedBy=multi-user.target

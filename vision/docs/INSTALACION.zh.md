@@ -1,0 +1,125 @@
+# KARUMA Vision 主机安装说明（V0.1）
+
+适用主机：GEEKOM IT13。预计用时约 1 小时。
+
+**这一版只做一件事：稳定地连上摄像头，断了自己重连。** 不识别客人，不保存画面，也不会改动预约和收银。
+
+安装分两步：先用模拟画面装好并测试（第 1–4 节），以后再接真实摄像头（第 5 节）。
+
+## 1. 准备
+
+- 主机、显示器、键盘、网线
+- 一个 8 GB 以上的 U 盘
+- 主机用**网线**接到餐厅路由器，不要用 Wi-Fi
+
+> ⚠️ 安装 Ubuntu 会**清空主机上自带的 Windows**。请确认这是新买的 GEEKOM，**不是收银电脑**。
+
+## 2. 安装系统
+
+1. 在另一台电脑上，从 ubuntu.com 下载 **Ubuntu Server 24.04 LTS**，用 balenaEtcher 或 Rufus 写入 U 盘。
+2. U 盘插到主机，开机时按启动菜单键（通常是 F7，以开机画面提示为准），选择 U 盘。
+3. 按提示安装，注意三处：
+   - 勾选 **Install OpenSSH server**，以后可以在店内网络里远程维护
+   - 设一个强密码，自己保管，不要发到聊天里
+   - 其他软件都不用勾选
+4. 进入 BIOS（通常是 Del 键），找到 **Restore on AC Power Loss**（断电后恢复，名称可能略有不同），设为 **Power On**。这样停电来电后主机会自己开机。
+
+安装后设定西班牙时间，并打开系统安全更新：
+
+```bash
+sudo timedatectl set-timezone Europe/Madrid
+sudo apt update && sudo apt upgrade -y
+sudo apt install -y unattended-upgrades
+```
+
+## 3. 安装 KARUMA Vision
+
+把仓库里的 `vision` 文件夹复制到主机（U 盘或 scp 都可以），然后：
+
+```bash
+cd vision/deploy
+sudo ./install.sh
+```
+
+脚本会自动装好需要的软件、设置开机自启，并用**三路模拟画面**启动。它不会连接录像机。
+
+## 4. 验收
+
+```bash
+karuma-vision status
+```
+
+约半分钟内应看到 `3/3 cámaras en línea`（3 路全部在线）。
+
+然后做断电测试：
+
+1. 直接拔掉主机电源，等 10 秒，再插上。
+2. 不碰键盘，等 3 分钟。
+3. 再运行 `karuma-vision status`，应该还是 3/3。
+
+- [ ] 3 路模拟画面全部在线
+- [ ] 断电后主机自己开机，服务自己恢复
+
+## 5. 接入真实摄像头（现在先不要做）
+
+开始之前，必须先完成：
+
+- [ ] V0.0：已用 VLC 确认 2、4、8 通道能看到画面
+- [ ] 处理客人画面前的隐私合法性评估已完成
+- [ ] 老板明确同意接入
+
+步骤：
+
+1. 在录像机上**新建一个只能看实时画面的账号**，例如 `vision`。不要用 admin。
+2. 在路由器上给录像机固定 IP。**不要**把录像机开放到外网。
+3. 修改配置：
+
+   ```bash
+   sudo cp /etc/karuma-vision/config.rtsp.example.toml /etc/karuma-vision/config.toml
+   sudo nano /etc/karuma-vision/config.toml
+   ```
+
+   只需要改 `host`（录像机 IP）和 `usuario`（账号名）。
+
+4. 输入录像机密码。输入时屏幕不显示，密码只存在这台主机上：
+
+   ```bash
+   sudo ./install.sh --password
+   ```
+
+5. 运行 `karuma-vision status` 检查。
+
+想退回模拟画面：
+
+```bash
+sudo cp config.simulada.toml /etc/karuma-vision/config.toml
+sudo systemctl restart karuma-vision
+```
+
+## 6. 出问题时
+
+| `status` 显示 | 意思 | 怎么办 |
+|---|---|---|
+| `en_linea` | 正常 | — |
+| `conectando` | 正在连接 | 等半分钟 |
+| `reintentando` | 连不上，正在自动重试 | 检查录像机电源、网线和 IP |
+| `clave_rechazada` | 账号或密码不对 | 重新执行第 5 节第 4 步 |
+| `El servicio no responde` | 服务没有运行 | 看下面的日志 |
+
+密码错误时，程序会停 30 分钟再试，防止录像机锁住账号。重新输入密码后会马上重试。
+
+查看日志：
+
+```bash
+journalctl -u karuma-vision -n 50
+```
+
+其他命令：
+
+```bash
+sudo systemctl restart karuma-vision     # 重启服务
+sudo ./install.sh                        # 更新到新版本（保留配置和密码）
+sudo ./install.sh --uninstall            # 卸载（保留配置和密码）
+```
+
+停掉或卸载这个服务，不影响预约、收银和录像机本身的录像。

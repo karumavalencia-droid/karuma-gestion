@@ -1,0 +1,13 @@
+# Configuración inicial: cámaras simuladas. No se conecta a ningún grabador.
+
+[[camara]]
+id = "sim-2"
+tipo = "simulada"
+
+[[camara]]
+id = "sim-4"
+tipo = "simulada"
+
+[[camara]]
+id = "sim-8"
+tipo = "simulada"
