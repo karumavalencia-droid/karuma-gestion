@@ -12,7 +12,7 @@ export type Command = Simple
   | { do: "steps"; list: Simple[]; sure?: boolean }
   /** Dos grupos que se cambian las mesas entre sí. */
   | { do: "swap"; a: Booking; b: Booking; sure?: boolean }
-  | { do: "walkin"; n: number; ids: number[] }
+  | { do: "walkin"; n: number; ids: number[]; /** Mesa pedida por el personal: se usa aunque no esté libre. */ chosen?: boolean }
   | { do: "walkin-form"; n: number }
   | { do: "booking"; text: string }
   | { do: "cancel"; r: Booking }
@@ -275,7 +275,7 @@ export function parseVoice(raw: string, board: FrenteBoard, lang: Lang): Heard {
     const ready = plan(board, count).options.filter((o) => o.ready);
     // Si se dice la mesa, es esa, como a mano. Si no, la mejor libre.
     const pick = wanted.length ? { ids: [...new Set(wanted)].sort((a, b) => a - b) } : ready[0];
-    const seat: Command = pick ? { do: "walkin", n: count, ids: pick.ids } : { do: "walkin-form", n: count };
+    const seat: Command = pick ? { do: "walkin", n: count, ids: pick.ids, ...(wanted.length ? { chosen: true } : {}) } : { do: "walkin-form", n: count };
     if (walk) return seat;
     const near = coming.filter((r) => r.n === count && Math.abs(minutes(r.time) - plan(board, count).now) <= 45).slice(0, MAX_OPTIONS - 1);
     if (!near.length) return seat;

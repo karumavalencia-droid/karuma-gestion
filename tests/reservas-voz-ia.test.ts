@@ -171,7 +171,8 @@ test("la IA puede lo mismo que la mano: cancelar, cambiar hora y personas, bloqu
   assert.equal(run(step("cancelar", { grupos: [g("Marcos R.")] })).do, "none"); // ya sentado
   assert.deepEqual(run(step("levantar", { grupos: [g("Marcos R.")] })), { do: "unseat", r: "Marcos R." });
   assert.deepEqual(run(step("bloquear", { mesas: [12] })), { do: "block", ids: [12] });
-  assert.deepEqual(run(step("sin_reserva", { mesas: [7], personas: 2 })), { do: "walkin", n: 2, ids: [7] });
+  assert.deepEqual(run(step("sin_reserva", { mesas: [7], personas: 2 })), { do: "walkin", n: 2, ids: [7], chosen: true });
+  assert.equal("chosen" in run(step("sin_reserva", { personas: 2 })), false); // mesa elegida sola: nunca pisa a nadie
   assert.equal(run(step("cambiar", { grupos: [g("Sofía B.")], mesas: [1, 2, 3, 4, 5] })).do, "move");
   const locked = { ...board, bookings: [...board.bookings, { ...board.bookings[0], id: "b", name: "Bloqueo mesa", n: 0, ids: [12], block: true, state: "Confirmada", seated: null }] };
   const un = fromAi(ai([step("desbloquear", { mesas: [12] })]), aiContext(locked).refs, locked, "x", "zh", false);

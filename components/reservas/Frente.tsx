@@ -164,7 +164,7 @@ export function Frente({ api, nav, quick, notice, turno, onExit, floating = fals
     if (c.do === "walkin") {
       const before = new Set(latest.current?.bookings.map((r) => r.id));
       const text = zh ? `${c.n} 位散客 → ${label(c.ids)}` : `${c.n} sin reserva → ${label(c.ids)}`;
-      void run(() => api.walkIn(service, c.n, c.ids, undefined, { day: latest.current!.day, hora: hh(plan(latest.current!, c.n).now) }), text, undefined, () => {
+      void run(() => api.walkIn(service, c.n, c.ids, undefined, c.chosen ? { day: latest.current!.day, hora: hh(plan(latest.current!, c.n).now) } : undefined), text, undefined, () => {
         const mine = latest.current?.bookings.filter((r) => !before.has(r.id) && r.state === "WalkIn" && r.n === c.n && r.ids.join() === c.ids.join()) ?? [];
         return mine.length === 1 ? undo(text, () => api.dropWalkIn(mine[0].id))() : { text };
       }, true);

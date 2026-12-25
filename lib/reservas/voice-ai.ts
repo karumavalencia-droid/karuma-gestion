@@ -171,7 +171,7 @@ export function fromAi(reply: AiReply, refs: Booking[], board: FrenteBoard, said
         if (!n || n < 1 || n > 20) return [];
         const ready = plan(board, n).options.filter((o) => o.ready);
         const pick = ids.length ? { ids } : ready[0];
-        return [pick ? { do: "walkin", n, ids: pick.ids } : { do: "walkin-form", n }];
+        return [pick ? { do: "walkin", n, ids: pick.ids, ...(ids.length ? { chosen: true } : {}) } : { do: "walkin-form", n }];
       }
       case "cancelar": return list.filter((r) => !isSeated(r)).map((r) => ({ do: "cancel", r }));
       case "levantar": return list.filter(isSeated).map((r) => ({ do: "unseat", r }));
