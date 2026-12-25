@@ -1,7 +1,7 @@
 // Graba una orden corta y se para sola cuando la persona calla. Se adapta al ruido de la sala.
 export type Recording = { stop(): void; cancel(): void; done: Promise<Blob | null> };
 
-const STEP_MS = 60, SILENCE_MS = 1100, NOTHING_MS = 7000, MAX_MS = 14000;
+const STEP_MS = 60, SILENCE_MS = 700, NOTHING_MS = 7000, MAX_MS = 14000;
 
 export const canRecord = () => typeof MediaRecorder !== "undefined" && !!navigator.mediaDevices?.getUserMedia;
 
@@ -13,8 +13,11 @@ export function speechDetector() {
   const levels: number[] = [];
   return (level: number): boolean => {
     levels.push(level);
-    const floor = [...levels].sort((a, b) => a - b)[Math.floor(levels.length * 0.05)];
-    return level > Math.max(0.012, floor * 2.5);
+    const sorted = [...levels].sort((a, b) => a - b);
+    const floor = sorted[Math.floor(levels.length * 0.05)];
+    // Quien habla al micrófono suena mucho más fuerte que la sala: lo muy por debajo de su voz es fondo.
+    const voice = sorted[Math.floor(levels.length * 0.95)];
+    return level > Math.max(0.012, floor * 2.5, voice * 0.25);
   };
 }
 

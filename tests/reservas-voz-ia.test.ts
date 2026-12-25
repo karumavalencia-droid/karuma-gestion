@@ -14,13 +14,15 @@ const ai = (pasos: AiStep[], seguro = true, pregunta = ""): AiReply => ({ pasos,
 const setup = async () => { const board = await load(); const { refs, context } = aiContext(board); return { board, refs, context, g: (n: string) => refs.findIndex((r) => r.name === n) + 1 }; };
 const then = (h: Heard) => { assert.equal(h.do, "ask"); return h.do === "ask" ? h.options.map((o) => o.then) : []; };
 
-test("orden clara de la IA se hace; si la mesa no se oyó, duda o había negación, pide un toque", async () => {
+test("la IA actúa sin pedir confirmación; solo descarta lo que no se dijo", async () => {
   const { board, refs, g } = await setup();
   const move = step("cambiar", { grupos: [g("Marcos R.")], mesas: [17] });
-  assert.equal(fromAi(ai([move]), refs, board, "把那四个人弄到十七那边", "zh", false).do, "move");
-  assert.equal(then(fromAi(ai([move]), refs, board, "把那四个人弄到那边", "zh", false))[0].do, "move");
-  assert.equal(fromAi(ai([move], false), refs, board, "弄到17", "zh", false).do, "ask");
-  assert.equal(fromAi(ai([move]), refs, board, "弄到17", "zh", true).do, "ask");
+  const did = (sure: boolean, said: string, confirm = false) => fromAi(ai([move], sure), refs, board, said, "zh", confirm).do;
+  assert.equal(did(true, "把那四个人弄到那边"), "move");
+  assert.equal(did(false, "弄到17"), "move");
+  assert.equal(did(false, "弄到那边"), "none"); // duda y la mesa no se oyó
+  assert.equal(did(false, "不要弄到17", true), "none");
+  assert.equal(did(true, "不是16，弄到17", true), "move");
 });
 test("lo que no existe o no encaja no se hace", async () => {
   const { board, refs, g } = await setup();
@@ -35,9 +37,9 @@ test("lo que no existe o no encaja no se hace", async () => {
   bad([step("se_fue", { grupos: [g("Marcos R.")] }), step("reservar")]);
   assert.equal(fromAi({} as AiReply, refs, board, "x", "zh", false).do, "none");
 });
-test("dos pasos: siempre se enseñan antes", async () => {
+test("dos pasos se hacen seguidos", async () => {
   const { board, refs, g } = await setup();
-  const [c] = then(fromAi(ai([step("se_fue", { grupos: [g("Marcos R.")] }), step("sentar", { grupos: [g("Andrés L.")], mesas: [7] })]), refs, board, "7桌走了让Andrés坐", "zh", false));
+  const c = fromAi(ai([step("se_fue", { grupos: [g("Marcos R.")] }), step("sentar", { grupos: [g("Andrés L.")], mesas: [7] })]), refs, board, "7桌走了让Andrés坐", "zh", false);
   assert.deepEqual(c.do === "steps" && c.list.map((x) => `${x.do} ${x.r.name}`), ["finish Marcos R.", "seat Andrés L."]);
 });
 test("contesta en el idioma elegido, nunca en el otro", async () => {
@@ -86,6 +88,12 @@ test("detecta voz por encima del ruido, también en una sala ruidosa", () => {
   }
 });
 
+test("una sala ruidosa no alarga la escucha: el murmullo queda por debajo de quien habla", () => {
+  const f = speechDetector();
+  for (let i = 0; i < 6; i++) f(0.01);
+  for (let i = 0; i < 40; i++) f(0.2);
+  for (let i = 0; i < 12; i++) assert.equal(f(0.04), false);
+});
 test("hablar seguido no se confunde con ruido", () => {
   const f = speechDetector();
   for (let i = 0; i < 10; i++) f(0.003);

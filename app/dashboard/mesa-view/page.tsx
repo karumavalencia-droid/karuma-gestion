@@ -23,7 +23,7 @@ import {
   isTableBlockReservation,
   tableCardFollowUps,
 } from "@/lib/reservas/helpers";
-import { syncAndLoadReservas } from "@/lib/reservas/sync";
+import { syncAndLoadReservas, mapEstadoSb } from "@/lib/reservas/sync";
 import { setSharedServicio } from "@/lib/reservas/shared-view";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import {
@@ -357,6 +357,19 @@ export default function MesaViewPage() {
 
     });
   }, [fecha]);
+
+  // Voz: el plano cambia al momento; la recarga que sigue confirma o corrige.
+  const predict = useCallback((changes: { id: string; ids: number[]; state: string }[]) => {
+    loadVersion.current++;
+    const byId = new Map(changes.map((c) => [c.id, c]));
+    setReservas((all) => all.map((r) => {
+      const c = byId.get(r.id);
+      if (!c) return r;
+      const estado = mapEstadoSb(c.state as Parameters<typeof mapEstadoSb>[0]);
+      const enMesa = estado === "sentada" || estado === "walkin";
+      return { ...r, estado, mesaIds: c.ids.map((n) => `T${n}`), seatedAt: enMesa ? r.seatedAt ?? new Date().toISOString() : estado === "confirmada" ? undefined : r.seatedAt };
+    }));
+  }, []);
 
   const refreshLocal = useCallback(() => {
     const all = loadReservas().filter((r) => r.fecha === fecha);
@@ -1422,7 +1435,7 @@ ${tabletRules("")}
       )}
 
       {/* ── Detail modal ──────────────────────────────────────────────────────── */}
-      {voiceOpen && !turnoOpen && fecha === hoy() && <VoiceFloat key={servicio} turno={servicio} onExit={() => setVoiceOpen(false)} onList={() => setTurnoOpen(true)} onChanged={reload} />}
+      {voiceOpen && !turnoOpen && fecha === hoy() && <VoiceFloat key={servicio} turno={servicio} onExit={() => setVoiceOpen(false)} onList={() => setTurnoOpen(true)} onChanged={reload} onPredict={predict} />}
       {turnoOpen && fecha === hoy() && <VoiceDrawer key={servicio} turno={servicio} onExit={() => { setTurnoOpen(false); reload(); }} />}
       <Modal open={!!directEdit} onClose={() => {
         if (!savingEdit) { setDirectEdit(null); setEditing(false); }

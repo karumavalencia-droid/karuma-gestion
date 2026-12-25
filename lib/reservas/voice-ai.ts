@@ -34,7 +34,7 @@ Acciones:
 - hay_sitio: preguntan si caben N personas (personas; hora HH:MM si se dice otra hora).
 - mesas_libres: preguntan qué mesas están libres.
 - ver_reserva: preguntan por reservas o grupos concretos (grupos=[todos los que encajen]).
-- preguntar: falta un dato; escribe en «pregunta» una pregunta corta y, si dudas entre varios grupos, ponlos en grupos.
+- preguntar: solo si falta un dato imprescindible (nunca para confirmar); escribe en «pregunta» una pregunta corta y, si dudas entre varios grupos, ponlos en grupos.
 - responder: preguntan cómo se usa esto, se quejan o dicen algo suelto dirigido a ti. Escribe en «pregunta» una respuesta amable de una o dos frases con un ejemplo útil de lo que pueden decir. No afirmes nada sobre mesas o clientes ni digas que has hecho algo.
 - nada: es conversación ajena, no es una orden ni una pregunta sobre la sala, o la niegan («todavía no se han ido»).
 Reglas:
@@ -72,7 +72,6 @@ function spoken(text: unknown, lang: Lang): string | null {
 const M = {
   sayWhich: { zh: "是哪一桌或哪位客人？请再说一次。", es: "¿Qué mesa o qué cliente? Dilo otra vez." },
   unknown: { zh: "还是没听懂，什么都没改。", es: "Sigo sin entenderlo. No se ha cambiado nada." },
-  mean: { zh: "你是说：", es: "¿Quieres decir…?" }, yes: { zh: "对，就这样", es: "Sí, hazlo" }, both: { zh: "对，两步都做", es: "Sí, los dos pasos" },
   which: { zh: "是哪一位？", es: "¿Cuál de ellos?" },
 };
 
@@ -86,6 +85,7 @@ function describe(c: Command, zh: boolean): string {
     case "walkin": return zh ? `${c.n} 位散客 → ${label(c.ids)}` : `${c.n} sin reserva → ${label(c.ids)}`;
     case "walkin-form": return zh ? `${c.n} 位散客` : `${c.n} sin reserva`;
     case "booking": return zh ? "新订位" : "Reserva nueva";
+    case "undo": return zh ? "撤销" : "Deshacer";
     case "steps": return c.list.map((x, i) => `${i + 1}. ${describe(x, zh)}`).join(" · ");
   }
 }
@@ -115,7 +115,7 @@ function freeNow(board: FrenteBoard, lang: Lang): string {
 
 const validTime = (s: string | null) => (s && /^([01]\d|2[0-3]):[0-5]\d$/.test(s) ? s : null);
 
-/** Convierte la propuesta en una orden comprobada. `confirm`: la frase tenía una negación o era una pregunta, así que nada se hace sin un toque. */
+/** Convierte la propuesta en una orden comprobada. `confirm`: la frase tenía una negación o era una pregunta, así que solo se hace si la IA está segura. */
 export function fromAi(reply: AiReply, refs: Booking[], board: FrenteBoard, said: string, lang: Lang, confirm: boolean): Heard {
   const zh = lang === "zh";
   const none: Heard = { do: "none", why: M.unknown[lang] };
@@ -141,7 +141,7 @@ export function fromAi(reply: AiReply, refs: Booking[], board: FrenteBoard, said
       const [a, b, ...more] = groupsOf(first);
       if (!a || !b || more.length || !a.ids.length || !b.ids.length || a.ids.some((x) => b.ids.includes(x))) return none;
       const c: Command = { do: "swap", a, b };
-      return reply.seguro === true && !confirm ? c : { do: "ask", q: `${M.mean[lang]} ${describe(c, zh)}`, options: [{ text: M.yes[lang], then: c }] };
+      return reply.seguro === true || !confirm ? c : none;
     }
     if (first.accion === "reservar") return { do: "booking", text: said };
   }
@@ -170,16 +170,16 @@ export function fromAi(reply: AiReply, refs: Booking[], board: FrenteBoard, said
 
   if (steps.length === 2) {
     const list = made.map((x) => x[0]);
-    // Dos pasos solo con grupos distintos y claros; siempre se enseñan antes de hacerlos.
+    // Dos pasos solo con grupos distintos y claros.
     if (made.some((x) => x.length !== 1) || !list.every((c): c is Simple => ["finish", "seat", "move", "noshow"].includes(c.do))) return none;
     if (list.some((c) => "ids" in c && !c.ids.length) || list[0].r.id === list[1].r.id) return none;
-    return { do: "ask", q: `${M.mean[lang]} ${describe({ do: "steps", list }, zh)}`, options: [{ text: M.both[lang], then: { do: "steps", list } }] };
+    return reply.seguro === true || !confirm ? { do: "steps", list } : none;
   }
   const options = made[0];
   if (options.length > 1) return options.length > 5 ? none : { do: "ask", q: M.which[lang], options: options.map((c) => ({ text: describe(c, zh), then: c })) };
   const c = options[0];
-  // Se hace directamente solo si la IA está segura y cada mesa de destino se oyó de verdad en la frase.
+  // Se hace sin preguntar, porque se puede deshacer. Solo se descarta lo inventado: la IA duda y además
+  // la mesa no se oyó, o la frase era una pregunta o una negación.
   const grounded = idsOf(first).every((x) => heardNumbers.has(x));
-  if (reply.seguro === true && grounded && !confirm) return c;
-  return { do: "ask", q: `${M.mean[lang]} ${describe(c, zh)}`, options: [{ text: M.yes[lang], then: c }] };
+  return reply.seguro === true || (grounded && !confirm) ? c : none;
 }

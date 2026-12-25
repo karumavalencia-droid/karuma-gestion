@@ -14,7 +14,9 @@ export type Command = Simple
   | { do: "swap"; a: Booking; b: Booking; sure?: boolean }
   | { do: "walkin"; n: number; ids: number[] }
   | { do: "walkin-form"; n: number }
-  | { do: "booking"; text: string };
+  | { do: "booking"; text: string }
+  /** Deshacer lo último que se hizo por voz. */
+  | { do: "undo" };
 export type Heard = Command
   | { do: "ask"; q: string; options: { text: string; then: Command }[] }
   | { do: "answer"; text: string }
@@ -115,6 +117,8 @@ export function parseVoice(raw: string, board: FrenteBoard, lang: Lang): Heard {
   const none = (why: string): Heard => ({ do: "none", why, ...(NO_AI.includes(why) || !raw.trim() ? {} : { ai: why === T.negative[lang] || why === T.question[lang] ? "confirm" as const : "ok" as const }) });
   const t = normalizeVoice(raw);
   if (!t) return none(T.unknown[lang]);
+
+  if (/^(?:撤销|撤回|撤消|恢复|回退|deshac\w*|deshaz\w*)/.test(t) && t.length <= 14) return { do: "undo" };
 
   const phone = t.replace(/[ -]/g, "").match(/\d{9,}/);
   if (phone || /(?:预订|预约|订位|订桌|订个|订一|定位|定桌)/.test(t) && !/(?:没有?|无)(?:预订|预约|订位)/.test(t) || /\b(?:reservar?|apunta)\b/.test(t) && !/sin reserva/.test(t))
@@ -245,7 +249,7 @@ export function parseVoice(raw: string, board: FrenteBoard, lang: Lang): Heard {
     const seat: Command = pick ? { do: "walkin", n: count, ids: pick.ids } : { do: "walkin-form", n: count };
     if (walk) return seat;
     const near = coming.filter((r) => r.n === count && Math.abs(minutes(r.time) - plan(board, count).now) <= 45).slice(0, MAX_OPTIONS - 1);
-    if (!near.length && !wanted.length) return { do: "ask", q: lang === "zh" ? `${count}位，没有预订？` : `${count} personas, ¿sin reserva?`, options: [{ text: lang === "zh" ? "对，没有预订" : "Sí, sin reserva", then: seat }] };
+    if (!near.length) return seat;
     return { do: "ask", q: T.which[lang], options: [
       ...near.map((r) => ({ text: who(r, lang), then: { do: "seat", r, ids: wanted.length ? wanted : r.ids } as Command })),
       { text: lang === "zh" ? "没有预订" : "Sin reserva", then: seat }] };

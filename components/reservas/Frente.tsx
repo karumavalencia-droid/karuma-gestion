@@ -12,7 +12,7 @@ import { VoiceBar, type VoiceNote } from "@/components/reservas/VoiceBar";
 const POLL_MS = 5000;
 const IDLE_POLL_MS = 30000;
 /** Tiempo que queda a la vista el «deshacer» de una orden de voz. */
-const UNDO_MS = 30000;
+const UNDO_MS = 60000;
 
 const big = "min-h-12 shrink-0 rounded-xl px-4 text-base font-bold active:scale-95 disabled:opacity-40";
 const green = `${big} bg-emerald-700 text-white`;
@@ -20,13 +20,15 @@ const plain = `${big} border border-stone-300 bg-white text-stone-900`;
 const small = "min-h-11 rounded-lg border border-stone-300 bg-white px-3 text-sm font-semibold text-stone-800 disabled:opacity-40";
 const card = "rounded-2xl border border-stone-200 bg-white";
 
+export type Predicted = { id: string; ids: number[]; state: string };
+
 type Sheet =
   | { kind: "walkin"; ids?: number[]; n?: number }
   | { kind: "table"; id: number }
   | { kind: "pick"; booking: Booking; mode: "seat" | "move" }
   | { kind: "conflict"; booking: Booking; ids: number[]; mode: "seat" | "move"; error?: string };
 
-export function Frente({ api, nav, quick, notice, turno, onExit, floating = false, onList, onChanged }: { turno?: "comida" | "cena"; onExit?: () => void; /** Solo el micrófono, flotando sobre el plano de mesas. */ floating?: boolean; onList?: () => void; /** Algo se ha guardado: el plano de debajo debe recargarse. */ onChanged?: () => void; api: FrenteApi; nav?: ReactNode; quick?: (reload: () => void, say: (t: string) => void, dictated: string) => ReactNode; notice?: string }) {
+export function Frente({ api, nav, quick, notice, turno, onExit, floating = false, onList, onChanged, onPredict }: { turno?: "comida" | "cena"; onExit?: () => void; /** Solo el micrófono, flotando sobre el plano de mesas. */ floating?: boolean; onList?: () => void; /** Algo se ha guardado: el plano de debajo debe recargarse. */ onChanged?: () => void; /** Pinta el cambio en el plano al momento, antes de que el servidor conteste. */ onPredict?: (changes: Predicted[]) => void; api: FrenteApi; nav?: ReactNode; quick?: (reload: () => void, say: (t: string) => void, dictated: string, created: (id: string, text: string) => void, taken: () => void) => ReactNode; notice?: string }) {
   const [service, setService] = useState<"comida" | "cena">(turno ?? "cena");
   const [board, setBoard] = useState<FrenteBoard | null>(null);
   const [offline, setOffline] = useState(false);
@@ -41,6 +43,8 @@ export function Frente({ api, nav, quick, notice, turno, onExit, floating = fals
   const seq = useRef(0);
   const working = useRef(false);
   const latest = useRef<FrenteBoard | null>(null);
+  const guessed = useRef<Predicted[]>([]);
+  const predict = (changes: Predicted[]) => { guessed.current = changes; onPredict?.(changes); };
 
   useEffect(() => {
     if (!turno && !notice && Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Madrid", hour: "2-digit", hourCycle: "h23" }).format(new Date())) < 17) setService("comida");
@@ -75,9 +79,9 @@ export function Frente({ api, nav, quick, notice, turno, onExit, floating = fals
   /** Una acción cada vez: mientras se guarda, los demás toques no hacen nada (antes se duplicaban). */
   const changed = useRef(onChanged);
   changed.current = onChanged;
-  const run = useCallback(async (action: () => Promise<Result>, ok: string, onConflict?: (error: string) => void, voice?: () => VoiceNote) => {
+  const run = useCallback(async (action: () => Promise<Result>, ok: string, onConflict?: (error: string) => void, voice?: () => VoiceNote, late = false) => {
     if (working.current) return;
-    working.current = true; setBusy(true); setNote(null);
+    working.current = true; setBusy(true); setNote(voice && ok ? { text: ok, saving: true } : null);
     let done = false;
     try {
       const r = await action();
@@ -85,7 +89,28 @@ export function Frente({ api, nav, quick, notice, turno, onExit, floating = fals
       else if (r.conflict && onConflict) onConflict(r.error);
       else say(r.error);
     } catch { say("No se pudo guardar. Inténtalo otra vez."); }
-    finally { await reload(); changed.current?.(); working.current = false; setBusy(false); if (done && voice) setNote(voice()); }
+    finally {
+      // La siguiente orden parte ya de lo que se acaba de guardar, aunque la sala aún no se haya releído.
+      if (done && guessed.current.length && latest.current) {
+        const news = new Map(guessed.current.map((x) => [x.id, x]));
+        const board = latest.current;
+        latest.current = { ...board, bookings: board.bookings.flatMap((r) => {
+          const x = news.get(r.id);
+          if (!x) return [r];
+          return ["Finalizada", "NoShow", "Cancelada"].includes(x.state) ? [] : [{ ...r, ids: x.ids, state: x.state, seated: x.state === "Confirmada" ? null : isSeated({ ...r, state: x.state }) ? r.seated ?? board.now : r.seated }];
+        }) };
+        setBoard(latest.current);
+      }
+      guessed.current = [];
+      // Se relee entera: con la etiqueta anterior el servidor podría contestar «sin cambios» tras deshacer.
+      if (done) tag.current = "";
+      changed.current?.();
+      const fresh = reload();
+      // La voz no espera a releer la sala: «Deshacer» aparece en cuanto se ha guardado.
+      if (!voice || late || !done) await fresh;
+      working.current = false; setBusy(false);
+      if (voice) setNote(done ? voice() : null);
+    }
   }, [reload, say]);
 
   useEffect(() => { if (!note) return; const t = setTimeout(() => setNote(null), UNDO_MS); return () => clearTimeout(t); }, [note]);
@@ -94,19 +119,34 @@ export function Frente({ api, nav, quick, notice, turno, onExit, floating = fals
   const off = busy || offline;
 
   const place = (r: Booking, ids: number[], mode: "seat" | "move", force = false, voice?: () => VoiceNote) => {
+    const before = { id: r.id, ids: r.ids, state: r.state };
     if (!ids.length) { setSheet({ kind: "pick", booking: r, mode }); return; }
     const taken = mode === "seat" && !force && view?.cards.some((c) => ids.includes(c.id) && c.current && c.current.id !== r.id);
     if (taken) { setSheet({ kind: "conflict", booking: r, ids, mode }); return; }
+    if (voice) predict([{ ...before, ids, ...(mode === "seat" ? { state: "Sentado" } : {}) }]);
     void run(() => (mode === "seat" ? api.seat(r.id, ids, force) : api.move(r.id, ids, force)),
-      mode === "seat" ? `${r.name} · en ${label(ids)}` : `${r.name} pasa a ${label(ids)}`,
+      voice ? voice().text : mode === "seat" ? `${r.name} · en ${label(ids)}` : `${r.name} pasa a ${label(ids)}`,
       (error) => setSheet({ kind: "conflict", booking: r, ids, mode, error }), voice);
   };
 
   // ── Voz ──
-  /** Orden ya entendida. Lo que se hace se puede deshacer; si no caben, se pregunta antes. */
+  /** Orden ya entendida. Se hace sin pedir confirmación: si está mal, se deshace. */
   const command = (c: Command, lang: Lang): Heard | void => {
     const zh = lang === "zh";
-    const undo = (text: string, back: () => Promise<Result>) => (): VoiceNote => ({ text, undo: () => void run(back, zh ? "已撤销" : "Deshecho") });
+    const undo = (text: string, back: () => Promise<Result>, was: Booking[] = []) => (): VoiceNote => ({ text, undo: () => {
+      predict(was.map((r) => ({ id: r.id, ids: r.ids, state: r.state })));
+      void run(back, zh ? "已撤销" : "Deshecho");
+    } });
+    /** Si faltan plazas se hace igual, pero se avisa en el mismo mensaje. */
+    const tight = (r: Booking, ids: number[]) => {
+      const seats = latest.current ? tooSmall(latest.current, r, ids) : null;
+      return seats === null ? "" : zh ? `（${r.name} 少 ${r.n - seats} 个座位）` : ` (a ${r.name} le faltan ${r.n - seats} plazas)`;
+    };
+    if (c.do === "undo") {
+      if (!note?.undo) return { do: "none", why: zh ? "没有可以撤销的。" : "No hay nada que deshacer." };
+      note.undo();
+      return;
+    }
     if (c.do === "booking") {
       if (!quick) return { do: "none", why: zh ? "听懂了，是订位。测试页面不保存订位。" : "Entendido: es una reserva. En esta prueba no se guardan." };
       setDictated(c.text); setShowQuick(true); if (!floating) window.scrollTo({ top: 0 });
@@ -119,7 +159,7 @@ export function Frente({ api, nav, quick, notice, turno, onExit, floating = fals
       void run(() => api.walkIn(service, c.n, c.ids), text, undefined, () => {
         const mine = latest.current?.bookings.filter((r) => !before.has(r.id) && r.state === "WalkIn" && r.n === c.n && r.ids.join() === c.ids.join()) ?? [];
         return mine.length === 1 ? undo(text, () => api.dropWalkIn(mine[0].id))() : { text };
-      });
+      }, true);
       return;
     }
     if (c.do === "swap") {
@@ -129,9 +169,6 @@ export function Frente({ api, nav, quick, notice, turno, onExit, floating = fals
       const { a, b } = c;
       const other = blockedBy(now, a, b.ids, [b.id]) ?? blockedBy(now, b, a.ids, [a.id]);
       if (other) return { do: "none", why: zh ? `换不了：${label(other.ids)} 那个时间还有 ${other.name}（${other.time.slice(0, 5)}）。什么都没改。` : `No se puede: ${other.name} (${other.time.slice(0, 5)}) tiene ${label(other.ids)}. No se ha cambiado nada.` };
-      const tight = tooSmall(now, a, b.ids) !== null ? { r: a, ids: b.ids } : tooSmall(now, b, a.ids) !== null ? { r: b, ids: a.ids } : null;
-      if (tight && !c.sure) return { do: "ask", q: zh ? `${label(tight.ids)} 座位不够，${tight.r.name} 是 ${tight.r.n} 位。` : `En ${label(tight.ids)} no caben: ${tight.r.name} son ${tight.r.n}.`,
-        options: [{ text: zh ? "照样交换" : "Cambiarlas igualmente", then: { ...c, sure: true } }] };
       // El primero pisa al otro un instante; si el segundo falla, el primero vuelve a su sitio.
       const swap = async (toA: number[], toB: number[], backA: number[]): Promise<Result> => {
         const x = await api.move(a.id, toA, true);
@@ -141,15 +178,16 @@ export function Frente({ api, nav, quick, notice, turno, onExit, floating = fals
         const z = await api.move(a.id, backA, true);
         return z.ok ? { ok: false, error: y.error } : { ok: false, error: `Revisa ${label(toA)}: ${a.name} y ${b.name} han quedado en la misma mesa.` };
       };
-      const text = zh ? `已交换：${a.name} → ${label(b.ids)}，${b.name} → ${label(a.ids)}` : `Cambiadas: ${a.name} → ${label(b.ids)}, ${b.name} → ${label(a.ids)}`;
-      return void run(() => swap(b.ids, a.ids, a.ids), text, undefined, undo(text, () => swap(a.ids, b.ids, b.ids)));
+      const text = zh ? `已交换：${a.name} → ${label(b.ids)}，${b.name} → ${label(a.ids)}${tight(a, b.ids)}${tight(b, a.ids)}` : `Cambiadas: ${a.name} → ${label(b.ids)}, ${b.name} → ${label(a.ids)}${tight(a, b.ids)}${tight(b, a.ids)}`;
+      predict([{ id: a.id, ids: b.ids, state: a.state }, { id: b.id, ids: a.ids, state: b.state }]);
+      return void run(() => swap(b.ids, a.ids, a.ids), text, undefined, undo(text, () => swap(a.ids, b.ids, b.ids), [a, b]));
     }
     if (c.do === "steps") {
       const changed = c.list.some((x) => { const r = latest.current?.bookings.find((b) => b.id === x.r.id); return !r || r.state !== x.r.state || r.ids.join() !== x.r.ids.join(); });
       if (changed) return { do: "none", why: zh ? "刚才有变化，什么都没改。请再说一次。" : "Algo ha cambiado. No se ha hecho nada; repítelo." };
-      const small = c.list.find((x) => "ids" in x && current && tooSmall(current, x.r, x.ids) !== null);
-      if (small && "ids" in small && !c.sure) return { do: "ask", q: zh ? `${label(small.ids)} 座位不够，${small.r.name} 是 ${small.r.n} 位。` : `En ${label(small.ids)} no caben: ${small.r.name} son ${small.r.n}.`,
-        options: [{ text: zh ? "照样安排" : "Hacerlo igualmente", then: { ...c, sure: true } }] };
+      const text = c.list.map((x) => x.do === "finish" ? (zh ? `${label(x.r.ids)} 走了` : `${label(x.r.ids)} libre`) : x.do === "noshow" ? (zh ? `${x.r.name} 没来` : `${x.r.name} no vino`)
+        : `${x.r.name} → ${label(x.ids)}${tight(x.r, x.ids)}`).join(zh ? "，" : ", ");
+      predict(c.list.map((x) => ({ id: x.r.id, ids: "ids" in x ? x.ids : x.r.ids, state: x.do === "finish" ? "Finalizada" : x.do === "noshow" ? "NoShow" : x.do === "seat" ? "Sentado" : x.r.state })));
       const did: (typeof c.list)[number][] = [];
       const go = (x: (typeof c.list)[number]) => x.do === "finish" ? api.finish(x.r.id) : x.do === "noshow" ? api.noShow(x.r.id) : x.do === "seat" ? api.seat(x.r.id, x.ids) : api.move(x.r.id, x.ids);
       const back = async (x: (typeof c.list)[number]): Promise<Result> => {
@@ -161,36 +199,38 @@ export function Frente({ api, nav, quick, notice, turno, onExit, floating = fals
       // Si el segundo paso falla, el primero queda hecho: se dice claramente y se puede deshacer.
       return void run(async () => {
         for (const x of c.list) { const r = await go(x); if (!r.ok) { if (did.length) break; return r; } did.push(x); }
+        guessed.current = guessed.current.filter((x) => did.some((d) => d.r.id === x.id));
         return { ok: true };
-      }, "", undefined, () => undo(did.length === c.list.length ? (zh ? "两步都做好了" : "Hechos los dos pasos") : zh ? "只做了第一步，第二步没成功，请看一下桌子" : "Solo se hizo el primer paso; revisa la mesa",
-        async () => { for (const x of [...did].reverse()) { const r = await back(x); if (!r.ok) return r; } return { ok: true }; })());
+      }, text, undefined, () => undo(did.length === c.list.length ? text : zh ? "只做了第一步，第二步没成功，请看一下桌子" : "Solo se hizo el primer paso; revisa la mesa",
+        async () => { for (const x of [...did].reverse()) { const r = await back(x); if (!r.ok) return r; } return { ok: true }; }, did.map((x) => x.r))());
     }
     // Entre oír y elegir pueden pasar segundos: se comprueba que el grupo sigue igual.
     const r = latest.current?.bookings.find((x) => x.id === c.r.id);
     if (!r || r.state !== c.r.state || r.ids.join() !== c.r.ids.join()) return { do: "none", why: zh ? "刚才有变化，什么都没改。请再说一次。" : "Algo ha cambiado. No se ha hecho nada; repítelo." };
     if (c.do === "finish") {
       const text = zh ? `${label(r.ids)} ${r.name} 走了，桌子空了` : `${label(r.ids)} libre · ${r.name} se fue`;
-      return void run(() => api.finish(r.id), text, undefined, undo(text, () => api.reopen(r.id, r.state)));
+      predict([{ id: r.id, ids: r.ids, state: "Finalizada" }]);
+      return void run(() => api.finish(r.id), text, undefined, undo(text, () => api.reopen(r.id, r.state), [r]));
     }
     if (c.do === "noshow") {
       const text = zh ? `${r.name} 记为没来` : `${r.name} · no vino`;
-      return void run(() => api.noShow(r.id), text, undefined, undo(text, () => api.unseat(r.id)));
+      predict([{ id: r.id, ids: r.ids, state: "NoShow" }]);
+      return void run(() => api.noShow(r.id), text, undefined, undo(text, () => api.unseat(r.id), [r]));
     }
-    const seats = current && !c.sure ? tooSmall(current, r, c.ids) : null;
-    if (seats !== null) return { do: "ask", q: zh ? `${label(c.ids)} 只有 ${seats} 个座位，${r.name} 是 ${r.n} 位。` : `${label(c.ids)} tiene ${seats} plazas y ${r.name} son ${r.n}.`,
-      options: [{ text: zh ? "照样安排" : "Hacerlo igualmente", then: { ...c, sure: true } }] };
-    const text = c.do === "seat" ? (zh ? `${r.name} 入座 ${label(c.ids)}` : `${r.name} en ${label(c.ids)}`) : zh ? `${r.name} 换到 ${label(c.ids)}` : `${r.name} pasa a ${label(c.ids)}`;
+    const text = (c.do === "seat" ? (zh ? `${r.name} 入座 ${label(c.ids)}` : `${r.name} en ${label(c.ids)}`) : zh ? `${r.name} 换到 ${label(c.ids)}` : `${r.name} pasa a ${label(c.ids)}`) + tight(r, c.ids);
     const same = r.ids.join() === c.ids.join();
     if (c.do === "move") {
       if (same) return { do: "none", why: zh ? "已经在这张桌了。" : "Ya está en esa mesa." };
-      place(r, c.ids, "move", false, r.ids.length ? undo(text, () => api.move(r.id, r.ids)) : () => ({ text }));
+      place(r, c.ids, "move", false, r.ids.length ? undo(text, () => api.move(r.id, r.ids), [r]) : () => ({ text }));
       return;
     }
     place(r, c.ids, "seat", false, undo(text, async () => {
       const x = await api.unseat(r.id);
       return x.ok && !same && r.ids.length ? api.move(r.id, r.ids) : x;
-    }));
+    }, [r]));
   };
+  /** Reserva dictada con todos los datos: ya está creada, se puede deshacer. */
+  const created = (id: string, text: string) => setNote({ text, undo: () => void run(() => api.dropWalkIn(id), "Reserva anulada · 已撤销") });
   const finish = (r: Booking) => void run(() => api.finish(r.id), `${label(r.ids)} libre`);
   const noShow = (r: Booking) => void run(() => api.noShow(r.id), `${r.name} · no vino`);
   const freeAndSeat = (olds: Booking[], r: Booking, ids: number[]) => void run(async () => {
@@ -223,7 +263,7 @@ export function Frente({ api, nav, quick, notice, turno, onExit, floating = fals
         </header>
         {offline && <p role="alert" className="rounded-xl bg-red-100 px-3 py-2 font-bold text-red-900">Sin conexión. Lo que ves puede no estar al día; los botones vuelven solos al reconectar.</p>}
         {current?.closed && <p className="rounded-xl bg-stone-200 px-3 py-2 font-semibold">Este turno está cerrado.</p>}
-        {showQuick && quick && <section className={`${card} p-3`}>{quick(() => void reload(), say, dictated)}</section>}
+        {showQuick && quick && <section className={`${card} p-3`}>{quick(() => void reload(), say, dictated, created, () => setDictated(""))}</section>}
 
         {!turno && <div className="flex rounded-xl border border-stone-300 bg-white p-1 md:hidden" role="group" aria-label="Vista">
           {(["lista", "plano"] as const).map((t) => (
@@ -284,7 +324,7 @@ export function Frente({ api, nav, quick, notice, turno, onExit, floating = fals
     <div className={`tema-fijo-claro text-stone-900 ${floating ? "" : "bg-[#f7f4ed]"}`}>
       {main}
       {floating && offline && <p role="alert" className="fixed inset-x-3 top-3 z-40 rounded-xl bg-red-100 px-3 py-2 font-bold text-red-900 shadow">Sin conexión · 没有网络</p>}
-      {floating && showQuick && quick && <SheetBox onClose={() => setShowQuick(false)}>{quick(() => { setShowQuick(false); void reload(); onChanged?.(); }, say, dictated)}</SheetBox>}
+      {floating && showQuick && quick && <SheetBox onClose={() => setShowQuick(false)}>{quick(() => { setShowQuick(false); void reload(); onChanged?.(); }, say, dictated, created, () => setDictated(""))}</SheetBox>}
 
       {sheet && current && view && (
         <SheetBox onClose={() => setSheet(null)}>
