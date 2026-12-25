@@ -36,3 +36,6 @@ export async function POST(req: NextRequest) {
     return reply({ propuesta: JSON.parse(res.output_text) });
   } catch (e) { return failed("entender", e); }
 }
+
+/** Solo para tener la función despierta cuando se termine de hablar. */
+export const GET = () => new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });

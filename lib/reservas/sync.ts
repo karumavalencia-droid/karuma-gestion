@@ -21,7 +21,7 @@ import type { EstadoReserva } from "./types";
 // again. Keep the fresh local occupied state briefly, then trust Supabase again.
 const LOCAL_OCCUPIED_SYNC_GRACE_MS = 15_000;
 
-function mapEstadoSb(e: EstadoReserva): EstadoLocal {
+export function mapEstadoSb(e: EstadoReserva): EstadoLocal {
   switch (e) {
     case "Confirmada": return "confirmada";
     case "EnEspera":   return "llegada";

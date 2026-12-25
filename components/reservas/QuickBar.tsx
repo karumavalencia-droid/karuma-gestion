@@ -16,13 +16,14 @@ type SpeechRec = { lang: string; continuous: boolean; interimResults: boolean; s
   onresult: ((ev: { results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> }) => void) | null;
   onerror: ((ev: { error: string }) => void) | null; onend: (() => void) | null };
 
-export function QuickBar({ fecha, onDone, aviso, dictado }: { /** Reserva dictada desde el micrófono de «Frente»: se rellena para revisarla, no se envía sola. */ dictado?: string; fecha: string; onDone: (fecha?: string) => void; aviso: (t: string) => void }) {
+export function QuickBar({ fecha, onDone, aviso, dictado, onCreated }: { /** Reserva dictada ya creada, para ofrecer «Deshacer». */ onCreated?: (id: string, text: string) => void; /** Reserva dictada: si trae nombre, teléfono, personas y hora se crea sola; si falta algo, se rellena para completarla. */ dictado?: string; fecha: string; onDone: (fecha?: string) => void; aviso: (t: string) => void }) {
   const [texto, setTexto] = useState("");
   const [msg, setMsg] = useState<string>("");
   const [libres, setLibres] = useState<string[]>([]);
   const [enviando, setEnviando] = useState(false);
   const [escuchando, setEscuchando] = useState<string | null>(null);
   const rec = useRef<SpeechRec | null>(null);
+  const hecho = useRef("");
   const base = useRef("");
   const enviarTrasMic = useRef(false);
   const textoRef = useRef("");
@@ -32,6 +33,8 @@ export function QuickBar({ fecha, onDone, aviso, dictado }: { /** Reserva dictad
     const p = parseQuickReserva(dictado);
     setTexto(dictado); setLibres([]);
     setMsg(oido(p));
+    if (p.name && p.phone && p.party && p.time && hecho.current !== dictado) { hecho.current = dictado; void enviar(dictado); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dictado]);
   const micOk = typeof window !== "undefined" && !!((window as unknown as { SpeechRecognition?: unknown; webkitSpeechRecognition?: unknown }).SpeechRecognition || (window as unknown as { webkitSpeechRecognition?: unknown }).webkitSpeechRecognition);
 
@@ -68,6 +71,7 @@ export function QuickBar({ fecha, onDone, aviso, dictado }: { /** Reserva dictad
       aviso(`Reservado: ${p.name} · ${p.party} pers. · ${fechaLabel(fechaR)} ${p.time}${j.mesaIds?.length ? ` · mesa ${j.mesaIds.join("+")}` : ""}`);
       setTexto(""); setMsg("");
       onDone(fechaR);
+      if (txt === dictado && j.reservaId) onCreated?.(j.reservaId, `✓ ${p.name} · ${p.party} · ${fechaLabel(fechaR)} ${p.time} · ${p.phone}${j.mesaIds?.length ? ` · T${j.mesaIds.join("+T")}` : ""}`);
     } finally { setEnviando(false); }
   }
 

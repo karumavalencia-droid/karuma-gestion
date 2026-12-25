@@ -30,3 +30,6 @@ export async function POST(req: NextRequest) {
     return reply({ texto: String(res.text ?? "").trim().slice(0, 400) });
   } catch (e) { return failed("oir", e); }
 }
+
+/** Solo para tener la función despierta cuando se termine de hablar. */
+export const GET = () => new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
