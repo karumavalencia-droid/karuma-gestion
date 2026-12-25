@@ -44,8 +44,8 @@ const T = {
 
 export type VoiceNote = { text: string; undo?: () => void };
 
-export function VoiceBar({ board, off, note, onCommand, onClear }: {
-  board: FrenteBoard; off: boolean; note: VoiceNote | null;
+export function VoiceBar({ initiallyOpen = false, board, off, note, onCommand, onClear }: {
+  initiallyOpen?: boolean; board: FrenteBoard; off: boolean; note: VoiceNote | null;
   /** Ejecuta la orden. Si antes hay que preguntar algo (p. ej. no caben), devuelve la pregunta. */
   onCommand: (c: Command, lang: Lang) => Heard | void; onClear: () => void;
 }) {
@@ -56,7 +56,7 @@ export function VoiceBar({ board, off, note, onCommand, onClear }: {
   const [work, setWork] = useState("");
   const [answer, setAnswer] = useState("");
   const [ask, setAsk] = useState<Extract<Heard, { do: "ask" }> | null>(null);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(initiallyOpen);
   const cancel = useRef<(() => void) | null>(null);
   const finishNow = useRef<(() => void) | null>(null);
   // La orden se interpreta con el tablero del momento en que se termina de hablar, no con el de antes.

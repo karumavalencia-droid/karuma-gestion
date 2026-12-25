@@ -1,7 +1,6 @@
-import { FrentePage } from "@/components/reservas/FrentePage";
+import { redirect } from "next/navigation";
 
-export const dynamic = "force-dynamic";
-
-export default function Page() {
-  return <FrentePage demo={process.env.VERCEL_ENV === "preview"} />;
+export default async function Page({ searchParams }: { searchParams: Promise<{ voz?: string }> }) {
+  const { voz } = await searchParams;
+  redirect("/panel/mesas" + (voz === "1" ? "?voz=1" : ""));
 }

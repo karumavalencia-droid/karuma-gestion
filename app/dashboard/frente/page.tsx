@@ -1,8 +1,6 @@
-import { FrentePage } from "@/components/reservas/FrentePage";
+import { redirect } from "next/navigation";
 
-export const dynamic = "force-dynamic";
-
-// En las previews de Vercel se abre siempre con datos inventados: nunca toca reservas reales.
-export default function Page() {
-  return <FrentePage demo={process.env.VERCEL_ENV === "preview"} />;
+export default async function Page({ searchParams }: { searchParams: Promise<{ voz?: string }> }) {
+  const { voz } = await searchParams;
+  redirect("/dashboard/mesa-view" + (voz === "1" ? "?voz=1" : ""));
 }
