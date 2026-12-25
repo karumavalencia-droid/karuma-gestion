@@ -436,7 +436,14 @@ export default function MesaViewPage() {
 
   // ── Stats ─────────────────────────────────────────────────────────────────────
   const total     = mesas.length;
-  const ocupadas  = mesas.filter((m) => m.status === "occupied").length;
+  const mesasOcupadas = mesas.filter((m) => m.status === "occupied");
+  const ocupadas = mesasOcupadas.length;
+  // Una reserva puede ocupar varias mesas, pero sus comensales cuentan una sola vez.
+  const personasPorReserva = new Map<string, number>();
+  for (const { reserva } of mesasOcupadas) {
+    if (reserva) personasPorReserva.set(reserva.id, reserva.personas ?? 0);
+  }
+  const personasSentadas = Array.from(personasPorReserva.values()).reduce((sum, pax) => sum + pax, 0);
   const bloqueadas = mesas.filter((m) => (m.agenda ?? []).some((r) => isTableBlockReservation(r))).length;
   const reservadas = mesas.filter((m) =>
     (m.status === "reserved" && m.reserva && !isTableBlockReservation(m.reserva)) ||
@@ -1414,7 +1421,7 @@ ${tabletRules("")}
         {ocupadas > 0 && (
           <div className="mesa-tablet-hide mt-5 rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm shadow-sm">
             <span className="font-bold text-gray-900">
-              {mesas.filter((m) => m.status === "occupied").reduce((s, m) => s + (m.reserva?.personas ?? 0), 0)}
+              {personasSentadas}
             </span>{" "}personas sentadas ·{" "}
             <span className="font-bold text-emerald-800">{ocupadas}</span> mesas ocupadas
           </div>
