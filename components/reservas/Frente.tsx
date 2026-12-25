@@ -55,6 +55,7 @@ export function Frente({ api, nav, quick, notice, turno, onExit, floating = fals
     try {
       const res = await api.load(service, tag.current);
       if (mine !== seq.current) return;
+      if ("same" in res) { if (latest.current) latest.current = { ...latest.current, now: res.now }; }
       if ("same" in res) setBoard((b) => (b ? { ...b, now: res.now } : b));
       else { tag.current = res.tag; latest.current = res.board; setBoard(res.board); }
       setOffline(false);
@@ -243,7 +244,7 @@ export function Frente({ api, nav, quick, notice, turno, onExit, floating = fals
     if (c.do === "unseat") {
       const text = zh ? `${r.name} 改回还没到` : `${r.name} vuelve a «por llegar»`;
       predict([{ id: r.id, ids: r.ids, state: "Confirmada" }]);
-      return void run(() => api.unseat(r.id), text, undefined, r.ids.length ? undo(text, () => api.seat(r.id, r.ids, true), [r]) : () => ({ text }));
+      return void run(() => api.unseat(r.id), text, undefined, r.ids.length ? undo(text, () => api.reseat(r.id, r.state, r.ids, r.seated), [r]) : () => ({ text }));
     }
     if (c.do === "edit") {
       const next = { ...r, ...(c.hora ? { time: `${c.hora}:00` } : {}), ...(c.personas ? { n: c.personas } : {}) };

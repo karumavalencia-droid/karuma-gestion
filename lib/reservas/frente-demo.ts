@@ -73,6 +73,7 @@ export function demoApi(): FrenteApi {
     async reopen(id, _state, force) { await wait(); return back(id, {}, force); },
     async edit(id, c) { await wait(); return patch(id, { ...(c.hora ? { time: `${c.hora}:00` } : {}), ...(c.personas ? { n: c.personas, duration: dur(c.personas) } : {}) }); },
     async block(_s, _d, from, ids) { await wait(); bookings = [...bookings, { ...mk("Bloqueo mesa", from, 0, ids), duration: 90, block: true }]; return done(); },
+    async reseat(id, state, ids, seated) { await wait(); return patch(id, { state, ids, seated }); },
     async dropWalkIn(id) { await wait(); return drop(id); },
     async walkIn(_s, n, ids, waitingId, forceAt) {
       await wait();

@@ -14,6 +14,8 @@ export type FrenteApi = {
   unseat(id: string): Promise<Result>;
   /** Deshacer «se fue»: vuelve a la mesa con su hora de entrada original. */
   reopen(id: string, state: string, force?: boolean): Promise<Result>;
+  /** Deshacer «vuelve a por llegar»: recupera estado, mesa y hora de entrada. */
+  reseat(id: string, state: string, ids: number[], seated: string | null): Promise<Result>;
   /** Deshacer un «sin reserva» recién sentado. */
   dropWalkIn(id: string): Promise<Result>;
   edit(id: string, change: { hora?: string; personas?: number }): Promise<Result>;
@@ -54,6 +56,7 @@ export const serverApi: FrenteApi = {
   reopen: (id, state, force) => estado({ id, estado: state === "WalkIn" ? "walkin" : "sentada", deshacer: true, ...(force ? { confirmarConflicto: true } : {}) }),
   edit: (id, change) => post("/api/reservas/actualizar", { action: "editar", id, ...change, confirmarConflicto: true }, "No se pudo cambiar la reserva."),
   block: (service, day, from, ids) => post("/api/reservas/crear", { bloqueo: true, fecha: day, hora: from, servicio: service, duracionMin: 90, personas: 0, nombre: "Bloqueo mesa", telefono: "", notas: "", origen: "manual", forceMesaIds: ids }, "No se pudo bloquear la mesa."),
+  reseat: (id, state, ids, seated) => estado({ id, estado: state === "WalkIn" ? "walkin" : "sentada", mesaIds: ids, confirmarConflicto: true, ...(seated ? { sentadaDesde: seated } : {}) }),
   dropWalkIn: (id) => estado({ id, estado: "cancelada" }),
   async walkIn(service, n, ids, waitingId, forceAt) {
     const r = await recepcion(service, { action: "seat", ids, pax: n, ...(waitingId ? { target: waitingId } : {}) });
