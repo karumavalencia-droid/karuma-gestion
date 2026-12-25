@@ -56,7 +56,7 @@ export default function CartaPage() {
         <section className="rounded-3xl border border-[#ddd4c1] bg-white/70 p-5 shadow-sm sm:p-8">
           <div className="flex flex-col gap-6 border-b border-[#e8e1d2] pb-6 sm:flex-row sm:items-start sm:justify-between">
             <div><p className="text-xs font-semibold uppercase tracking-[0.24em] text-[#7d5d38]">Karuma Sushi &amp; Grill</p><h2 className="mt-2 font-serif text-2xl sm:text-3xl">Carta completa</h2></div>
-            <div className="text-left text-sm leading-6 text-stone-600 sm:text-right">{navidad === null ? <span>Navidad · 25/12/2026 · Comida y cena · 29,90 € por adulto</span> : navidad ? (
+            <div className="text-left text-sm leading-6 text-stone-600 sm:text-right">{navidad === null ? <span>Buffet · Comida y cena</span> : navidad ? (
                 <span className="mb-1 inline-block rounded-xl bg-[#f7efe1] px-4 py-2 text-[#704422]">
                   <strong>Hoy, 25 de diciembre · Navidad</strong><br />
                   Buffet de comida y cena<br />
