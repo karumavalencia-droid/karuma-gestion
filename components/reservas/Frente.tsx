@@ -26,7 +26,7 @@ type Sheet =
   | { kind: "pick"; booking: Booking; mode: "seat" | "move" }
   | { kind: "conflict"; booking: Booking; ids: number[]; mode: "seat" | "move"; error?: string };
 
-export function Frente({ api, nav, quick, notice, turno, onExit }: { turno?: "comida" | "cena"; onExit?: () => void; api: FrenteApi; nav?: ReactNode; quick?: (reload: () => void, say: (t: string) => void, dictated: string) => ReactNode; notice?: string }) {
+export function Frente({ api, nav, quick, notice, turno, onExit, floating = false, onList, onChanged }: { turno?: "comida" | "cena"; onExit?: () => void; /** Solo el micrófono, flotando sobre el plano de mesas. */ floating?: boolean; onList?: () => void; /** Algo se ha guardado: el plano de debajo debe recargarse. */ onChanged?: () => void; api: FrenteApi; nav?: ReactNode; quick?: (reload: () => void, say: (t: string) => void, dictated: string) => ReactNode; notice?: string }) {
   const [service, setService] = useState<"comida" | "cena">(turno ?? "cena");
   const [board, setBoard] = useState<FrenteBoard | null>(null);
   const [offline, setOffline] = useState(false);
@@ -73,6 +73,8 @@ export function Frente({ api, nav, quick, notice, turno, onExit }: { turno?: "co
   const say = useCallback((t: string) => { setToast(t); window.setTimeout(() => setToast((x) => (x === t ? "" : x)), 4500); }, []);
 
   /** Una acción cada vez: mientras se guarda, los demás toques no hacen nada (antes se duplicaban). */
+  const changed = useRef(onChanged);
+  changed.current = onChanged;
   const run = useCallback(async (action: () => Promise<Result>, ok: string, onConflict?: (error: string) => void, voice?: () => VoiceNote) => {
     if (working.current) return;
     working.current = true; setBusy(true); setNote(null);
@@ -83,7 +85,7 @@ export function Frente({ api, nav, quick, notice, turno, onExit }: { turno?: "co
       else if (r.conflict && onConflict) onConflict(r.error);
       else say(r.error);
     } catch { say("No se pudo guardar. Inténtalo otra vez."); }
-    finally { await reload(); working.current = false; setBusy(false); if (done && voice) setNote(voice()); }
+    finally { await reload(); changed.current?.(); working.current = false; setBusy(false); if (done && voice) setNote(voice()); }
   }, [reload, say]);
 
   useEffect(() => { if (!note) return; const t = setTimeout(() => setNote(null), UNDO_MS); return () => clearTimeout(t); }, [note]);
@@ -107,7 +109,7 @@ export function Frente({ api, nav, quick, notice, turno, onExit }: { turno?: "co
     const undo = (text: string, back: () => Promise<Result>) => (): VoiceNote => ({ text, undo: () => void run(back, zh ? "已撤销" : "Deshecho") });
     if (c.do === "booking") {
       if (!quick) return { do: "none", why: zh ? "听懂了，是订位。测试页面不保存订位。" : "Entendido: es una reserva. En esta prueba no se guardan." };
-      setDictated(c.text); setShowQuick(true); window.scrollTo({ top: 0 });
+      setDictated(c.text); setShowQuick(true); if (!floating) window.scrollTo({ top: 0 });
       return;
     }
     if (c.do === "walkin-form") { setSheet({ kind: "walkin", n: c.n }); return; }
@@ -200,8 +202,8 @@ export function Frente({ api, nav, quick, notice, turno, onExit }: { turno?: "co
   const seatedAll = current?.bookings.filter((r) => isSeated(r) && !r.block) ?? [];
   const toCome = current?.bookings.filter((r) => !isSeated(r) && !r.block) ?? [];
 
-  return (
-    <div className="tema-fijo-claro bg-[#f7f4ed] px-3 pb-36 pt-3 text-stone-900 sm:px-5">
+  const main = floating ? null : (
+    <div className="px-3 pb-36 pt-3 sm:px-5">
       <div className="mx-auto max-w-[1400px] space-y-3">
         {nav}
         {notice && <p className="rounded-xl bg-amber-100 px-3 py-2 text-sm font-semibold text-amber-950">{notice}</p>}
@@ -275,6 +277,14 @@ export function Frente({ api, nav, quick, notice, turno, onExit }: { turno?: "co
           </div>
         )}
       </div>
+    </div>
+  );
+
+  return (
+    <div className={`tema-fijo-claro text-stone-900 ${floating ? "" : "bg-[#f7f4ed]"}`}>
+      {main}
+      {floating && offline && <p role="alert" className="fixed inset-x-3 top-3 z-40 rounded-xl bg-red-100 px-3 py-2 font-bold text-red-900 shadow">Sin conexión · 没有网络</p>}
+      {floating && showQuick && quick && <SheetBox onClose={() => setShowQuick(false)}>{quick(() => { setShowQuick(false); void reload(); onChanged?.(); }, say, dictated)}</SheetBox>}
 
       {sheet && current && view && (
         <SheetBox onClose={() => setSheet(null)}>
@@ -311,7 +321,7 @@ export function Frente({ api, nav, quick, notice, turno, onExit }: { turno?: "co
           })()}
         </SheetBox>
       )}
-      {current && <VoiceBar initiallyOpen={!!turno} key={service} board={current} off={off} note={note} onCommand={command} onClear={() => setNote(null)} />}
+      {current && <VoiceBar initiallyOpen={!!turno} compact={floating} onList={onList} onExit={floating ? onExit : undefined} key={service} board={current} off={off} note={note} onCommand={command} onClear={() => setNote(null)} />}
       <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-28 z-[60] flex justify-center px-4">
         {toast && <p className="rounded-xl bg-stone-900 px-4 py-3 text-sm font-semibold text-white">{toast}</p>}
       </div>
@@ -334,7 +344,7 @@ function Section({ title, n, tone, empty, children }: { title: string; n: number
 function Line({ mesa, title, n, text, phone, notes, confirmed, warn, children }: { mesa: string; title: string; n: number; text: string; phone?: string; notes?: string; confirmed?: boolean; warn?: ReactNode; children: ReactNode }) {
   return <div className="p-3">
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-      <div className={`w-11 shrink-0 text-center font-black tabular-nums ${mesa.length > 3 ? "text-sm" : "text-xl"}`} title="Mesa">{mesa}</div>
+      <div className={`shrink-0 text-center font-black tabular-nums ${mesa.length > 5 ? "w-16 text-sm" : mesa.length > 3 ? "w-11 text-sm" : "w-11 text-xl"}`} title="Mesa">{mesa}</div>
       <div className="min-w-[8rem] flex-1">
         <p className="font-bold leading-tight">{title} <span className="font-normal text-stone-600">· {n} pers.</span></p>
         <p className="text-sm text-stone-600">{text}{confirmed ? " · confirmado" : ""}</p>

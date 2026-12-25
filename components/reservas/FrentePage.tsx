@@ -14,6 +14,14 @@ export function FrentePage({ demo }: { demo: boolean }) {
     quick={demo ? undefined : (reload, say, dictated) => <QuickBar dictado={dictated} fecha={restaurantDate()} onDone={reload} aviso={say} />} />;
 }
 
+/** Micrófono flotante: las mesas siguen a la vista y se pueden tocar mientras se habla. */
+export function VoiceFloat({ turno, onExit, onList, onChanged }: { turno: "comida" | "cena"; onExit: () => void; onList: () => void; onChanged: () => void }) {
+  const demo = process.env.NEXT_PUBLIC_VERCEL_ENV === "preview";
+  const api = useMemo(() => demo ? demoApi() : serverApi, [demo]);
+  return <Frente floating api={api} turno={turno} onExit={onExit} onList={onList} onChanged={onChanged}
+    quick={demo ? undefined : (reload, say, dictated) => <QuickBar dictado={dictated} fecha={restaurantDate()} onDone={reload} aviso={say} />} />;
+}
+
 export function VoiceDrawer({ turno, onExit }: { turno: "comida" | "cena"; onExit: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const demo = process.env.NEXT_PUBLIC_VERCEL_ENV === "preview";

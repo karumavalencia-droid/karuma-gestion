@@ -78,6 +78,7 @@ const ESTADO_CORTO: Record<string, string> = {
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function hoy() { return restaurantDate(); }
+const VoiceFloat = dynamicImport(() => import("@/components/reservas/FrentePage").then(m => m.VoiceFloat), { ssr: false });
 const VoiceDrawer = dynamicImport(() => import("@/components/reservas/FrentePage").then(m => m.VoiceDrawer), { ssr: false });
 
 function autoServicio(): ServicioLocal { return servicioActual(); }
@@ -260,6 +261,14 @@ export default function MesaViewPage() {
   const fueraDelErp = isTablet || pathname.startsWith("/panel");
   const [fecha, setFecha]       = useState(() => (isTablet ? hoy() : getSharedFecha()));
   const [voiceOpen, setVoiceOpen] = useState(false);
+  const [turnoOpen, setTurnoOpen] = useState(false);
+  // En el móvil las mesas quedan muy abajo: al abrir la voz se bajan a la vista.
+  const gridRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!voiceOpen || !window.matchMedia("(max-width: 767px)").matches) return;
+    const timer = setTimeout(() => gridRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 150);
+    return () => clearTimeout(timer);
+  }, [voiceOpen]);
   useEffect(() => { if (new URLSearchParams(window.location.search).get("voz") === "1") { setFecha(hoy()); setSharedFecha(hoy()); setVoiceOpen(true); } }, []);
   const [servicio, setServicio] = useState<ServicioLocal>(autoServicio);
   const [horaPlano, setHoraPlano] = useState(() => defaultHoraPlano(getSharedFecha(), autoServicio()));
@@ -1285,7 +1294,7 @@ ${tabletRules("")}
 
         {fecha === hoy() && <PosStrip service={servicio} />}
         {/* Plano: cuadrícula de mesas */}
-        <div className="mesa-grid grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6">
+        <div ref={gridRef} className="mesa-grid grid scroll-mt-20 grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6">
           {mesas.map((m) => {
             const r = m.reserva;
             const agenda = m.agenda ?? [];
@@ -1406,7 +1415,8 @@ ${tabletRules("")}
       )}
 
       {/* ── Detail modal ──────────────────────────────────────────────────────── */}
-      {voiceOpen && fecha === hoy() && <VoiceDrawer key={servicio} turno={servicio} onExit={() => { setVoiceOpen(false); reload(); }} />}
+      {voiceOpen && !turnoOpen && fecha === hoy() && <VoiceFloat key={servicio} turno={servicio} onExit={() => setVoiceOpen(false)} onList={() => setTurnoOpen(true)} onChanged={reload} />}
+      {turnoOpen && fecha === hoy() && <VoiceDrawer key={servicio} turno={servicio} onExit={() => { setTurnoOpen(false); reload(); }} />}
       <Modal open={!!directEdit} onClose={() => {
         if (!savingEdit) { setDirectEdit(null); setEditing(false); }
       }}>
