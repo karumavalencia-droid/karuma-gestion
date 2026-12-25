@@ -40,6 +40,14 @@ test("dos pasos: siempre se enseñan antes", async () => {
   const [c] = then(fromAi(ai([step("se_fue", { grupos: [g("Marcos R.")] }), step("sentar", { grupos: [g("Andrés L.")], mesas: [7] })]), refs, board, "7桌走了让Andrés坐", "zh", false));
   assert.deepEqual(c.do === "steps" && c.list.map((x) => `${x.do} ${x.r.name}`), ["finish Marcos R.", "seat Andrés L."]);
 });
+test("contesta en el idioma elegido, nunca en el otro", async () => {
+  const { board, refs } = await setup();
+  const say = (accion: "preguntar" | "responder", text: string, lang: "zh" | "es") => { const h = fromAi(ai([step(accion)], false, text), refs, board, "x", lang, false); return h.do === "answer" ? h.text : h.do === "none" ? h.why : h.do; };
+  assert.equal(say("preguntar", "¿A qué mesa te refieres?", "zh"), "是哪一桌或哪位客人？请再说一次。");
+  assert.equal(say("preguntar", "你说的是几号桌？", "zh"), "你说的是几号桌？");
+  assert.equal(say("responder", "直接说就行，比如“5桌走了”。", "zh"), "直接说就行，比如“5桌走了”。");
+  assert.match(say("responder", "你好你好", "es"), /entender/);
+});
 test("varios grupos posibles: pregunta cuál", async () => {
   const { board, refs, g } = await setup();
   assert.equal(then(fromAi(ai([step("sentar", { grupos: [g("Pablo T."), g("Nuria F.")] })]), refs, board, "八点四十五", "zh", false)).length, 2);

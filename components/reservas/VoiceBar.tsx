@@ -3,7 +3,7 @@
 // Micrófono de «Frente»: un toque, una orden. Oye con el dictado de pago y, si falla, con el del navegador (gratis).
 // Entiende primero con reglas propias (gratis); solo lo que no entienden pasa a la IA.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Mic, Square } from "lucide-react";
+import { Mic, Square, X } from "lucide-react";
 import { parseVoice, type Command, type Heard, type Lang } from "@/lib/reservas/voice";
 import { aiContext, fromAi, vocabulary, type AiReply } from "@/lib/reservas/voice-ai";
 import { canRecord, record } from "@/lib/reservas/voice-record";
@@ -39,13 +39,14 @@ const T = {
   missing: { zh: "这个浏览器不支持语音。请点输入框，用键盘上的麦克风。", es: "Este navegador no tiene dictado. Toca el cuadro y usa el micrófono del teclado." },
   examples: { zh: "例如：7桌换到17桌 · 1桌和2桌互换 · 5桌走了 · 9点的到了 · 3桌没来 · 两位散客", es: "Ej.: la 7 a la 17 · intercambia la 1 y la 2 · la 5 se ha ido · ha llegado Pablo · Elena no ha venido · dos sin reserva" },
   type: { zh: "也可以打字", es: "También puedes escribir" },
+  list: { zh: "名单", es: "Lista" }, write: { zh: "打字", es: "Escribir" }, start: { zh: "点绿色麦克风，直接说。", es: "Toca el micrófono verde y habla." },
   undo: { zh: "撤销", es: "Deshacer" }, close: { zh: "关闭", es: "Cerrar" }, ok: { zh: "确定", es: "Enviar" },
 };
 
 export type VoiceNote = { text: string; undo?: () => void };
 
-export function VoiceBar({ initiallyOpen = false, board, off, note, onCommand, onClear }: {
-  initiallyOpen?: boolean; board: FrenteBoard; off: boolean; note: VoiceNote | null;
+export function VoiceBar({ initiallyOpen = false, compact = false, onList, onExit, board, off, note, onCommand, onClear }: {
+  initiallyOpen?: boolean; /** Sobre el plano: lo justo, para no tapar las mesas. */ compact?: boolean; onList?: () => void; onExit?: () => void; board: FrenteBoard; off: boolean; note: VoiceNote | null;
   /** Ejecuta la orden. Si antes hay que preguntar algo (p. ej. no caben), devuelve la pregunta. */
   onCommand: (c: Command, lang: Lang) => Heard | void; onClear: () => void;
 }) {
@@ -53,6 +54,7 @@ export function VoiceBar({ initiallyOpen = false, board, off, note, onCommand, o
   const [listening, setListening] = useState(false);
   const [text, setText] = useState("");
   const [msg, setMsg] = useState("");
+  const [typing, setTyping] = useState(false);
   const [work, setWork] = useState("");
   const [answer, setAnswer] = useState("");
   const [ask, setAsk] = useState<Extract<Heard, { do: "ask" }> | null>(null);
@@ -95,7 +97,7 @@ export function VoiceBar({ initiallyOpen = false, board, off, note, onCommand, o
     const { context, refs } = aiContext(live.current.board);
     setMsg(""); setAnswer(""); setAsk(null); setOpen(true); setWork(T.thinking[lang]);
     try {
-      const res = await fetch("/api/reservas/voz/entender", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ texto: said, contexto: context }), signal: AbortSignal.timeout(12000) });
+      const res = await fetch("/api/reservas/voz/entender", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ texto: said, contexto: context, idioma: lang }), signal: AbortSignal.timeout(12000) });
       if (!res.ok) throw new Error(String(res.status));
       const { propuesta } = (await res.json()) as { propuesta: AiReply };
       if (mine !== turn.current) return;
@@ -197,15 +199,17 @@ export function VoiceBar({ initiallyOpen = false, board, off, note, onCommand, o
   const choose = (l: Lang) => { turn.current++; cancel.current?.(); setListening(false); setWork(""); setAnswer(""); setMsg(""); setAsk(null); setLang(l); try { localStorage.setItem(LANG_KEY, l); } catch { /* sin almacenamiento */ } };
   const close = () => { turn.current++; cancel.current?.(); setListening(false); setWork(""); setAnswer(""); setOpen(false); setAsk(null); setMsg(""); onClear(); };
 
-  const btn = "min-h-12 rounded-xl px-4 text-base font-bold active:scale-95 disabled:opacity-40";
+  const btn = "min-h-12 shrink-0 whitespace-nowrap rounded-xl px-4 text-base font-bold active:scale-95 disabled:opacity-40";
   return <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex flex-col items-end gap-2 p-3 sm:p-5" lang={lang === "zh" ? "zh-CN" : "es"}>
     {note && !open && <div role="status" className="pointer-events-auto flex w-full max-w-md items-center gap-3 rounded-2xl bg-stone-900 p-3 text-white shadow-lg">
       <p className="mr-auto text-base font-semibold">{note.text}</p>
       {note.undo && <button className={`${btn} bg-white text-stone-900`} disabled={off} onClick={note.undo}>{T.undo[lang]}</button>}
-      <button className="min-h-12 px-2 text-sm font-semibold underline" onClick={onClear}>{T.close[lang]}</button>
+      <button className="min-h-12 shrink-0 px-2 text-sm font-semibold underline" onClick={onClear}>{T.close[lang]}</button>
     </div>}
-    {open && <section aria-label="Voz" className="pointer-events-auto max-h-[70vh] w-full max-w-md overflow-auto rounded-2xl border border-stone-300 bg-white p-4 text-stone-900 shadow-lg">
+    {open && <section aria-label="Voz" className={`pointer-events-auto w-full max-w-md overflow-auto rounded-2xl border border-stone-300 bg-white text-stone-900 shadow-lg ${compact ? "relative max-h-[45vh] p-3 pr-14" : "max-h-[70vh] p-4"}`}>
+      {compact && <button aria-label={T.close[lang]} className="absolute right-1 top-1 flex h-11 w-11 items-center justify-center rounded-lg text-stone-600" onClick={close}><X className="h-5 w-5" /></button>}
       <div aria-live="polite">
+        {compact && !listening && !work && !text && !msg && !ask && !answer && <p className="font-bold">{T.start[lang]}</p>}
         {listening && !work && <><p className="text-lg font-bold">{text || T.listening[lang]}</p><p className="text-sm text-stone-600">{T.tapToEnd[lang]}</p></>}
         {work && <p className="text-lg font-bold">{work}</p>}
         {!listening && text && <p className="mb-1 text-sm text-stone-600">« {text} »</p>}
@@ -213,15 +217,18 @@ export function VoiceBar({ initiallyOpen = false, board, off, note, onCommand, o
         {answer && <p className="whitespace-pre-line text-lg font-bold">{answer}</p>}
         {ask && <p className="text-lg font-black">{ask.q}</p>}
       </div>
-      {ask && <div className="mt-2 grid gap-2">{ask.options.map((o) => <button key={o.text} disabled={off} className={`${btn} border border-stone-300 bg-white text-left`} onClick={() => execute(o.then)}>{o.text}</button>)}</div>}
-      {!ask && !answer && !work && <p className="mt-2 text-sm text-stone-600">{T.examples[lang]}</p>}
-      {!listening && !ask && !work && <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); onClear(); void understand(text); }}>
+      {ask && <div className="mt-2 grid gap-2">{ask.options.map((o) => <button key={o.text} disabled={off} className={`${btn} !whitespace-normal border border-stone-300 bg-white text-left`} onClick={() => execute(o.then)}>{o.text}</button>)}</div>}
+      {!ask && !answer && !work && !(compact && (listening || text)) && <p className="mt-2 text-sm text-stone-600">{T.examples[lang]}</p>}
+      {!listening && !ask && !work && compact && !typing && <button className="mt-1 min-h-11 text-sm font-semibold underline" onClick={() => setTyping(true)}>{T.write[lang]}</button>}
+      {!listening && !ask && !work && (!compact || typing) && <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); onClear(); void understand(text); }}>
         <input value={text} onChange={(e) => setText(e.target.value)} maxLength={300} aria-label={T.type[lang]} placeholder={T.type[lang]} className="min-h-12 min-w-0 flex-1 rounded-xl border border-stone-300 px-3 text-base" />
         <button className={`${btn} bg-stone-900 text-white`} disabled={off || !text.trim()}>{T.ok[lang]}</button>
       </form>}
-      <button className="mt-3 min-h-11 w-full rounded-lg border border-stone-300 text-sm font-semibold" onClick={close}>{T.close[lang]}</button>
+      {!compact && <button className="mt-3 min-h-11 w-full rounded-lg border border-stone-300 text-sm font-semibold" onClick={close}>{T.close[lang]}</button>}
     </section>}
     <div className="pointer-events-auto flex items-center gap-2">
+      {onExit && <button aria-label="Quitar el micrófono · 收起" className="flex h-12 w-12 items-center justify-center rounded-xl border border-stone-300 bg-white shadow" onClick={() => { close(); onExit(); }}><X className="h-5 w-5" /></button>}
+      {onList && <button className="min-h-12 rounded-xl border border-stone-300 bg-white px-3 text-sm font-bold shadow" onClick={() => { close(); onList(); }}>{T.list[lang]}</button>}
       <div className="flex rounded-xl border border-stone-300 bg-white p-1 shadow" role="group" aria-label="Idioma de la voz">
         {(["zh", "es"] as const).map((l) => <button key={l} aria-pressed={lang === l} onClick={() => choose(l)} className={`min-h-11 rounded-lg px-3 text-sm font-bold ${lang === l ? "bg-stone-900 text-white" : "text-stone-600"}`}>{l === "zh" ? "中文" : "ES"}</button>)}
       </div>

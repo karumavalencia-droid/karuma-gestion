@@ -21,7 +21,7 @@ function readContext(raw: unknown): AiContext | null {
 export async function POST(req: NextRequest) {
   const open = await openVoice(req);
   if ("stop" in open) return open.stop;
-  const body = (await req.json().catch(() => null)) as { texto?: unknown; contexto?: unknown } | null;
+  const body = (await req.json().catch(() => null)) as { texto?: unknown; contexto?: unknown; idioma?: unknown } | null;
   const contexto = readContext(body?.contexto);
   // Un teléfono dictado no hace falta para entender la orden.
   const texto = typeof body?.texto === "string" ? body.texto.trim().slice(0, 400).replace(/\d(?:[ -]?\d){8,}/g, "[teléfono]") : "";
@@ -29,7 +29,7 @@ export async function POST(req: NextRequest) {
   try {
     const params = {
       model: THINK_MODEL, store: false, max_output_tokens: 1200, reasoning: { effort: "low" }, instructions: PROMPT,
-      input: JSON.stringify({ turno: contexto, frase: texto }),
+      input: JSON.stringify({ idioma: body?.idioma === "es" ? "español" : "chino simplificado", turno: contexto, frase: texto }),
       text: { format: { type: "json_schema", name: "orden", strict: true, schema: REPLY_SCHEMA } },
     };
     const res = await open.client.responses.create(params as unknown as OpenAI.Responses.ResponseCreateParamsNonStreaming);
