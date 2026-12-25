@@ -1,0 +1,73 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { demoApi } from "../lib/reservas/frente-demo";
+import { parseVoice, tooSmall, type Heard, type Lang } from "../lib/reservas/voice";
+import type { FrenteBoard } from "../lib/reservas/frente";
+
+const load = async (api = demoApi()) => { const r = await api.load("cena", ""); assert.ok("board" in r); return r.board; };
+const short = (h: Heard): string => h.do === "ask" ? `ask(${h.options.map((o) => short(o.then)).join("|")})` : h.do === "none" || h.do === "booking" ? h.do
+  : h.do === "walkin-form" ? `form ${h.n}` : h.do === "walkin" ? `walkin ${h.n}` : `${h.do} ${h.r.name}${"ids" in h ? " " + h.ids.join("+") : ""}`;
+
+const cases: [Lang, string, string][] = [
+  // Cambiar de mesa
+  ["zh", "7桌换到17桌", "move Marcos R. 17"], ["zh", "七号桌换到十七号桌。", "move Marcos R. 17"], ["zh", "把7桌换到17", "move Marcos R. 17"],
+  ["zh", "七捉换到十七捉", "move Marcos R. 17"], ["zh", "十号桌换到十二桌", "move Jorge H. 12"], ["zh", "7桌换到17和18桌", "move Marcos R. 17+18"],
+  ["zh", "9点的换到17桌", "move Andrés L. 17"], ["zh", "换7桌到17桌", "move Marcos R. 17"],
+  ["es", "Cambia la mesa siete a la diecisiete", "move Marcos R. 17"], ["es", "mesa 7 a la 17", "move Marcos R. 17"], ["es", "Pasa a Pablo a la mesa 12", "move Pablo T. 12"],
+  ["es", "Mueve a Nuria a la 17", "move Nuria F. 17"],
+  // Se han ido
+  ["zh", "5桌走了", "finish Walk-In"], ["zh", "十三桌已经走了", "finish Familia Gil"], ["zh", "15桌空了", "finish Carlos M."],
+  ["es", "La cinco se ha ido", "finish Walk-In"], ["es", "Ya se fueron los de la 13", "finish Familia Gil"], ["es", "mesa 15 libre", "finish Carlos M."],
+  // Llegan
+  ["es", "Ha llegado Elena", "seat Elena V. 3"], ["es", "Sienta a Pablo en la 12", "seat Pablo T. 12"], ["es", "Clara ya está aquí", "seat Clara D. 14"],
+  ["zh", "Nuria到了", "seat Nuria F. 16"], ["zh", "16桌的客人到了", "seat Nuria F. 16"], ["zh", "九点的客人到了", "seat Andrés L. 7"], ["zh", "Elena来了坐12桌", "seat Elena V. 12"],
+  ["zh", "9点半的来了", "seat Jorge H. 10"], ["zh", "8点45两位的到了", "seat Pablo T. 5"], ["zh", "8点45的到了", "ask(seat Pablo T. 5|seat Nuria F. 16)"],
+  // No han venido
+  ["zh", "Elena没来", "noshow Elena V."], ["es", "Elena no ha venido", "noshow Elena V."], ["zh", "3桌没来", "noshow Elena V."],
+  // Sin reserva
+  ["zh", "来了两位散客", "walkin 2"], ["zh", "四个人没有预订", "walkin 4"], ["es", "Dos personas sin reserva", "walkin 2"], ["es", "Cuatro sin reserva", "walkin 4"],
+  ["zh", "来了4位", "ask(seat Nuria F. 16|walkin 4)"],
+  // Reservas: pasan a la barra rápida
+  ["zh", "王先生612345678四个人明天八点半", "booking"], ["es", "Reserva para Ana mañana a las nueve cuatro personas", "booking"], ["zh", "帮我订位三个人", "booking"],
+  // Ante la duda, nada
+  ["zh", "5桌走了吗", "none"], ["zh", "不要换7桌到17桌", "none"], ["zh", "5桌还没走", "none"], ["es", "La 5 todavía no se ha ido", "none"], ["zh", "7桌和17桌互换", "none"],
+  ["zh", "5桌走了，7桌换到17桌", "none"], ["zh", "5桌走了9桌也走了", "none"], ["zh", "7桌换到35桌", "none"], ["zh", "17桌走了", "none"], ["zh", "取消Elena", "none"],
+  ["zh", "今天天气不错", "none"], ["es", "vamos a cenar", "none"], ["zh", "", "none"], ["zh", "换到17桌", "none"], ["zh", "走了", "none"], ["zh", "7桌", "none"],
+  ["es", "¿Se ha ido la 5?", "none"], ["zh", "明天7桌换到17桌", "none"], ["zh", "赵先生到了", "none"], ["zh", "7桌换到17桌18桌", "none"],
+];
+test("frases en chino y español", async () => {
+  const b = await load();
+  const bad = cases.map(([l, s, want]) => [s, want, short(parseVoice(s, b, l))]).filter(([, w, got]) => w !== got);
+  assert.deepEqual(bad, []);
+});
+
+test("apellido chino encuentra la reserva escrita en pinyin; si hay dos, pregunta", async () => {
+  const b = await load();
+  const as = (names: Record<string, string>): FrenteBoard => ({ ...b, bookings: b.bookings.map((r) => ({ ...r, name: names[r.name] ?? r.name })) });
+  assert.equal(short(parseVoice("王先生到了", as({ "Pablo T.": "Wang Wei" }), "zh")), "seat Wang Wei 5");
+  assert.equal(short(parseVoice("王先生到了", as({ "Pablo T.": "王" }), "zh")), "seat 王 5");
+  assert.match(short(parseVoice("王先生到了", as({ "Pablo T.": "Wang Wei", "Jorge H.": "Ana Wang" }), "zh")), /^ask/);
+});
+
+test("avisa si no caben", async () => {
+  const b = await load();
+  const nuria = b.bookings.find((r) => r.name === "Nuria F.")!;
+  assert.equal(tooSmall(b, nuria, [3]), 2);
+  assert.equal(tooSmall(b, nuria, [17]), null);
+});
+
+test("deshacer deja el turno como estaba", async () => {
+  const api = demoApi();
+  const id = (await load(api)).bookings.find((r) => r.name === "Marcos R.")!.id;
+  const find = async () => (await load(api)).bookings.find((r) => r.id === id);
+  const before = await find();
+  await api.finish(id);
+  assert.equal(await find(), undefined);
+  assert.deepEqual(await api.reopen(id, "Sentado"), { ok: true });
+  assert.deepEqual(await find(), before);
+  const elena = (await load(api)).bookings.find((r) => r.name === "Elena V.")!;
+  await api.noShow(elena.id); await api.unseat(elena.id);
+  assert.deepEqual((await load(api)).bookings.find((r) => r.id === elena.id), elena);
+  await api.seat(elena.id, [3]); await api.unseat(elena.id);
+  assert.deepEqual((await load(api)).bookings.find((r) => r.id === elena.id), elena);
+});

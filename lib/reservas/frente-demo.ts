@@ -38,7 +38,15 @@ export function demoApi(): FrenteApi {
   const busy = (ids: number[], id?: string) => bookings.some((r) => r.id !== id && isSeated(r) && r.ids.some((x) => ids.includes(x)));
   const CONFLICT: Result = { ok: false, conflict: true, error: "La mesa sigue ocupada." };
   const patch = (id: string, change: Partial<Booking>) => { bookings = bookings.map((r) => (r.id === id ? { ...r, ...change } : r)); return done(); };
-  const drop = (id: string) => { bookings = bookings.filter((r) => r.id !== id); return done(); };
+  const gone = new Map<string, Booking>();
+  const back = (id: string, change: Partial<Booking>) => {
+    const r = bookings.find((x) => x.id === id) ?? gone.get(id);
+    if (!r) return { ok: false, error: "Ya no se puede deshacer." } as Result;
+    if (change.state !== "Confirmada" && busy(r.ids, id)) return CONFLICT;
+    bookings = [...bookings.filter((x) => x.id !== id), { ...r, ...change }].sort((a, b) => minutes(a.time) - minutes(b.time));
+    return done();
+  };
+  const drop = (id: string) => { const r = bookings.find((x) => x.id === id); if (r) gone.set(id, r); bookings = bookings.filter((r) => r.id !== id); return done(); };
 
   return {
     async load(service, tag) {
@@ -61,6 +69,9 @@ export function demoApi(): FrenteApi {
       if (!force && bookings.some((r) => r.id !== id && isSeated(r) && r.ids.some((x) => ids.includes(x)) && clock(r.seated!) + r.duration > from)) return CONFLICT; return patch(id, { ids }); },
     async finish(id) { await wait(); return drop(id); },
     async noShow(id) { await wait(); return drop(id); },
+    async unseat(id) { await wait(); return back(id, { state: "Confirmada", seated: null }); },
+    async reopen(id) { await wait(); return back(id, {}); },
+    async dropWalkIn(id) { await wait(); return drop(id); },
     async walkIn(_s, n, ids, waitingId) {
       await wait();
       if (busy(ids)) return CONFLICT;

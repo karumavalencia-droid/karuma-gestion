@@ -10,6 +10,12 @@ export type FrenteApi = {
   move(id: string, ids: number[], force?: boolean): Promise<Result>;
   finish(id: string): Promise<Result>;
   noShow(id: string): Promise<Result>;
+  /** Deshacer «sentar» o «no vino»: vuelve a «confirmada». */
+  unseat(id: string): Promise<Result>;
+  /** Deshacer «se fue»: vuelve a la mesa con su hora de entrada original. */
+  reopen(id: string, state: string): Promise<Result>;
+  /** Deshacer un «sin reserva» recién sentado. */
+  dropWalkIn(id: string): Promise<Result>;
   walkIn(service: string, n: number, ids: number[], waitingId?: string): Promise<Result>;
   queueAdd(service: string, day: string, n: number, name: string, phone: string): Promise<Result>;
   queueRemove(service: string, id: string): Promise<Result>;
@@ -41,6 +47,9 @@ export const serverApi: FrenteApi = {
   move: (id, ids, force) => post("/api/reservas/actualizar", { action: "cambiar-mesa", id, mesaIds: ids, ...(force ? { confirmarConflicto: true } : {}) }, "No se pudo cambiar la mesa."),
   finish: (id) => estado({ id, estado: "finished" }),
   noShow: (id) => estado({ id, estado: "no-show" }),
+  unseat: (id) => estado({ id, estado: "confirmada" }),
+  reopen: (id, state) => estado({ id, estado: state === "WalkIn" ? "walkin" : "sentada", deshacer: true }),
+  dropWalkIn: (id) => estado({ id, estado: "cancelada" }),
   walkIn: (service, n, ids, waitingId) => recepcion(service, { action: "seat", ids, pax: n, ...(waitingId ? { target: waitingId } : {}) }),
   queueAdd: (service, day, n, name, phone) => post("/api/reservas/lista-espera", { fecha: day, servicio: service, nombre: name, telefono: phone, personas: n, origen: "staff" }, "No se pudo añadir a la espera."),
   queueRemove: (service, id) => recepcion(service, { action: "cancel", target: id }),

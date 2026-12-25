@@ -6,9 +6,13 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { hh, label, minutes, plan, type Booking } from "@/lib/reservas/dispatch";
 import { freeTables, frenteView, isSeated, type FrenteBoard, type Mesa, type TableIssue } from "@/lib/reservas/frente";
 import type { FrenteApi, Result } from "@/lib/reservas/frente-api";
+import { tooSmall, type Command, type Heard, type Lang } from "@/lib/reservas/voice";
+import { VoiceBar, type VoiceNote } from "@/components/reservas/VoiceBar";
 
 const POLL_MS = 5000;
 const IDLE_POLL_MS = 30000;
+/** Tiempo que queda a la vista el «deshacer» de una orden de voz. */
+const UNDO_MS = 30000;
 
 const big = "min-h-12 shrink-0 rounded-xl px-4 text-base font-bold active:scale-95 disabled:opacity-40";
 const green = `${big} bg-emerald-700 text-white`;
@@ -17,12 +21,12 @@ const small = "min-h-11 rounded-lg border border-stone-300 bg-white px-3 text-sm
 const card = "rounded-2xl border border-stone-200 bg-white";
 
 type Sheet =
-  | { kind: "walkin"; ids?: number[] }
+  | { kind: "walkin"; ids?: number[]; n?: number }
   | { kind: "table"; id: number }
   | { kind: "pick"; booking: Booking; mode: "seat" | "move" }
   | { kind: "conflict"; booking: Booking; ids: number[]; mode: "seat" | "move"; error?: string };
 
-export function Frente({ api, nav, quick, notice }: { api: FrenteApi; nav?: ReactNode; quick?: (reload: () => void, say: (t: string) => void) => ReactNode; notice?: string }) {
+export function Frente({ api, nav, quick, notice }: { api: FrenteApi; nav?: ReactNode; quick?: (reload: () => void, say: (t: string) => void, dictated: string) => ReactNode; notice?: string }) {
   const [service, setService] = useState<"comida" | "cena">("cena");
   const [board, setBoard] = useState<FrenteBoard | null>(null);
   const [offline, setOffline] = useState(false);
@@ -30,10 +34,13 @@ export function Frente({ api, nav, quick, notice }: { api: FrenteApi; nav?: Reac
   const [toast, setToast] = useState("");
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [showQuick, setShowQuick] = useState(false);
+  const [dictated, setDictated] = useState("");
+  const [note, setNote] = useState<VoiceNote | null>(null);
   const [tab, setTab] = useState<"lista" | "plano">("lista");
   const tag = useRef("");
   const seq = useRef(0);
   const working = useRef(false);
+  const latest = useRef<FrenteBoard | null>(null);
 
   useEffect(() => {
     if (!notice && Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Madrid", hour: "2-digit", hourCycle: "h23" }).format(new Date())) < 17) setService("comida");
@@ -45,7 +52,7 @@ export function Frente({ api, nav, quick, notice }: { api: FrenteApi; nav?: Reac
       const res = await api.load(service, tag.current);
       if (mine !== seq.current) return;
       if ("same" in res) setBoard((b) => (b ? { ...b, now: res.now } : b));
-      else { tag.current = res.tag; setBoard(res.board); }
+      else { tag.current = res.tag; latest.current = res.board; setBoard(res.board); }
       setOffline(false);
     } catch { if (mine === seq.current) setOffline(true); }
   }, [api, service]);
@@ -66,28 +73,78 @@ export function Frente({ api, nav, quick, notice }: { api: FrenteApi; nav?: Reac
   const say = useCallback((t: string) => { setToast(t); window.setTimeout(() => setToast((x) => (x === t ? "" : x)), 4500); }, []);
 
   /** Una acción cada vez: mientras se guarda, los demás toques no hacen nada (antes se duplicaban). */
-  const run = useCallback(async (action: () => Promise<Result>, ok: string, onConflict?: (error: string) => void) => {
+  const run = useCallback(async (action: () => Promise<Result>, ok: string, onConflict?: (error: string) => void, voice?: () => VoiceNote) => {
     if (working.current) return;
-    working.current = true; setBusy(true);
+    working.current = true; setBusy(true); setNote(null);
+    let done = false;
     try {
       const r = await action();
-      if (r.ok) { setSheet(null); say(ok); }
+      if (r.ok) { setSheet(null); done = true; if (!voice) say(ok); }
       else if (r.conflict && onConflict) onConflict(r.error);
       else say(r.error);
     } catch { say("No se pudo guardar. Inténtalo otra vez."); }
-    finally { await reload(); working.current = false; setBusy(false); }
+    finally { await reload(); working.current = false; setBusy(false); if (done && voice) setNote(voice()); }
   }, [reload, say]);
+
+  useEffect(() => { if (!note) return; const t = setTimeout(() => setNote(null), UNDO_MS); return () => clearTimeout(t); }, [note]);
 
   const view = useMemo(() => (current ? frenteView(current) : null), [current]);
   const off = busy || offline;
 
-  const place = (r: Booking, ids: number[], mode: "seat" | "move", force = false) => {
+  const place = (r: Booking, ids: number[], mode: "seat" | "move", force = false, voice?: () => VoiceNote) => {
     if (!ids.length) { setSheet({ kind: "pick", booking: r, mode }); return; }
     const taken = mode === "seat" && !force && view?.cards.some((c) => ids.includes(c.id) && c.current && c.current.id !== r.id);
     if (taken) { setSheet({ kind: "conflict", booking: r, ids, mode }); return; }
     void run(() => (mode === "seat" ? api.seat(r.id, ids, force) : api.move(r.id, ids, force)),
       mode === "seat" ? `${r.name} · en ${label(ids)}` : `${r.name} pasa a ${label(ids)}`,
-      (error) => setSheet({ kind: "conflict", booking: r, ids, mode, error }));
+      (error) => setSheet({ kind: "conflict", booking: r, ids, mode, error }), voice);
+  };
+
+  // ── Voz ──
+  /** Orden ya entendida. Lo que se hace se puede deshacer; si no caben, se pregunta antes. */
+  const command = (c: Command, lang: Lang): Heard | void => {
+    const zh = lang === "zh";
+    const undo = (text: string, back: () => Promise<Result>) => (): VoiceNote => ({ text, undo: () => void run(back, zh ? "已撤销" : "Deshecho") });
+    if (c.do === "booking") {
+      if (!quick) return { do: "none", why: zh ? "听懂了，是订位。测试页面不保存订位。" : "Entendido: es una reserva. En esta prueba no se guardan." };
+      setDictated(c.text); setShowQuick(true); window.scrollTo({ top: 0 });
+      return;
+    }
+    if (c.do === "walkin-form") { setSheet({ kind: "walkin", n: c.n }); return; }
+    if (c.do === "walkin") {
+      const before = new Set(latest.current?.bookings.map((r) => r.id));
+      const text = zh ? `${c.n} 位散客 → ${label(c.ids)}` : `${c.n} sin reserva → ${label(c.ids)}`;
+      void run(() => api.walkIn(service, c.n, c.ids), text, undefined, () => {
+        const mine = latest.current?.bookings.filter((r) => !before.has(r.id) && r.state === "WalkIn" && r.n === c.n && r.ids.join() === c.ids.join()) ?? [];
+        return mine.length === 1 ? undo(text, () => api.dropWalkIn(mine[0].id))() : { text };
+      });
+      return;
+    }
+    // Entre oír y elegir pueden pasar segundos: se comprueba que el grupo sigue igual.
+    const r = latest.current?.bookings.find((x) => x.id === c.r.id);
+    if (!r || r.state !== c.r.state || r.ids.join() !== c.r.ids.join()) return { do: "none", why: zh ? "刚才有变化，什么都没改。请再说一次。" : "Algo ha cambiado. No se ha hecho nada; repítelo." };
+    if (c.do === "finish") {
+      const text = zh ? `${label(r.ids)} ${r.name} 走了，桌子空了` : `${label(r.ids)} libre · ${r.name} se fue`;
+      return void run(() => api.finish(r.id), text, undefined, undo(text, () => api.reopen(r.id, r.state)));
+    }
+    if (c.do === "noshow") {
+      const text = zh ? `${r.name} 记为没来` : `${r.name} · no vino`;
+      return void run(() => api.noShow(r.id), text, undefined, undo(text, () => api.unseat(r.id)));
+    }
+    const seats = current && !c.sure ? tooSmall(current, r, c.ids) : null;
+    if (seats !== null) return { do: "ask", q: zh ? `${label(c.ids)} 只有 ${seats} 个座位，${r.name} 是 ${r.n} 位。` : `${label(c.ids)} tiene ${seats} plazas y ${r.name} son ${r.n}.`,
+      options: [{ text: zh ? "照样安排" : "Hacerlo igualmente", then: { ...c, sure: true } }] };
+    const text = c.do === "seat" ? (zh ? `${r.name} 入座 ${label(c.ids)}` : `${r.name} en ${label(c.ids)}`) : zh ? `${r.name} 换到 ${label(c.ids)}` : `${r.name} pasa a ${label(c.ids)}`;
+    const same = r.ids.join() === c.ids.join();
+    if (c.do === "move") {
+      if (same) return { do: "none", why: zh ? "已经在这张桌了。" : "Ya está en esa mesa." };
+      place(r, c.ids, "move", false, r.ids.length ? undo(text, () => api.move(r.id, r.ids)) : () => ({ text }));
+      return;
+    }
+    place(r, c.ids, "seat", false, undo(text, async () => {
+      const x = await api.unseat(r.id);
+      return x.ok && !same && r.ids.length ? api.move(r.id, r.ids) : x;
+    }));
   };
   const finish = (r: Booking) => void run(() => api.finish(r.id), `${label(r.ids)} libre`);
   const noShow = (r: Booking) => void run(() => api.noShow(r.id), `${r.name} · no vino`);
@@ -101,7 +158,7 @@ export function Frente({ api, nav, quick, notice }: { api: FrenteApi; nav?: Reac
   const toCome = current?.bookings.filter((r) => !isSeated(r) && !r.block) ?? [];
 
   return (
-    <div className="tema-fijo-claro min-h-screen bg-[#f7f4ed] px-3 pb-24 pt-3 text-stone-900 sm:px-5">
+    <div className="tema-fijo-claro min-h-screen bg-[#f7f4ed] px-3 pb-36 pt-3 text-stone-900 sm:px-5">
       <div className="mx-auto max-w-[1400px] space-y-3">
         {nav}
         {notice && <p className="rounded-xl bg-amber-100 px-3 py-2 text-sm font-semibold text-amber-950">{notice}</p>}
@@ -121,7 +178,7 @@ export function Frente({ api, nav, quick, notice }: { api: FrenteApi; nav?: Reac
         </header>
         {offline && <p role="alert" className="rounded-xl bg-red-100 px-3 py-2 font-bold text-red-900">Sin conexión. Lo que ves puede no estar al día; los botones vuelven solos al reconectar.</p>}
         {current?.closed && <p className="rounded-xl bg-stone-200 px-3 py-2 font-semibold">Este turno está cerrado.</p>}
-        {showQuick && quick && <section className={`${card} p-3`}>{quick(() => void reload(), say)}</section>}
+        {showQuick && quick && <section className={`${card} p-3`}>{quick(() => void reload(), say, dictated)}</section>}
 
         <div className="flex rounded-xl border border-stone-300 bg-white p-1 md:hidden" role="group" aria-label="Vista">
           {(["lista", "plano"] as const).map((t) => (
@@ -178,7 +235,7 @@ export function Frente({ api, nav, quick, notice }: { api: FrenteApi; nav?: Reac
 
       {sheet && current && view && (
         <SheetBox onClose={() => setSheet(null)}>
-          {sheet.kind === "walkin" && <WalkIn board={current} ids={sheet.ids} off={off} cards={view.cards} onFinish={finish}
+          {sheet.kind === "walkin" && <WalkIn board={current} ids={sheet.ids} start={sheet.n} off={off} cards={view.cards} onFinish={finish}
             onSeat={(n, ids) => void run(() => api.walkIn(service, n, ids), `${n} pers. · en ${label(ids)}`)}
             onQueue={(n, name, phone) => void run(() => api.queueAdd(service, current.day, n, name, phone), `${name} · en espera`)} />}
           {sheet.kind === "table" && (() => {
@@ -211,7 +268,8 @@ export function Frente({ api, nav, quick, notice }: { api: FrenteApi; nav?: Reac
           })()}
         </SheetBox>
       )}
-      <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-5 z-[60] flex justify-center px-4">
+      {current && <VoiceBar key={service} board={current} off={off} note={note} onCommand={command} onClear={() => setNote(null)} />}
+      <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-28 z-[60] flex justify-center px-4">
         {toast && <p className="rounded-xl bg-stone-900 px-4 py-3 text-sm font-semibold text-white">{toast}</p>}
       </div>
     </div>
@@ -315,8 +373,8 @@ function Pick({ board, now, sheet, off, onPick }: { board: FrenteBoard; now: num
   </>;
 }
 
-function WalkIn({ board, ids, cards, off, onSeat, onQueue, onFinish }: { board: FrenteBoard; ids?: number[]; cards: Mesa[]; off: boolean; onSeat: (n: number, ids: number[]) => void; onQueue: (n: number, name: string, phone: string) => void; onFinish: (r: Booking) => void }) {
-  const [n, setN] = useState(2);
+function WalkIn({ board, ids, start, cards, off, onSeat, onQueue, onFinish }: { board: FrenteBoard; ids?: number[]; start?: number; cards: Mesa[]; off: boolean; onSeat: (n: number, ids: number[]) => void; onQueue: (n: number, name: string, phone: string) => void; onFinish: (r: Booking) => void }) {
+  const [n, setN] = useState(start ?? 2);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const p = useMemo(() => plan(board, n), [board, n]);
