@@ -1,6 +1,6 @@
 // Órdenes de voz de «Frente» (chino y español). Solo reglas, gratis y al momento. Lo que no entienden pasa a voice-ai.ts.
 // Traduce una frase en UNA acción clara; si hay duda, pregunta; si no está segura de nada, no hace nada.
-import { label, minutes, plan, type Booking } from "@/lib/reservas/dispatch";
+import { clock, label, minutes, plan, type Booking } from "@/lib/reservas/dispatch";
 import { isSeated, type FrenteBoard } from "@/lib/reservas/frente";
 
 export type Lang = "zh" | "es";
@@ -262,7 +262,7 @@ export function tooSmall(board: FrenteBoard, r: Booking, ids: number[]): number 
 /** ¿Hay un tercero en esas mesas a la hora del grupo? Se mira antes de un intercambio, que pisa al otro grupo a propósito. */
 export function blockedBy(board: FrenteBoard, r: Booking, ids: number[], ignore: string[]): Booking | undefined {
   const now = plan(board, 2).now;
-  const start = (x: Booking) => (isSeated(x) ? Math.min(now, minutes(x.time)) : minutes(x.time));
+  const start = (x: Booking) => (isSeated(x) && x.seated ? clock(x.seated) : minutes(x.time));
   const end = (x: Booking) => (isSeated(x) ? Math.max(now + 1, start(x) + x.duration) : start(x) + x.duration);
   return board.bookings.find((x) => x.id !== r.id && !ignore.includes(x.id) && x.ids.some((id) => ids.includes(id)) && start(x) < end(r) && end(x) > start(r));
 }
