@@ -33,8 +33,9 @@ python3 -m unittest -v               # ~6 min, incluye un grabador RTSP falso
 
 Códigos de `karuma-vision status`: 0 todo bien, 2 no responde, 3 servicio sano con
 cámaras sin imagen, 4 servicio en mal estado. El 1 es un fallo del propio programa.
-`karuma-vision imagenes` da los mismos códigos y lista las cámaras con imagen reciente;
-`install.sh` las compara una a una antes de dar algo por recuperado.
+`install.sh` no usa esa orden, sino `deploy/consultar.py`, que lee `/status`: así
+funciona con cualquier versión instalada. **Los campos `sano`, `camaras`, `id`, `estado`
+e `imagen_vigente` de `/status` no deben cambiar de nombre ni de significado.**
 
 El análisis futuro debe leer `HiloCamara.ultimo_fotograma()`, que devuelve
 `None` si no hay una imagen de los últimos `vigencia_segundos` (5 por defecto).

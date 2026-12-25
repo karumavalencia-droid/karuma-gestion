@@ -38,7 +38,7 @@ orden=$raiz/usr/local/bin/karuma-vision
 
 credenciales=$etc  # carpeta de la que se lee la contraseña al validar
 ip=                # IP del grabador, o vacío en modo simulado
-codigo=            # último resultado de «karuma-vision status»
+codigo=            # último resultado de consultar.py
 con_imagen=        # cámaras con imagen en ese momento, una por línea
 imagen_antes=      # las que tenían imagen antes de cambiar nada
 
@@ -76,8 +76,11 @@ filtrar_red() {  # filtrar_red <IP o vacío>
 }
 
 medir() {  # deja en «codigo»: 0 todo bien, 3 sano con cámaras sin imagen, otro = mal
+  local config=$aplicada
+  # Hasta la versión 52dd2c9 el servicio leía directamente el borrador.
+  [[ -e $config ]] || config=$borrador
   codigo=0
-  con_imagen="$(vision "$app" imagenes "$aplicada" 2>/dev/null)" || codigo=$?
+  con_imagen="$(/usr/bin/python3 -I "$aqui/consultar.py" "$config" 2>/dev/null)" || codigo=$?
 }
 
 # Cámaras que tenían imagen antes y ahora no. Se comparan una a una: el código es
@@ -163,7 +166,11 @@ restaurar() {
     mv "$respaldo/app" "$app" || return 1
   fi
   colocar "$respaldo/$(basename "$unidad")" "$unidad" || return 1
-  colocar "$respaldo/$(basename "$aplicada")" "$aplicada" || return 1
+  if [[ -e $respaldo/$(basename "$aplicada") ]]; then
+    colocar "$respaldo/$(basename "$aplicada")" "$aplicada" || return 1
+  else
+    rm -f "$aplicada" || return 1  # la versión anterior no la usaba
+  fi
   colocar "$respaldo/$(basename "$clave_fija")" "$clave_fija" 600 || return 1
   if [[ -e $respaldo/red.conf ]]; then
     install -d -m 755 "$unidad.d" || return 1

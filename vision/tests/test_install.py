@@ -12,6 +12,7 @@ import shutil
 import signal
 import socket
 import subprocess
+import tarfile
 import tempfile
 import threading
 import time
@@ -36,11 +37,14 @@ parar() { vivo && kill "$pid"; while vivo; do /bin/sleep 0.1; done; rm -f "$d/pi
 case $1 in
   restart)
     parar
+    # La configuración que diga la unidad instalada: ha cambiado entre versiones.
+    config=$(sed -n 's/^ExecStart=.*--config //p' \
+      "$KARUMA_VISION_RAIZ/etc/systemd/system/karuma-vision.service")
     STATE_DIRECTORY=$KARUMA_VISION_RAIZ/var/lib/karuma-vision \
     PYTHONPATH=$KARUMA_VISION_RAIZ/opt/karuma-vision \
     CREDENTIALS_DIRECTORY=$KARUMA_VISION_RAIZ/etc/karuma-vision \
       setsid /usr/bin/python3 -P -m karuma_vision run \
-      --config "$KARUMA_VISION_RAIZ/etc/karuma-vision/config.aplicada.toml" >"$d/log" 2>&1 </dev/null &
+      --config "$KARUMA_VISION_RAIZ$config" >"$d/log" 2>&1 </dev/null &
     pid=$!; echo $pid > "$d/pid"; /bin/sleep 1; vivo ;;
   stop) [[ $FALLAR == stop-mudo ]] || parar; true ;;
   show) case $* in
@@ -100,13 +104,13 @@ class Instalador(unittest.TestCase):
             except ProcessLookupError:
                 pass
 
-    def guion(self, *argumentos, entrada="", **entorno):
+    def guion(self, *argumentos, entrada="", fuente=None, **entorno):
         for f in (self.raiz / "systemctl").glob("*"):
             if f.name not in ("pid", "log"):
                 f.unlink()
         (self.raiz / "ya-fallo").unlink(missing_ok=True)
         return subprocess.run(
-            ["bash", str(self.fuente / "deploy/install.sh"), *argumentos],
+            ["bash", str((fuente or self.fuente) / "deploy/install.sh"), *argumentos],
             input=entrada, capture_output=True, text=True, timeout=120,
             env={**os.environ, "PATH": f"{self.bin}:{os.environ['PATH']}",
                  "KARUMA_VISION_RAIZ": str(self.raiz), "FALLAR": "", "FALLAR_DESTINO": "",
@@ -214,9 +218,9 @@ class Instalador(unittest.TestCase):
     def test_version_nueva_defectuosa_vuelve_atras(self):
         self.instalar_anterior()
         casos = {
-            "la consulta de estado termina con un error de Python (código 1)": (
-                "karuma_vision/__main__.py", "    codigo = SERVICIO_MAL",
-                "    raise RuntimeError\n    codigo = SERVICIO_MAL"),
+            "/status da un error": (
+                "karuma_vision/salud.py", "        estado = self.server.estado()",
+                "        raise RuntimeError\n        estado = self.server.estado()"),
             "servicio en marcha pero no sano": (
                 "karuma_vision/servicio.py", "sano = all(", "sano = not all("),
             "no llega a arrancar": (
@@ -328,6 +332,58 @@ class Instalador(unittest.TestCase):
                 ultima = r.stderr.strip().splitlines()[-1]
                 self.assertIn(mensaje, ultima)
                 self.assertEqual(set(re.findall(r"cam\d", ultima)), set(perdidas))
+
+    def probar_desde(self, version, casos):
+        """Instala una versión antigua de verdad, con su propio instalador, y le
+        pone encima la actual fallando a mitad."""
+        carpeta = self.raiz.parent / version
+        with tarfile.open(VISION / f"tests/versiones/{version}.tar.gz") as t:
+            t.extractall(carpeta, filter="data")
+        antigua = carpeta / "vision"
+        g = GrabadorFalso(clave="clave").encender()
+        self.addCleanup(g.cerrar)
+        g.canales_caidos = {8}
+        self.configurar("127.0.0.1", g.puerto, "vision", canales=(2, 4, 8))
+        r = self.guion(fuente=antigua, ESPERA="1")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+        def huella():
+            return {f.relative_to(self.raiz).as_posix(): f.read_bytes()
+                    for d in (self.app, self.etc, self.unidad.parent)
+                    for f in d.rglob("*") if f.is_file()}
+        antes = huella()
+        for nombre, (caidos, codigo, mensaje, perdidas) in casos.items():
+            with self.subTest(version=version, caso=nombre):
+                g.canales_caidos = {8}
+                self.esperar_imagen({"cam2", "cam4"})
+                hilo = self.al_reiniciar(lambda: setattr(g, "canales_caidos", caidos))
+                r = self.guion(FALLAR="restart:1", ESPERA="1.3")
+                hilo.join()
+                self.assertEqual(r.returncode, codigo, r.stdout + r.stderr)
+                ultima = r.stderr.strip().splitlines()[-1]
+                self.assertIn(mensaje, ultima)
+                self.assertEqual(set(re.findall(r"cam\d", ultima)), set(perdidas))
+                self.assertEqual(huella(), antes, "vuelve la versión antigua, entera")
+        with self.subTest(version=version, caso="actualización correcta"):
+            g.canales_caidos = {8}
+            self.esperar_imagen({"cam2", "cam4"})
+            r = self.guion(ESPERA="1.3")
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.esperar_imagen({"cam2", "cam4"})
+            self.assertTrue((self.etc / "config.aplicada.toml").exists())
+
+    def test_actualizar_desde_00cfaee(self):
+        self.probar_desde("00cfaee", {
+            "vuelven las mismas": ({8}, 1, "sin imagen, como antes", ()),
+            "se pierde una": ({4, 8}, 2, "tenían imagen y ya no", ("cam4",)),
+            "se pierden todas": ({2, 4, 8}, 2, "tenían imagen y ya no", ("cam2", "cam4")),
+        })
+
+    def test_actualizar_desde_52dd2c9(self):
+        self.probar_desde("52dd2c9", {
+            "vuelven las mismas": ({8}, 1, "sin imagen, como antes", ()),
+            "se pierde una": ({4, 8}, 2, "tenían imagen y ya no", ("cam4",)),
+        })
 
     def al_reiniciar(self, accion):
         """Hace algo justo cuando el guion intenta reiniciar el servicio."""
