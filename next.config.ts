@@ -24,6 +24,9 @@ const nextConfig: NextConfig = {
   env: {
     // Se inlinea en el bundle para poder compararlo con /api/version.
     NEXT_PUBLIC_BUILD_ID: deploymentId ?? "dev",
+    // El cajón de voz abre con datos inventados en las previews. Vercel no siempre expone este valor
+    // al navegador; sin él, una preview trabajaría sobre las reservas reales.
+    NEXT_PUBLIC_VERCEL_ENV: process.env.VERCEL_ENV ?? "",
   },
 };
 
