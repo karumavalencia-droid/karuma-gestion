@@ -1,0 +1,39 @@
+[Unit]
+Description=KARUMA Vision: aviso del estado al panel del propietario
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+Environment=VISION_PANEL=https://www.karuma.es/api/vision/estado PYTHONDONTWRITEBYTECODE=1
+LoadCredential=panel_token:/etc/karuma-vision/panel_token
+ExecStart=/usr/bin/python3 -I /opt/karuma-vision-aviso/avisar.py
+TimeoutStartSec=45
+
+# Al revés que el servicio de cámaras: internet sí, red del restaurante no. No llega
+# al grabador, ni a la caja, ni al router.
+IPAddressAllow=localhost
+IPAddressDeny=10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 169.254.0.0/16 fe80::/10 fc00::/7
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+MemoryMax=128M
+LimitCORE=0

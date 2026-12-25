@@ -284,6 +284,8 @@ class Rechazo(Base):
             with self.assertNoLogs("karuma_vision", logging.ERROR):
                 (Path(d) / "ya").touch()
                 self.esperar(lambda: self.rechazadas(s))
+                # El bloqueo vale en memoria desde el primer instante; el disco va detrás.
+                self.esperar((Path(d) / "bloqueo.json").exists, que="guardar el bloqueo")
             self.assertIsNone(s.estado()["error_bloqueo"])
             self.assertGreater(json.loads((Path(d) / "bloqueo.json").read_text())["hasta"],
                                time.time() + 1700)

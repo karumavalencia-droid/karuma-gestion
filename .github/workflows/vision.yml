@@ -6,6 +6,13 @@ on:
   pull_request:
     paths:
       - "vision/**"
+      - "app/vision/**"
+      - "app/api/vision/**"
+      - "components/vision/**"
+      - "lib/vision/**"
+      - "lib/auth/**"
+      - "middleware.ts"
+      - "tests/vision.test.ts"
       - ".github/workflows/vision.yml"
 
 permissions:
@@ -27,7 +34,20 @@ jobs:
       - name: Install ffmpeg
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - name: Shellcheck
-        run: shellcheck vision/deploy/install.sh vision/deploy/karuma-vision
+        run: shellcheck vision/deploy/install.sh vision/deploy/conectar.sh vision/deploy/karuma-vision
       - name: Tests
         working-directory: vision
         run: python -m unittest -v
+
+  # Acceso exclusivo del propietario a la página y a la API.
+  panel:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run test:vision
