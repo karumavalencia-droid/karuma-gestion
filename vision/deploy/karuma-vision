@@ -1,0 +1,4 @@
+#!/bin/sh
+export PYTHONPATH=/opt/karuma-vision PYTHONDONTWRITEBYTECODE=1
+export CREDENTIALS_DIRECTORY="${CREDENTIALS_DIRECTORY:-/etc/karuma-vision}"
+exec /usr/bin/python3 -P -m karuma_vision "$@"

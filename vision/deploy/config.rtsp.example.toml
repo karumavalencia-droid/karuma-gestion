@@ -1,0 +1,32 @@
+# Ejemplo para el grabador Dahua. La contraseña NO va aquí. Tras editarlo:
+#   sudo ./install.sh --password   (la primera vez)
+#   sudo ./install.sh --aplicar    (cambios posteriores)
+
+[servicio]
+puerto = 8787          # solo accesible desde el propio equipo
+resumen_minutos = 15
+
+[captura]
+ancho = 640
+alto = 360
+fps = 1.0              # fotogramas por segundo que se analizan
+
+[grabador]
+host = "192.168.1.108" # IP fija del grabador; es la única que se permite
+usuario = "vision"     # cuenta solo de visualización, nunca admin
+
+[[camara]]
+id = "cam2"
+tipo = "rtsp"
+canal = 2
+subtipo = 1            # 1 = flujo secundario (recomendado), 0 = principal
+
+[[camara]]
+id = "cam4"
+tipo = "rtsp"
+canal = 4
+
+[[camara]]
+id = "cam8"
+tipo = "rtsp"
+canal = 8
