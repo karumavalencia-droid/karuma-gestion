@@ -145,7 +145,7 @@ export function parseVoice(raw: string, board: FrenteBoard, lang: Lang): Heard {
   const walk = /没有?(?:预订|预约|订位)|散客|\bsin reserva\b|walk ?-?in/.test(t);
   if (/明天|后天|昨天|\bmanana\b|\bayer\b/.test(t)) return none(T.otherDay[lang]);
   // «取消Elena的预订»: solo si no se habla de otra cosa (un cambio, una mesa…); lo demás lo mira la IA.
-  if (/取消|\bcancel\w*/.test(t) && !/不要|别|不用|不是|没|换|改|坐|桌|\bno\b|\bcambi|\bmesa|\bmuev|\bpas/.test(t)) {
+  if (/取消|\bcancel\w*/.test(t) && !/不|别|没|未|还|先|如果|要是|换|改|坐|桌|\b(?:no|sin|ni|si|todavia|aun|nunca)\b|\bcambi|\bmesa|\bmuev|\bpas/.test(t)) {
     const at = saidTime(t);
     const n = byName(t, raw, board.bookings.filter((r) => !isSeated(r) && !r.block));
     const list = at === null ? n.found : n.found.filter((r) => minutes(r.time) === at);
