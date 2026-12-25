@@ -1,0 +1,140 @@
+import test, { before, after } from "node:test";
+import assert from "node:assert/strict";
+import { createServer, type Server } from "node:http";
+import { NextRequest } from "next/server";
+import { demoApi } from "../lib/reservas/frente-demo";
+import { aiContext, fromAi, roomFor, vocabulary, type AiReply, type AiStep } from "../lib/reservas/voice-ai";
+import { parseVoice, type Heard } from "../lib/reservas/voice";
+import { speechDetector } from "../lib/reservas/voice-record";
+import { isPublicReservationApiRequest, isReservationStaffPath } from "../lib/reservas/security";
+
+const load = async () => { const r = await demoApi().load("cena", ""); assert.ok("board" in r); return r.board; };
+const step = (accion: AiStep["accion"], over: Partial<AiStep> = {}): AiStep => ({ accion, grupos: [], mesas: [], personas: null, hora: null, ...over });
+const ai = (pasos: AiStep[], seguro = true, pregunta = ""): AiReply => ({ pasos, seguro, pregunta });
+const setup = async () => { const board = await load(); const { refs, context } = aiContext(board); return { board, refs, context, g: (n: string) => refs.findIndex((r) => r.name === n) + 1 }; };
+const then = (h: Heard) => { assert.equal(h.do, "ask"); return h.do === "ask" ? h.options.map((o) => o.then) : []; };
+
+test("orden clara de la IA se hace; si la mesa no se oyó, duda o había negación, pide un toque", async () => {
+  const { board, refs, g } = await setup();
+  const move = step("cambiar", { grupos: [g("Marcos R.")], mesas: [17] });
+  assert.equal(fromAi(ai([move]), refs, board, "把那四个人弄到十七那边", "zh", false).do, "move");
+  assert.equal(then(fromAi(ai([move]), refs, board, "把那四个人弄到那边", "zh", false))[0].do, "move");
+  assert.equal(fromAi(ai([move], false), refs, board, "弄到17", "zh", false).do, "ask");
+  assert.equal(fromAi(ai([move]), refs, board, "弄到17", "zh", true).do, "ask");
+});
+test("lo que no existe o no encaja no se hace", async () => {
+  const { board, refs, g } = await setup();
+  const bad = (s: AiStep[]) => assert.equal(fromAi(ai(s), refs, board, "17 99", "zh", false).do, "none");
+  bad([step("cambiar", { grupos: [g("Marcos R.")], mesas: [99] })]);
+  bad([step("cambiar", { grupos: [999], mesas: [17] })]);
+  bad([step("se_fue", { grupos: [g("Nuria F.")] })]); // aún no ha llegado
+  bad([step("sentar", { grupos: [g("Marcos R.")] })]); // ya está en mesa
+  bad([step("sin_reserva", { personas: 50 })]);
+  bad([]); bad([step("nada")]);
+  bad([step("se_fue", { grupos: [g("Marcos R.")] }), step("se_fue", { grupos: [g("Carlos M.")] }), step("nada")]);
+  bad([step("se_fue", { grupos: [g("Marcos R.")] }), step("reservar")]);
+  assert.equal(fromAi({} as AiReply, refs, board, "x", "zh", false).do, "none");
+});
+test("dos pasos: siempre se enseñan antes", async () => {
+  const { board, refs, g } = await setup();
+  const [c] = then(fromAi(ai([step("se_fue", { grupos: [g("Marcos R.")] }), step("sentar", { grupos: [g("Andrés L.")], mesas: [7] })]), refs, board, "7桌走了让Andrés坐", "zh", false));
+  assert.deepEqual(c.do === "steps" && c.list.map((x) => `${x.do} ${x.r.name}`), ["finish Marcos R.", "seat Andrés L."]);
+});
+test("varios grupos posibles: pregunta cuál", async () => {
+  const { board, refs, g } = await setup();
+  assert.equal(then(fromAi(ai([step("sentar", { grupos: [g("Pablo T."), g("Nuria F.")] })]), refs, board, "八点四十五", "zh", false)).length, 2);
+});
+test("las preguntas se responden con el tablero y no cambian nada", async () => {
+  const { board, refs, g } = await setup();
+  assert.match(roomFor(board, 2, null, "zh"), /^可以。2 位现在就能坐 T\d+/);
+  assert.match(roomFor(board, 2, "21:30", "es"), /^Sí\. A las 21:30/);
+  assert.match(roomFor(board, 2, "23:30", "zh"), /最晚/);
+  assert.match(roomFor(board, 20, null, "zh"), /没有/);
+  const info = fromAi(ai([step("ver_reserva", { grupos: [g("Sofía B.")] })]), refs, board, "x", "zh", true);
+  assert.equal(info.do === "answer" && info.text.includes("21:15 · Sofía B. · 6位"), true);
+});
+test("solo se paga cuando las reglas no bastan", async () => {
+  const b = await load();
+  const flag = (s: string) => { const h = parseVoice(s, b, "zh"); return h.do === "none" ? h.ai : h.do; };
+  assert.equal(flag("7桌换到17桌"), "move");
+  assert.equal(flag("现在还能坐六个人吗"), "confirm");
+  assert.equal(flag("5桌还没走"), "confirm");
+  assert.equal(flag("那桌四个人吃好了"), "ok");
+  assert.equal(flag("7桌换到35桌"), undefined);
+  assert.equal(flag(""), undefined);
+});
+test("a la IA no van teléfonos, notas ni identificadores", async () => {
+  const b = await load();
+  const sent = JSON.stringify(aiContext(b).context) + JSON.stringify(vocabulary(b));
+  assert.doesNotMatch(sent, /600 000|Cumplea|Alergia|"d\d+"/);
+  assert.match(sent, /Pablo T\./);
+});
+test("detecta voz por encima del ruido, también en una sala ruidosa", () => {
+  for (const noise of [0.003, 0.05]) {
+    const f = speechDetector();
+    for (let i = 0; i < 10; i++) assert.equal(f(noise), false);
+    assert.equal(f(noise * 6), true);
+    assert.equal(f(noise), false);
+  }
+});
+
+// ── Servidor, con un OpenAI inventado ──
+let server: Server, cookie = "", got: { url: string; body: string }[] = [], status = 200;
+let oir: (r: NextRequest) => Promise<Response>, entender: typeof oir;
+const context = { ahora: "20:40", mesas: [{ id: 7, plazas: 4 }], grupos: [{ g: 1, nombre: "Pablo", hora: "20:45", personas: 2, mesas: [7], estado: "por llegar", telefono: "612345678" }] };
+const post = (path: string, body: BodyInit, headers: Record<string, string> = {}) => new NextRequest(`http://localhost${path}`, { method: "POST", body, headers: { origin: "http://localhost", cookie, ...headers } });
+before(async () => {
+  server = createServer((req, res) => {
+    const parts: Buffer[] = [];
+    req.on("data", (c) => parts.push(c));
+    req.on("end", () => {
+      got.push({ url: req.url!, body: Buffer.concat(parts).toString("latin1") });
+      res.statusCode = status; res.setHeader("content-type", "application/json");
+      res.end(status !== 200 ? '{"error":{"code":"project_spend_limit_exceeded","message":"x"}}' : req.url!.includes("transcriptions") ? '{"text":" 7桌走了 "}'
+        : JSON.stringify({ id: "r", object: "response", status: "completed", output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text: JSON.stringify(ai([step("nada")])), annotations: [] }] }] }));
+    });
+  });
+  await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
+  process.env.RESERVAS_VOZ_BASE_URL = `http://127.0.0.1:${(server.address() as { port: number }).port}/v1`;
+  process.env.OPENAI_API_KEY = "prueba"; process.env.KARUMA_AUTH_SECRET = "prueba";
+  oir = (await import("../app/api/reservas/voz/oir/route")).POST;
+  entender = (await import("../app/api/reservas/voz/entender/route")).POST;
+  const { createSessionToken, SESSION_COOKIE_NAME } = await import("../lib/auth/session");
+  cookie = `${SESSION_COOKIE_NAME}=${await createSessionToken({ name: "P", email: "p@example.test", role: "owner", employeeId: null })}`;
+});
+after(() => { server.closeAllConnections(); server.close(); });
+const audio = (size = 4000, type = "audio/mp4") => { const f = new FormData(); f.append("audio", new Blob([new Uint8Array(size)], { type })); f.append("palabras", '["Pablo <x>\\n", "Ana 612345678"]'); return f; };
+
+test("sin sesión, desde otra web o apagada: no se gasta nada", async () => {
+  got = [];
+  const body = JSON.stringify({ texto: "hola", contexto: context });
+  assert.equal((await entender(post("/api/reservas/voz/entender", body, { cookie: "" }))).status, 401);
+  assert.equal((await entender(post("/api/reservas/voz/entender", body, { origin: "https://otra.example" }))).status, 403);
+  process.env.RESERVAS_VOZ_IA = "off";
+  assert.equal((await oir(post("/api/reservas/voz/oir", audio()))).status, 503);
+  delete process.env.RESERVAS_VOZ_IA;
+  assert.equal((await oir(post("/api/reservas/voz/oir", audio(4000, "text/html")))).status, 400);
+  assert.equal((await oir(post("/api/reservas/voz/oir", audio(2_000_000)))).status, 400);
+  assert.equal((await entender(post("/api/reservas/voz/entender", '{"texto":"x","contexto":{}}'))).status, 400);
+  assert.equal(got.length, 0);
+  for (const p of ["/api/reservas/voz/oir", "/api/reservas/voz/entender"]) { assert.equal(isReservationStaffPath(p), true); assert.equal(isPublicReservationApiRequest(p, "POST"), false); }
+});
+test("oír: manda audio, idiomas y nombres limpios", async () => {
+  got = [];
+  const r = await oir(post("/api/reservas/voz/oir", audio()));
+  assert.deepEqual(await r.json(), { texto: "7桌走了" });
+  assert.match(got[0].body, /name="languages\[\]"\r\n\r\nzh/);
+  assert.match(got[0].body, /name="keywords\[\]"\r\n\r\nPablo x\r\n/);
+  assert.match(got[0].body, /filename="orden\.mp4"/);
+  assert.doesNotMatch(got[0].body, /612345678/);
+});
+test("entender: quita teléfonos y campos de más, y avisa del tope de gasto", async () => {
+  got = [];
+  const send = () => entender(post("/api/reservas/voz/entender", JSON.stringify({ texto: "llama al 612 345 678", contexto: context })));
+  assert.equal((await send()).status, 200);
+  assert.doesNotMatch(got[0].body, /612|telefono"/);
+  assert.equal(JSON.parse(got[0].body).store, false);
+  status = 429;
+  assert.equal((await send()).status, 429);
+  status = 200;
+});

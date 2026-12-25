@@ -4,6 +4,7 @@ import { VoiceMove, type MoveHint, hintKey, readHints } from "@/components/reser
 import { CancelledBookings, useGuestHistory } from "@/components/reservas/GuestHistory";
 import { fetchStaffReservation } from "@/lib/reservas/client-mutations";
 import { restaurantDate } from "@/lib/reservas/view-time";
+import { VoiceLink } from "@/components/reservas/VoiceLink";
 import { useMemo, useEffect, useState, useCallback, useRef } from "react";
 import { Plus, Search, AlertCircle, X, CheckCircle, RefreshCw, Printer, Clock, Mail, MessageCircle } from "lucide-react";
 import { ReservasNav } from "@/components/reservas/ReservasNav";
@@ -880,9 +881,9 @@ export default function ReservasPage() {
 
       <div className="mx-auto max-w-5xl">
         <ReservasNav />
-        <VoiceMove key={fecha+vistaServicio} day={fecha+" · "+vistaServicio}
+        {fecha === hoy() ? <VoiceLink /> : <VoiceMove key={fecha+vistaServicio} day={fecha+" · "+vistaServicio}
           rows={reservas.filter(r=>r.fecha===fecha && (!servicioFiltro || r.servicio===servicioFiltro) && canMoveLocalReservation(r))}
-          onPick={(r,id,h)=>{openChange(r);setChangeIds([id]);setMoveMemory(h);}} />
+          onPick={(r,id,h)=>{openChange(r);setChangeIds([id]);setMoveMemory(h);}} />}
 
         {/* ── Panel tabs ──────────────────────────────────────────────────── */}
         <div className="mb-4 flex items-center justify-between no-print">
