@@ -18,7 +18,7 @@ export type FrenteApi = {
   reseat(id: string, state: string, ids: number[], seated: string | null): Promise<Result>;
   /** Deshacer un «sin reserva» recién sentado. */
   dropWalkIn(id: string): Promise<Result>;
-  edit(id: string, change: { hora?: string; personas?: number }): Promise<Result>;
+  edit(id: string, change: { hora?: string; personas?: number; duracionMin?: number }): Promise<Result>;
   /** Bloquea unas mesas 90 minutos, como el botón del plano. */
   block(service: string, day: string, from: string, ids: number[]): Promise<Result>;
   walkIn(service: string, n: number, ids: number[], waitingId?: string, /** Aunque la mesa no esté libre: lo ha pedido el personal. */ forceAt?: { day: string; hora: string }): Promise<Result>;

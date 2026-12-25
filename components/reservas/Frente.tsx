@@ -249,7 +249,7 @@ export function Frente({ api, nav, quick, notice, turno, onExit, floating = fals
     if (c.do === "edit") {
       const next = { ...r, ...(c.hora ? { time: `${c.hora}:00` } : {}), ...(c.personas ? { n: c.personas } : {}) };
       const change = { ...(c.hora ? { hora: c.hora } : {}), ...(c.personas ? { personas: c.personas } : {}) };
-      const was = { ...(c.hora ? { hora: r.time.slice(0, 5) } : {}), ...(c.personas ? { personas: r.n } : {}) };
+      const was = { ...(c.hora ? { hora: r.time.slice(0, 5) } : {}), ...(c.personas ? { personas: r.n, duracionMin: r.duration } : {}) };
       const text = `${r.name} → ${[c.hora, c.personas && (zh ? `${c.personas} 位` : `${c.personas} pers.`)].filter(Boolean).join(" · ")}${tight(next, r.ids)}${clash(next, r.ids)}`;
       return void run(() => api.edit(r.id, change), text, undefined, undo(text, () => api.edit(r.id, was)));
     }

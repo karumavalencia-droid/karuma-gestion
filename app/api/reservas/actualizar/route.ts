@@ -18,6 +18,8 @@ type ActualizarReservaBody = {
   confirmarConflicto?: boolean;
   servicio?: Reserva["servicio"];
   personas?: number;
+  /** Solo al deshacer un cambio de personas: la duración que tenía la reserva. */
+  duracionMin?: number;
   nombre?: unknown;
   fecha?: string;
   hora?: string;
@@ -131,7 +133,7 @@ export async function POST(req: NextRequest) {
           typeof body.personas === "number" && body.personas > 0 ? body.personas : reserva.personas;
         const nextFecha = body.fecha && body.fecha.length >= 8 ? body.fecha : reserva.fecha;
         const nextHora = body.hora && body.hora.length >= 4 ? body.hora : reserva.hora_inicio;
-        const nextDuracion = duracionPorPersonas(nextPersonas, config);
+        const nextDuracion = Number.isInteger(body.duracionMin) && body.duracionMin! >= 15 && body.duracionMin! <= 480 ? body.duracionMin! : duracionPorPersonas(nextPersonas, config);
         const nextServicio = body.servicio ?? reserva.servicio;
         if (nextServicio !== "comida" && nextServicio !== "cena") return NextResponse.json({ error: "Servicio no válido" }, { status: 400 });
         const currentIds = reserva.mesa_ids ?? [];

@@ -103,3 +103,12 @@ test("a la voz no la para una mesa ocupada: manda igual que la mano, sin tocar a
   assert.deepEqual(b.bookings.filter((r) => r.ids.includes(7)).map((r) => r.name).sort(), ["Andrés L.", "Jorge H.", "Marcos R."]);
   assert.deepEqual(await api.walkIn("cena", 2, [7], undefined, { day: b.day, hora: "20:40" }), { ok: true });
 });
+
+test("deshacer un cambio de personas devuelve también la duración que tenía", async () => {
+  const api = demoApi();
+  const r = (await load(api)).bookings.find((x) => x.name === "Jorge H.")!;
+  await api.edit(r.id, { personas: 6 });
+  await api.edit(r.id, { personas: r.n, duracionMin: 60 });
+  const now = (await load(api)).bookings.find((x) => x.id === r.id)!;
+  assert.deepEqual([now.n, now.duration], [2, 60]);
+});
