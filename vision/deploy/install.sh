@@ -6,8 +6,13 @@
 #   sudo ./install.sh --probar-red [IP…]  comprueba que el filtro de red funciona
 #   sudo ./install.sh --uninstall         quita el servicio (conserva la configuración)
 #
-# Códigos de salida: 0 bien; 1 no se ha podido (lo anterior sigue funcionando o
-# no había nada); 2 el servicio ha quedado parado y hay que intervenir.
+# config.toml es el borrador que se edita. El servicio usa config.aplicada.toml, que
+# solo cambia aquí, junto con el filtro de red. Si algo falla vuelven atrás a la vez
+# el código, la unidad, el filtro, la configuración aplicada y la contraseña; el
+# borrador se deja como está.
+#
+# Códigos de salida: 0 hecho; 1 no se ha podido, pero lo que había sigue igual o se
+# ha recuperado; 2 hay que intervenir: algo que funcionaba ya no funciona.
 #
 # Ojo: «set -e» no actúa dentro de una función llamada desde un «if», «&&» o
 # «||». Por eso cada paso de las funciones lleva su propio «|| return 1».
@@ -19,34 +24,42 @@ app=$raiz/opt/karuma-vision
 nueva=$app.nuevo
 respaldo=$app.anterior
 etc=$raiz/etc/karuma-vision
+borrador=$etc/config.toml
+aplicada=$etc/config.aplicada.toml
+validada=$etc/.config.validada
+clave_fija=$etc/rtsp_password
+clave_nueva=$etc/.clave
 estado=$raiz/var/lib/karuma-vision
+bloqueo=$estado/bloqueo.json
 sistema=$raiz/etc/systemd/system
 unidad=$sistema/karuma-vision.service
 red=$unidad.d/red.conf
 orden=$raiz/usr/local/bin/karuma-vision
 
+credenciales=$etc  # carpeta de la que se lee la contraseña al validar
+ip=                # IP del grabador, o vacío en modo simulado
+codigo=            # último resultado de «karuma-vision status»
+antes=             # ese mismo resultado antes de cambiar nada
+
 aviso() { echo "$*" >&2; }
 error() { aviso "$*"; exit 1; }
 grave() { aviso "$*"; exit 2; }
 
-vision() {  # vision <carpeta del código> <orden>
-  PYTHONPATH="$1" PYTHONDONTWRITEBYTECODE=1 CREDENTIALS_DIRECTORY="$etc" \
-    /usr/bin/python3 -P -m karuma_vision "$2" --config "$etc/config.toml"
-}
+# shellcheck disable=SC2317  # la llama el trap
+limpiar() { rm -rf "$clave_nueva" "$validada" "$respaldo/rtsp_password" "$respaldo/bloqueo.json"; }
+trap limpiar EXIT
 
-# Escribe la IP del grabador configurado, o nada en modo simulado.
-ip_grabador() {
-  local ip
-  ip="$(vision "$1" red)" || return 1
-  [[ -z $ip || $ip =~ ^[0-9]+(\.[0-9]+){3}$ ]] || return 1
-  printf '%s' "$ip"
+vision() {  # vision <carpeta del código> <orden> <configuración>
+  PYTHONPATH="$1" PYTHONDONTWRITEBYTECODE=1 CREDENTIALS_DIRECTORY="$credenciales" \
+    /usr/bin/python3 -P -m karuma_vision "$2" --config "$3"
 }
 
 # Copia y renombra: el destino nunca queda a medias.
-colocar() {  # colocar <origen> <destino>
+colocar() {  # colocar <origen> <destino> [permisos]
   local temporal
   temporal="$(dirname "$2")/.$(basename "$2").nuevo"
-  install -m 644 "$1" "$temporal" || return 1
+  install -m "${3:-644}" "$1" "$temporal" || return 1
+  sync "$temporal" || return 1
   mv -f "$temporal" "$2" || return 1
 }
 
@@ -61,20 +74,30 @@ filtrar_red() {  # filtrar_red <IP o vacío>
   fi
 }
 
+medir() {  # deja en «codigo»: 0 todo bien, 3 sano con cámaras sin imagen, otro = mal
+  codigo=0
+  vision "$app" status "$aplicada" >/dev/null 2>&1 || codigo=$?
+}
+
 arrancar() {
-  local pid codigo
+  local pid intento
+  # Se para antes de recargar: con el filtro nuevo ya puesto, la despedida no
+  # llegaría al grabador, que mantendría abiertas las conexiones viejas.
+  if systemctl is-active --quiet karuma-vision; then
+    systemctl stop karuma-vision || return 1
+  fi
   systemctl daemon-reload || return 1
   systemctl enable --quiet karuma-vision || return 1
   systemctl restart karuma-vision || return 1
   pid="$(systemctl show karuma-vision -p MainPID --value)" || return 1
   [[ $pid =~ ^[1-9][0-9]*$ ]] || return 1
-  for _ in 1 2 3 4 5 6; do
+  for intento in {1..18}; do
     sleep 5
-    codigo=0
-    vision "$app" status >/dev/null 2>&1 || codigo=$?
-    # 0 = todo bien; 3 = servicio sano con cámaras sin imagen, que no es un
-    # fallo de instalación. Cualquier otro código no vale.
-    [[ $codigo -eq 0 || $codigo -eq 3 ]] && break
+    medir
+    [[ $codigo -eq 0 ]] && break
+    # Las cámaras entran de una en una y tardan. Si antes había imagen, se
+    # espera el doble a que vuelva; si no, puede que nunca la haya.
+    [[ $codigo -eq 3 && $antes != 0 && $intento -ge 9 ]] && break
   done
   [[ $codigo -eq 0 || $codigo -eq 3 ]] || return 1
   systemctl is-active --quiet karuma-vision || return 1
@@ -82,52 +105,112 @@ arrancar() {
   [[ "$(systemctl show karuma-vision -p MainPID --value)" == "$pid" ]] || return 1
 }
 
-aplicar() {
-  local ip
-  vision "$app" check || error "No se aplica nada: hay que corregir $etc/config.toml"
-  ip="$(ip_grabador "$app")" || error "No se aplica nada: no se obtiene la IP del grabador."
-  filtrar_red "$ip" || error "No se aplica nada: no se puede escribir el filtro de red."
-  arrancar || grave "El servicio no arranca bien: journalctl -u karuma-vision -n 50"
-  echo "Red permitida: este equipo${ip:+ y el grabador $ip}"
-  echo "Aplicado. Estado: karuma-vision status"
+# Valida el borrador y obtiene la IP. No toca nada de lo que está funcionando.
+preparar() {  # preparar <carpeta del código>
+  install -m 644 "$borrador" "$validada" || return 1
+  vision "$1" check "$validada" || return 1
+  ip="$(vision "$1" red "$validada")" || return 1
+  [[ -z $ip || $ip =~ ^[0-9]+(\.[0-9]+){3}$ ]] || return 1
 }
 
 guardar_respaldo() {
+  local f
+  medir
+  antes=$codigo
   rm -rf "$respaldo" || return 1
-  install -d -m 755 "$respaldo" || return 1
-  if [[ -e $unidad ]]; then cp -p "$unidad" "$respaldo/unidad" || return 1; fi
-  if [[ -e $red ]]; then cp -p "$red" "$respaldo/red.conf" || return 1; fi
+  install -d -m 700 "$respaldo" || return 1
+  for f in "$unidad" "$red" "$aplicada" "$clave_fija" "$bloqueo"; do
+    if [[ -e $f ]]; then cp -p "$f" "$respaldo/" || return 1; fi
+  done
 }
 
-poner_nueva() {  # poner_nueva <IP o vacío>
-  if [[ -d $app ]]; then mv "$app" "$respaldo/app" || return 1; fi
-  mv "$nueva" "$app" || return 1
-  colocar "$app/karuma-vision.service" "$unidad" || return 1
-  filtrar_red "$1" || return 1
-  ln -sfn /opt/karuma-vision/karuma-vision "$orden" || return 1
+activar() {
+  colocar "$validada" "$aplicada" || return 1
+  filtrar_red "$ip" || return 1
   arrancar || return 1
 }
 
-# Devuelve código, unidad y filtro de red a como estaban, y lo comprueba.
+poner_nueva() {
+  if [[ -d $app ]]; then mv "$app" "$respaldo/app" || return 1; fi
+  mv "$nueva" "$app" || return 1
+  colocar "$app/karuma-vision.service" "$unidad" || return 1
+  ln -sfn /opt/karuma-vision/karuma-vision "$orden" || return 1
+  activar || return 1
+}
+
+poner_clave() {
+  # Parado, el servicio no puede volver a escribir el bloqueo que se borra.
+  systemctl stop karuma-vision || return 1
+  colocar "$clave_nueva/rtsp_password" "$clave_fija" 600 || return 1
+  rm -f "$bloqueo" || return 1
+  activar || return 1
+}
+
+# Deja todo como estaba y lo comprueba.
 restaurar() {
   if [[ -d $respaldo/app ]]; then
     rm -rf "$app" || return 1
     mv "$respaldo/app" "$app" || return 1
   fi
-  colocar "$respaldo/unidad" "$unidad" || return 1
+  colocar "$respaldo/$(basename "$unidad")" "$unidad" || return 1
+  colocar "$respaldo/$(basename "$aplicada")" "$aplicada" || return 1
+  colocar "$respaldo/$(basename "$clave_fija")" "$clave_fija" 600 || return 1
   if [[ -e $respaldo/red.conf ]]; then
     install -d -m 755 "$unidad.d" || return 1
     colocar "$respaldo/red.conf" "$red" || return 1
   else
     rm -f "$red" || return 1
   fi
+  # Un bloqueo más reciente que el guardado se respeta.
+  if [[ -e $respaldo/bloqueo.json && ! -e $bloqueo ]]; then
+    cp -p "$respaldo/bloqueo.json" "$bloqueo" || return 1
+  fi
   arrancar || return 1
 }
 
-quitar() {
-  systemctl disable --now karuma-vision 2>/dev/null || true
-  rm -rf "$unidad" "$unidad.d" "$app" "$nueva" "$respaldo" "$orden"
-  systemctl daemon-reload || true
+parar() {
+  local situacion
+  [[ -e $unidad ]] || return 0
+  systemctl stop karuma-vision || return 1
+  # No basta con que la orden termine bien: se mira si queda algo en marcha.
+  situacion="$(systemctl show karuma-vision -p ActiveState --value)" || return 1
+  [[ $situacion == inactive || $situacion == failed ]] || return 1
+  [[ "$(systemctl show karuma-vision -p MainPID --value)" == 0 ]] || return 1
+}
+
+quitar() {  # con el servicio ya parado
+  if [[ -e $unidad ]]; then systemctl disable --quiet karuma-vision || return 1; fi
+  rm -rf "$unidad" "$unidad.d" "$app" "$nueva" "$respaldo" "$orden" "$aplicada" || return 1
+  systemctl daemon-reload || return 1
+}
+
+exito() {
+  echo "Red permitida: este equipo${ip:+ y el grabador $ip}"
+  if [[ $codigo -eq 0 ]]; then
+    echo "$1 Todas las cámaras tienen imagen."
+  else
+    echo "$1 ATENCIÓN: hay cámaras sin imagen. Mirar: karuma-vision status"
+  fi
+  exit 0
+}
+
+fallo() {
+  aviso "$1"
+  journalctl -u karuma-vision -n 10 --no-pager -o cat >&2 || true
+  if [[ ! -e $respaldo/$(basename "$unidad") ]]; then
+    { parar && quitar; } || grave "No había versión anterior y no se ha podido retirar lo instalado."
+    error "No había versión anterior. Se ha retirado lo instalado."
+  fi
+  if ! restaurar; then
+    trap - EXIT  # se conservan las copias
+    grave "Tampoco funciona lo anterior. El servicio puede estar parado. Copia en $respaldo."
+  fi
+  if [[ $codigo -eq 0 ]]; then
+    error "Se ha vuelto a lo anterior. Todas las cámaras tienen imagen."
+  elif [[ $antes == 0 ]]; then
+    grave "Se ha vuelto a lo anterior, pero hay cámaras que tenían imagen y ya no: karuma-vision status"
+  fi
+  error "Se ha vuelto a lo anterior. El servicio funciona, pero hay cámaras sin imagen, como antes."
 }
 
 [[ $EUID -eq 0 || -n $raiz ]] || error "Hay que ejecutarlo con sudo."
@@ -136,20 +219,22 @@ quitar() {
 case "${1:-}" in
   --password)
     IFS= read -rsp "Contraseña del grabador (no se muestra): " clave || true; echo
-    [[ -n $clave ]] || error "Contraseña vacía; no se cambia nada."
-    # Se escribe aparte y se renombra: un corte de luz no la deja a medias.
-    temporal=$etc/.rtsp_password.nuevo
-    { (umask 077; printf '%s' "$clave" > "$temporal") && sync "$temporal"; } \
-      || error "No se puede guardar la contraseña; no se cambia nada."
-    # Parado, el servicio no puede volver a escribir el bloqueo que se borra.
-    systemctl stop karuma-vision || error "No se puede parar el servicio; no se cambia nada."
-    { mv -f "$temporal" "$etc/rtsp_password" && sync "$etc" && rm -f "$estado/bloqueo.json"; } \
-      || grave "No se pudo guardar la contraseña. El servicio está parado."
-    aplicar
-    exit 0 ;;
+    [[ -n $clave ]] || error "Contraseña vacía. No se ha cambiado nada."
+    rm -rf "$clave_nueva"
+    install -d -m 700 "$clave_nueva"
+    (umask 077; printf '%s' "$clave" > "$clave_nueva/rtsp_password")
+    # Se valida con la contraseña nueva antes de parar el servicio.
+    credenciales=$clave_nueva
+    preparar "$app" || error "Hay que corregir $borrador. No se ha cambiado nada."
+    credenciales=$etc
+    guardar_respaldo || error "No se puede guardar lo actual. No se ha cambiado nada."
+    poner_clave || fallo "No se ha podido aplicar la contraseña."
+    exito "Contraseña aplicada." ;;
   --aplicar)
-    aplicar
-    exit 0 ;;
+    preparar "$app" || error "Hay que corregir $borrador. No se ha cambiado nada."
+    guardar_respaldo || error "No se puede guardar lo actual. No se ha cambiado nada."
+    activar || fallo "No se ha podido aplicar la configuración."
+    exito "Aplicado." ;;
   --probar-red)
     shift
     ips=("$@")
@@ -176,8 +261,9 @@ case "${1:-}" in
     done
     exit "$resultado" ;;
   --uninstall)
-    quitar
-    rm -rf "$estado"
+    parar || error "No se ha podido parar el servicio y puede seguir en marcha. No se ha quitado nada."
+    { quitar && rm -rf "$estado"; } \
+      || grave "El servicio está parado, pero no se ha podido quitar todo. Volver a ejecutar --uninstall."
     echo "Servicio quitado. La configuración sigue en $etc."
     exit 0 ;;
   "") ;;
@@ -198,8 +284,8 @@ id karuma-vision &>/dev/null \
 
 install -d -m 755 "$etc"
 # Una actualización nunca pisa la configuración ni la contraseña existentes.
-[[ -e $etc/config.toml ]] || install -m 644 "$aqui/config.simulada.toml" "$etc/config.toml"
-[[ -e $etc/rtsp_password ]] || install -m 600 /dev/null "$etc/rtsp_password"
+[[ -e $borrador ]] || install -m 644 "$aqui/config.simulada.toml" "$borrador"
+[[ -e $clave_fija ]] || install -m 600 /dev/null "$clave_fija"
 install -m 644 "$aqui/config.rtsp.example.toml" "$etc/config.rtsp.example.toml"
 
 rm -rf "$nueva"
@@ -207,25 +293,11 @@ install -d -m 755 "$nueva/karuma_vision"
 install -m 644 "$aqui"/../karuma_vision/*.py "$nueva/karuma_vision/"
 install -m 644 "$aqui/karuma-vision.service" "$nueva/"
 install -m 755 "$aqui/karuma-vision" "$nueva/"
-vision "$nueva" check \
-  || error "La versión nueva no acepta la configuración actual. No se ha cambiado nada."
-ip="$(ip_grabador "$nueva")" \
-  || error "No se obtiene la IP del grabador. No se ha cambiado nada."
-guardar_respaldo || error "No se puede guardar la versión actual. No se ha cambiado nada."
+preparar "$nueva" \
+  || error "La versión nueva no acepta $borrador. No se ha cambiado nada."
+guardar_respaldo || error "No se puede guardar lo actual. No se ha cambiado nada."
 
 # --- Cambio -----------------------------------------------------------------
 
-if poner_nueva "$ip"; then
-  echo "Red permitida: este equipo${ip:+ y el grabador $ip}"
-  echo "Instalado. Estado: karuma-vision status"
-  exit 0
-fi
-
-aviso "La instalación ha fallado."
-journalctl -u karuma-vision -n 10 --no-pager -o cat >&2 || true
-if [[ ! -e $respaldo/unidad ]]; then
-  quitar
-  error "No había versión anterior. Se ha retirado lo instalado."
-fi
-restaurar || grave "Tampoco funciona la versión anterior. Copia en $respaldo."
-error "Se ha vuelto a la versión anterior y funciona."
+poner_nueva || fallo "La instalación ha fallado."
+exito "Instalado."

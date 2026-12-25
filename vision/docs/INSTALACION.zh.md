@@ -112,7 +112,7 @@ sudo ./install.sh --probar-red 192.168.1.50
 
 5. 运行 `karuma-vision status` 检查，再做一次第 4 节的网络隔离测试。
 
-以后每次改了配置，都要运行 `sudo ./install.sh --aplicar` 才会生效。
+`config.toml` 只是草稿。以后每次改了它，都要运行 `sudo ./install.sh --aplicar` 才会生效；没运行之前，服务继续用原来的设置，重启也一样。
 
 想退回模拟画面：
 
@@ -127,7 +127,7 @@ sudo ./install.sh --aplicar
 |---|---|---|
 | `en_linea` | 正常 | — |
 | `conectando` | 正在连接 | 等半分钟 |
-| `reintentando` | 连不上，正在自动重试 | 检查录像机电源、网线和 IP；刚改过 IP 的话运行 `--aplicar` |
+| `reintentando` | 连不上，正在自动重试 | 检查录像机电源、网线和 IP |
 | `clave_rechazada` | 账号或密码不对 | 重新执行第 5 节第 4 步 |
 | `El servicio no responde` | 服务没有运行 | 看下面的日志 |
 
@@ -137,9 +137,17 @@ sudo ./install.sh --aplicar
 
 `install.sh` 如果没有成功，最后一行会说明结果：
 
-- `Se ha vuelto a la versión anterior y funciona`：已退回旧版本，服务正常
-- `No se ha cambiado nada`：什么都没改，服务正常
-- `Tampoco funciona la versión anterior`：服务已停，需要处理，请拍下屏幕发给维护人员
+| 显示 | 意思 |
+|---|---|
+| `No se ha cambiado nada` | 什么都没改，服务照常 |
+| `Se ha vuelto a lo anterior. Todas las cámaras tienen imagen` | 已退回原来的状态，画面正常 |
+| `… hay cámaras sin imagen, como antes` | 已退回，但有摄像头没画面，改之前就这样 |
+| `… cámaras que tenían imagen y ya no` | 已退回，但画面没恢复，需要检查 |
+| `Tampoco funciona lo anterior` | 服务可能已停，请拍下屏幕发给维护人员 |
+
+过程中出现 `Warning: The unit file … changed on disk` 是正常的，不用管，以最后一行为准。
+
+退回时你改的 `config.toml` 会保留，改正后再运行一次就行。
 
 查看日志：
 

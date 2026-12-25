@@ -15,7 +15,8 @@ from .config import ErrorConfig, cargar, cargar_puerto
 from .registro import configurar
 from .servicio import ServicioVision
 
-CONFIG = "/etc/karuma-vision/config.toml"
+# La última configuración aplicada con éxito; la escribe install.sh.
+CONFIG = "/etc/karuma-vision/config.aplicada.toml"
 SALIDA_CONFIG = 78  # EX_CONFIG: systemd no reintenta con este código
 # Códigos de «status». El 1 no se usa: es el de cualquier fallo de Python.
 NO_RESPONDE, SIN_CAMARAS, SERVICIO_MAL = 2, 3, 4

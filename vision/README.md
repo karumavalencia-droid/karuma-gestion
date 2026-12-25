@@ -16,7 +16,7 @@ No comparte código ni datos con la aplicación Next.js, Supabase o RestoSuite.
 cd vision
 python3 -m karuma_vision run --config deploy/config.simulada.toml
 python3 -m karuma_vision status      # en otra terminal
-python3 -m unittest -v               # ~200 s, incluye un grabador RTSP falso
+python3 -m unittest -v               # ~6 min, incluye un grabador RTSP falso
 ```
 
 ## Cómo funciona
@@ -58,11 +58,12 @@ El análisis futuro debe leer `HiloCamara.ultimo_fotograma()`, que devuelve
   devuelve y se borran al perder la conexión.
 - **Rechazo de la cuenta.** Se busca en la línea original de ffmpeg (sin las
   direcciones) y se anota aparte; ocultar secretos o tener muchas líneas no lo borra.
-- **Instalador.** `set -e` no actúa en funciones llamadas desde un `if`, así que cada
-  paso comprueba su resultado. Se guardan juntos código, unidad y filtro de red.
+- **Instalador.** `config.toml` es un borrador; el servicio usa `config.aplicada.toml`,
+  que solo cambia `install.sh` a la vez que el filtro de red. Código, unidad, filtro,
+  configuración aplicada y contraseña vuelven atrás juntos. `set -e` no actúa en
+  funciones llamadas desde un `if`, así que cada paso comprueba su resultado.
 - **Red.** systemd solo permite el propio equipo y, con cámaras reales, la IP del
-  grabador. Si se cambia la IP en `config.toml` sin ejecutar `install.sh --aplicar`,
-  la conexión queda bloqueada, no abierta.
+  grabador. Ambas cosas se cambian siempre juntas.
 - **Registro.** Todo pasa por `FormatoSeguro`, también las trazas de Python.
 
 ## Límites conocidos

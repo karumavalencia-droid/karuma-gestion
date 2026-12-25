@@ -234,11 +234,37 @@ class Rechazo(Base):
         s = self.con_ffmpeg("echo '401 Unauthorized' >&2; for i in {1..500}; do echo ruido; done >&2")
         self.esperar(lambda: self.rechazadas(s))
 
+    def test_rechazo_solo_con_texto(self):
+        for texto, motivo in (("authorization failed", "rechazó"), ("Access denied", "sin permiso")):
+            with self.subTest(texto):
+                s = self.con_ffmpeg(f"echo '[rtsp] {texto}' >&2; exit 1")
+                self.esperar(lambda: self.rechazadas(s))
+                self.assertIn(motivo, s.camaras[0].resumen()["error"])
+                s.detener()
+
+    def test_el_bloqueo_no_espera_a_que_termine_ffmpeg(self):
+        with tempfile.TemporaryDirectory() as d:
+            # La cámara 1 sigue emitiendo tras el aviso; la 2 falla y reintenta.
+            s = self.con_ffmpeg(
+                f"if grep -q channel=2; then echo x >> {d}/intentos; exit 1; fi\n"
+                f"while :; do head -c {320 * 180 * 3} /dev/zero; sleep 0.2; "
+                f"if [ -e {d}/ya ]; then rm {d}/ya; echo '401 Unauthorized' >&2; fi; done",
+                camaras=2)
+            una, otra = s.camaras
+            self.esperar(lambda: una.ultimo_fotograma() and otra.resumen()["reintentos"] >= 2)
+            (Path(d) / "ya").touch()
+            self.esperar(lambda: otra.resumen()["estado"] == CLAVE_RECHAZADA, 3, "bloqueo inmediato")
+            self.assertEqual(una.resumen()["estado"], EN_LINEA, "su ffmpeg no ha terminado")
+            intentos = (Path(d) / "intentos").read_text()
+            time.sleep(3)
+            self.assertEqual((Path(d) / "intentos").read_text(), intentos, "nadie más lo intenta")
+
     def test_una_contrasena_parecida_a_un_rechazo_no_bloquea(self):
         s = self.con_ffmpeg(
             "echo \"Impossible to open 'rtsp://v:401Unauthorized@1.2.3.4/'\" >&2",
             clave="401Unauthorized")
         self.esperar(lambda: s.camaras[0].resumen()["reintentos"] >= 2)
+        self.assertFalse(s._puerta.bloqueada())
         self.assertEqual(s.camaras[0].resumen()["estado"], REINTENTANDO)
 
     def test_detener_durante_el_rechazo_lo_guarda(self):

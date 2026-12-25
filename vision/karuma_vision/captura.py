@@ -12,6 +12,7 @@ import threading
 import time
 from collections import deque
 from dataclasses import dataclass
+from typing import Callable
 
 from .config import Camara, Config
 from .fuente import crear_orden, ocultar_secretos
@@ -26,7 +27,9 @@ CLAVE_RECHAZADA = "clave_rechazada"
 DETENIDA = "detenida"
 
 # Formas en que ffmpeg informa de un 401 o 403 del grabador.
-_RECHAZO = re.compile(r"(?:returned|failed:)\s*(40[13])|\b(40[13])\s*(?:Unauthorized|Forbidden)", re.I)
+_RECHAZO = re.compile(r"(?:returned|failed:)\s*(?P<a>40[13])"
+                      r"|\b(?P<b>40[13])\s*(?:Unauthorized|Forbidden)"
+                      r"|(?P<c401>authorization failed)|(?P<c403>access denied)", re.I)
 _MOTIVO_RECHAZO = {
     401: "el grabador rechazó el usuario o la contraseña",
     403: "el grabador niega el acceso: cuenta bloqueada o sin permiso para ver",
@@ -59,12 +62,16 @@ class SalidaErrores(threading.Thread):
     El rechazo de la contraseña se busca en la línea original: al ocultar
     secretos, una contraseña como «401» borraría justo lo que se busca. Se
     anota aparte para que no lo desplacen los mensajes posteriores.
+
+    «al_rechazar» se llama en el acto, sin esperar a que ffmpeg termine: las
+    demás cámaras no deben probar la contraseña mientras tanto.
     """
 
-    def __init__(self, tuberia, grabador):
+    def __init__(self, tuberia, grabador, al_rechazar: Callable[[str], None]):
         super().__init__(daemon=True)
         self._tuberia = tuberia
         self._grabador = grabador
+        self._al_rechazar = al_rechazar
         self._lineas: deque[str] = deque(maxlen=20)
         self.rechazo: int | None = None
         self.start()
@@ -74,8 +81,10 @@ class SalidaErrores(threading.Thread):
             for cruda in self._tuberia:
                 linea = cruda.decode("utf-8", "replace").strip()
                 # Sin las direcciones: la contraseña que contienen no es un aviso.
-                if m := _RECHAZO.search(re.sub(r"\w+://\S*", "", linea)):
-                    self.rechazo = int(m.group(1) or m.group(2))
+                m = _RECHAZO.search(re.sub(r"\w+://\S*", "", linea))
+                if m and self.rechazo is None:
+                    self.rechazo = int(m["a"] or m["b"] or (401 if m["c401"] else 403))
+                    self._al_rechazar(_MOTIVO_RECHAZO[self.rechazo])
                 self._lineas.append(ocultar_secretos(linea, self._grabador))
 
     def lineas(self) -> tuple[str, ...]:
@@ -231,20 +240,17 @@ class HiloCamara(threading.Thread):
                 stderr=subprocess.PIPE, env={"PATH": os.environ.get("PATH", os.defpath)})
         except OSError as e:
             raise ErrorFlujo(f"no se puede ejecutar ffmpeg: {e.strerror}") from None
-        errores = SalidaErrores(proceso.stderr, self._cfg.grabador)
+        errores = SalidaErrores(proceso.stderr, self._cfg.grabador, self._puerta.rechazar)
         motivo = None
         try:
             self._recibir(proceso, orden.entrada)
         except ErrorFlujo as e:
             motivo = str(e)
         finally:
-            # Se pasa por aquí en cualquier salida, también al detener el
-            # servicio o con un error inesperado, y todavía con el turno: nadie
-            # prueba la contraseña hasta que el rechazo queda anotado.
+            # En cualquier salida se termina de leer antes de ceder el turno:
+            # nadie prueba la contraseña si acaba de llegar un rechazo.
             self._terminar(proceso)
             errores.join(timeout=2)
-            if errores.rechazo:
-                self._puerta.rechazar(_MOTIVO_RECHAZO[errores.rechazo])
         if errores.rechazo:
             raise ErrorClave(_MOTIVO_RECHAZO[errores.rechazo])
         if not self._parar.is_set():

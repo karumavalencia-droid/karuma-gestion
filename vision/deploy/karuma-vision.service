@@ -11,7 +11,9 @@ User=karuma-vision
 Group=karuma-vision
 Environment=PYTHONPATH=/opt/karuma-vision PYTHONDONTWRITEBYTECODE=1
 LoadCredential=rtsp_password:/etc/karuma-vision/rtsp_password
-ExecStart=/usr/bin/python3 -P -m karuma_vision run --config /etc/karuma-vision/config.toml
+# No es config.toml, que es el borrador que se edita: así un cambio a medias no
+# afecta al servicio, ni siquiera tras un corte de luz.
+ExecStart=/usr/bin/python3 -P -m karuma_vision run --config /etc/karuma-vision/config.aplicada.toml
 Restart=always
 RestartSec=5
 # 78 = configuración errónea: reintentar no la arregla.
