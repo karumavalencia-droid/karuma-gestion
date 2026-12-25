@@ -43,6 +43,8 @@ export function Frente({ api, nav, quick, notice, turno, onExit, floating = fals
   const seq = useRef(0);
   const working = useRef(false);
   const latest = useRef<FrenteBoard | null>(null);
+  const guessed = useRef<Predicted[]>([]);
+  const predict = (changes: Predicted[]) => { guessed.current = changes; onPredict?.(changes); };
 
   useEffect(() => {
     if (!turno && !notice && Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Madrid", hour: "2-digit", hourCycle: "h23" }).format(new Date())) < 17) setService("comida");
@@ -88,6 +90,18 @@ export function Frente({ api, nav, quick, notice, turno, onExit, floating = fals
       else say(r.error);
     } catch { say("No se pudo guardar. Inténtalo otra vez."); }
     finally {
+      // La siguiente orden parte ya de lo que se acaba de guardar, aunque la sala aún no se haya releído.
+      if (done && guessed.current.length && latest.current) {
+        const news = new Map(guessed.current.map((x) => [x.id, x]));
+        const board = latest.current;
+        latest.current = { ...board, bookings: board.bookings.flatMap((r) => {
+          const x = news.get(r.id);
+          if (!x) return [r];
+          return ["Finalizada", "NoShow", "Cancelada"].includes(x.state) ? [] : [{ ...r, ids: x.ids, state: x.state, seated: x.state === "Confirmada" ? null : isSeated({ ...r, state: x.state }) ? r.seated ?? board.now : r.seated }];
+        }) };
+        setBoard(latest.current);
+      }
+      guessed.current = [];
       changed.current?.();
       const fresh = reload();
       // La voz no espera a releer la sala: «Deshacer» aparece en cuanto se ha guardado.
@@ -107,7 +121,7 @@ export function Frente({ api, nav, quick, notice, turno, onExit, floating = fals
     if (!ids.length) { setSheet({ kind: "pick", booking: r, mode }); return; }
     const taken = mode === "seat" && !force && view?.cards.some((c) => ids.includes(c.id) && c.current && c.current.id !== r.id);
     if (taken) { setSheet({ kind: "conflict", booking: r, ids, mode }); return; }
-    if (voice) onPredict?.([{ ...before, ids, ...(mode === "seat" ? { state: "Sentado" } : {}) }]);
+    if (voice) predict([{ ...before, ids, ...(mode === "seat" ? { state: "Sentado" } : {}) }]);
     void run(() => (mode === "seat" ? api.seat(r.id, ids, force) : api.move(r.id, ids, force)),
       voice ? voice().text : mode === "seat" ? `${r.name} · en ${label(ids)}` : `${r.name} pasa a ${label(ids)}`,
       (error) => setSheet({ kind: "conflict", booking: r, ids, mode, error }), voice);
@@ -118,7 +132,7 @@ export function Frente({ api, nav, quick, notice, turno, onExit, floating = fals
   const command = (c: Command, lang: Lang): Heard | void => {
     const zh = lang === "zh";
     const undo = (text: string, back: () => Promise<Result>, was: Booking[] = []) => (): VoiceNote => ({ text, undo: () => {
-      onPredict?.(was.map((r) => ({ id: r.id, ids: r.ids, state: r.state })));
+      predict(was.map((r) => ({ id: r.id, ids: r.ids, state: r.state })));
       void run(back, zh ? "已撤销" : "Deshecho");
     } });
     /** Si faltan plazas se hace igual, pero se avisa en el mismo mensaje. */
@@ -163,7 +177,7 @@ export function Frente({ api, nav, quick, notice, turno, onExit, floating = fals
         return z.ok ? { ok: false, error: y.error } : { ok: false, error: `Revisa ${label(toA)}: ${a.name} y ${b.name} han quedado en la misma mesa.` };
       };
       const text = zh ? `已交换：${a.name} → ${label(b.ids)}，${b.name} → ${label(a.ids)}${tight(a, b.ids)}${tight(b, a.ids)}` : `Cambiadas: ${a.name} → ${label(b.ids)}, ${b.name} → ${label(a.ids)}${tight(a, b.ids)}${tight(b, a.ids)}`;
-      onPredict?.([{ id: a.id, ids: b.ids, state: a.state }, { id: b.id, ids: a.ids, state: b.state }]);
+      predict([{ id: a.id, ids: b.ids, state: a.state }, { id: b.id, ids: a.ids, state: b.state }]);
       return void run(() => swap(b.ids, a.ids, a.ids), text, undefined, undo(text, () => swap(a.ids, b.ids, b.ids), [a, b]));
     }
     if (c.do === "steps") {
@@ -171,7 +185,7 @@ export function Frente({ api, nav, quick, notice, turno, onExit, floating = fals
       if (changed) return { do: "none", why: zh ? "刚才有变化，什么都没改。请再说一次。" : "Algo ha cambiado. No se ha hecho nada; repítelo." };
       const text = c.list.map((x) => x.do === "finish" ? (zh ? `${label(x.r.ids)} 走了` : `${label(x.r.ids)} libre`) : x.do === "noshow" ? (zh ? `${x.r.name} 没来` : `${x.r.name} no vino`)
         : `${x.r.name} → ${label(x.ids)}${tight(x.r, x.ids)}`).join(zh ? "，" : ", ");
-      onPredict?.(c.list.map((x) => ({ id: x.r.id, ids: "ids" in x ? x.ids : x.r.ids, state: x.do === "finish" ? "Finalizada" : x.do === "noshow" ? "NoShow" : x.do === "seat" ? "Sentado" : x.r.state })));
+      predict(c.list.map((x) => ({ id: x.r.id, ids: "ids" in x ? x.ids : x.r.ids, state: x.do === "finish" ? "Finalizada" : x.do === "noshow" ? "NoShow" : x.do === "seat" ? "Sentado" : x.r.state })));
       const did: (typeof c.list)[number][] = [];
       const go = (x: (typeof c.list)[number]) => x.do === "finish" ? api.finish(x.r.id) : x.do === "noshow" ? api.noShow(x.r.id) : x.do === "seat" ? api.seat(x.r.id, x.ids) : api.move(x.r.id, x.ids);
       const back = async (x: (typeof c.list)[number]): Promise<Result> => {
@@ -192,12 +206,12 @@ export function Frente({ api, nav, quick, notice, turno, onExit, floating = fals
     if (!r || r.state !== c.r.state || r.ids.join() !== c.r.ids.join()) return { do: "none", why: zh ? "刚才有变化，什么都没改。请再说一次。" : "Algo ha cambiado. No se ha hecho nada; repítelo." };
     if (c.do === "finish") {
       const text = zh ? `${label(r.ids)} ${r.name} 走了，桌子空了` : `${label(r.ids)} libre · ${r.name} se fue`;
-      onPredict?.([{ id: r.id, ids: r.ids, state: "Finalizada" }]);
+      predict([{ id: r.id, ids: r.ids, state: "Finalizada" }]);
       return void run(() => api.finish(r.id), text, undefined, undo(text, () => api.reopen(r.id, r.state), [r]));
     }
     if (c.do === "noshow") {
       const text = zh ? `${r.name} 记为没来` : `${r.name} · no vino`;
-      onPredict?.([{ id: r.id, ids: r.ids, state: "NoShow" }]);
+      predict([{ id: r.id, ids: r.ids, state: "NoShow" }]);
       return void run(() => api.noShow(r.id), text, undefined, undo(text, () => api.unseat(r.id), [r]));
     }
     const text = (c.do === "seat" ? (zh ? `${r.name} 入座 ${label(c.ids)}` : `${r.name} en ${label(c.ids)}`) : zh ? `${r.name} 换到 ${label(c.ids)}` : `${r.name} pasa a ${label(c.ids)}`) + tight(r, c.ids);
