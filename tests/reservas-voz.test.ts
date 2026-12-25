@@ -78,7 +78,7 @@ test("intercambio: no pisa a un tercero", async () => {
   const b = await load();
   const by = (n: string) => b.bookings.find((r) => r.name === n)!;
   assert.equal(blockedBy(b, by("Clara D."), [16], [by("Nuria F.").id]), undefined);
-  assert.equal(blockedBy(b, by("Nuria F."), [7], [])?.name, "Andrés L.");
+  assert.equal(blockedBy(b, by("Nuria F."), [7], [])?.name, "Marcos R."); // sentados 19:18, 90 min: hasta las 20:48
 });
 
 test("intercambio: cuenta desde que se sentaron, no desde la hora reservada", async () => {
