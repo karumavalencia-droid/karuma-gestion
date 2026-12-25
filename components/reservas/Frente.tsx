@@ -120,6 +120,27 @@ export function Frente({ api, nav, quick, notice }: { api: FrenteApi; nav?: Reac
       });
       return;
     }
+    if (c.do === "steps") {
+      const changed = c.list.some((x) => { const r = latest.current?.bookings.find((b) => b.id === x.r.id); return !r || r.state !== x.r.state || r.ids.join() !== x.r.ids.join(); });
+      if (changed) return { do: "none", why: zh ? "刚才有变化，什么都没改。请再说一次。" : "Algo ha cambiado. No se ha hecho nada; repítelo." };
+      const small = c.list.find((x) => "ids" in x && current && tooSmall(current, x.r, x.ids) !== null);
+      if (small && "ids" in small && !c.sure) return { do: "ask", q: zh ? `${label(small.ids)} 座位不够，${small.r.name} 是 ${small.r.n} 位。` : `En ${label(small.ids)} no caben: ${small.r.name} son ${small.r.n}.`,
+        options: [{ text: zh ? "照样安排" : "Hacerlo igualmente", then: { ...c, sure: true } }] };
+      const did: (typeof c.list)[number][] = [];
+      const go = (x: (typeof c.list)[number]) => x.do === "finish" ? api.finish(x.r.id) : x.do === "noshow" ? api.noShow(x.r.id) : x.do === "seat" ? api.seat(x.r.id, x.ids) : api.move(x.r.id, x.ids);
+      const back = async (x: (typeof c.list)[number]): Promise<Result> => {
+        if (x.do === "finish") return api.reopen(x.r.id, x.r.state);
+        if (x.do === "noshow") return api.unseat(x.r.id);
+        if (x.do === "seat") { const u = await api.unseat(x.r.id); if (!u.ok || x.r.ids.join() === x.ids.join()) return u; }
+        return x.r.ids.length ? api.move(x.r.id, x.r.ids) : { ok: true };
+      };
+      // Si el segundo paso falla, el primero queda hecho: se dice claramente y se puede deshacer.
+      return void run(async () => {
+        for (const x of c.list) { const r = await go(x); if (!r.ok) { if (did.length) break; return r; } did.push(x); }
+        return { ok: true };
+      }, "", undefined, () => undo(did.length === c.list.length ? (zh ? "两步都做好了" : "Hechos los dos pasos") : zh ? "只做了第一步，第二步没成功，请看一下桌子" : "Solo se hizo el primer paso; revisa la mesa",
+        async () => { for (const x of [...did].reverse()) { const r = await back(x); if (!r.ok) return r; } return { ok: true }; })());
+    }
     // Entre oír y elegir pueden pasar segundos: se comprueba que el grupo sigue igual.
     const r = latest.current?.bookings.find((x) => x.id === c.r.id);
     if (!r || r.state !== c.r.state || r.ids.join() !== c.r.ids.join()) return { do: "none", why: zh ? "刚才有变化，什么都没改。请再说一次。" : "Algo ha cambiado. No se ha hecho nada; repítelo." };

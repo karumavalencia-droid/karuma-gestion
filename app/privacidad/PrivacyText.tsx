@@ -7,7 +7,7 @@ type Section = { title: string; text?: string; items?: [string, string][]; after
 // Si cambian los datos que se guardan, los proveedores o el plazo, actualizar los dos idiomas y la fecha.
 const es: { title: string; updated: string; sections: Section[] } = {
   title: "Privacidad y cookies",
-  updated: "Última actualización: 22 de diciembre de 2026",
+  updated: "Última actualización: 25 de diciembre de 2026",
   sections: [
     { title: "Quién es el responsable", text: `KOSUSHI GROUP SL, NIF B09856667. Domicilio social: Calle Ruzafa 55, 46006 València. Restaurante KARUMA SUSHI & GRILL: Calle Roger de Llòria 2, 46002 València. Contacto: ${EMAIL}.` },
     { title: "Qué datos usamos y para qué", items: [
@@ -18,7 +18,7 @@ const es: { title: string; updated: string; sections: Section[] } = {
       ["Origen de la visita", "solo si aceptas las cookies, guardamos con tu reserva el canal o anuncio por el que llegaste. Base legal: tu consentimiento."],
     ] },
     { title: "Cuánto tiempo los guardamos", text: "Guardamos los datos de las reservas durante 2 años desde tu última visita o reserva. Después los borramos o los hacemos anónimos, salvo que la ley obligue a conservarlos." },
-    { title: "Quién más los trata", text: "No vendemos tus datos. Usamos proveedores que los tratan por nuestra cuenta: Vercel (web), Supabase (base de datos), Resend y Google (email). Si aceptas las cookies, también Google Analytics y Google Ads. Algunos pueden tratar datos fuera de la Unión Europea, con las garantías previstas en la normativa europea." },
+    { title: "Quién más los trata", text: "No vendemos tus datos. Usamos proveedores que los tratan por nuestra cuenta: Vercel (web), Supabase (base de datos), Resend y Google (email), y OpenAI (convierte en texto y ayuda a entender las indicaciones de voz que da nuestro personal para gestionar las mesas; pueden incluir tu nombre, la hora y el número de personas). Si aceptas las cookies, también Google Analytics y Google Ads. Algunos pueden tratar datos fuera de la Unión Europea, con las garantías previstas en la normativa europea." },
     { title: "Tus derechos", text: `Puedes pedir acceso, rectificación, supresión, oposición, limitación o portabilidad, y retirar tu consentimiento, escribiendo a ${EMAIL}. También puedes reclamar ante la Agencia Española de Protección de Datos (www.aepd.es).` },
     { title: "Cookies y almacenamiento", items: [
       ["Necesarios", "recuerdan tu idioma y tu decisión sobre las cookies."],
@@ -28,7 +28,7 @@ const es: { title: string; updated: string; sections: Section[] } = {
 };
 const en: typeof es = {
   title: "Privacy and cookies",
-  updated: "Last updated: 22 December 2026",
+  updated: "Last updated: 25 December 2026",
   sections: [
     { title: "Who is responsible", text: `KOSUSHI GROUP SL, tax ID (NIF) B09856667. Registered office: Calle Ruzafa 55, 46006 València, Spain. KARUMA SUSHI & GRILL restaurant: Calle Roger de Llòria 2, 46002 València. Contact: ${EMAIL}.` },
     { title: "What we use and why", items: [
@@ -39,7 +39,7 @@ const en: typeof es = {
       ["Where your visit came from", "only if you accept cookies, we save with your booking the channel or ad that brought you here. Legal basis: your consent."],
     ] },
     { title: "How long we keep it", text: "We keep booking data for 2 years after your last visit or booking. We then delete it or make it anonymous, unless the law requires us to keep it." },
-    { title: "Who else handles it", text: "We do not sell your data. These providers handle it on our behalf: Vercel (website), Supabase (database), Resend and Google (email). If you accept cookies, Google Analytics and Google Ads do too. Some may handle data outside the European Union, with the safeguards required by European law." },
+    { title: "Who else handles it", text: "We do not sell your data. These providers handle it on our behalf: Vercel (website), Supabase (database), Resend and Google (email), and OpenAI (turns our staff’s spoken instructions for managing tables into text and helps interpret them; these may include your name, time and party size). If you accept cookies, Google Analytics and Google Ads do too. Some may handle data outside the European Union, with the safeguards required by European law." },
     { title: "Your rights", text: `You can ask for access, correction, deletion, objection, restriction or portability, and withdraw your consent, by writing to ${EMAIL}. You can also complain to the Spanish Data Protection Agency (www.aepd.es).` },
     { title: "Cookies and storage", items: [
       ["Necessary", "they remember your language and your cookie choice."],

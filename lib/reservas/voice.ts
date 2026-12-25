@@ -1,19 +1,23 @@
-// Órdenes de voz de «Frente» (chino y español). Solo reglas: no sale ningún texto a servicios externos de IA.
+// Órdenes de voz de «Frente» (chino y español). Solo reglas, gratis y al momento. Lo que no entienden pasa a voice-ai.ts.
 // Traduce una frase en UNA acción clara; si hay duda, pregunta; si no está segura de nada, no hace nada.
 import { label, minutes, plan, type Booking } from "@/lib/reservas/dispatch";
 import { isSeated, type FrenteBoard } from "@/lib/reservas/frente";
 
 export type Lang = "zh" | "es";
-export type Command =
+export type Simple =
   | { do: "move" | "seat"; r: Booking; ids: number[]; /** Ya confirmado aunque falten plazas. */ sure?: boolean }
   | { do: "finish"; r: Booking }
-  | { do: "noshow"; r: Booking }
+  | { do: "noshow"; r: Booking };
+export type Command = Simple
+  | { do: "steps"; list: Simple[]; sure?: boolean }
   | { do: "walkin"; n: number; ids: number[] }
   | { do: "walkin-form"; n: number }
   | { do: "booking"; text: string };
 export type Heard = Command
   | { do: "ask"; q: string; options: { text: string; then: Command }[] }
-  | { do: "none"; why: string };
+  | { do: "answer"; text: string }
+  /** `ai`: vale la pena preguntar a la IA. "confirm": y además pedir siempre un toque antes de hacer nada. */
+  | { do: "none"; why: string; ai?: "ok" | "confirm" };
 
 const D: Record<string, number> = { 零: 0, 〇: 0, 一: 1, 幺: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
 const ES: Record<string, number> = {
@@ -59,7 +63,7 @@ const T = {
 };
 const MAX_OPTIONS = 5;
 
-const who = (r: Booking, lang: Lang) =>
+export const who = (r: Booking, lang: Lang) =>
   `${r.time.slice(0, 5)} · ${r.name} · ${r.n}${lang === "zh" ? "位" : " pers."}${r.ids.length ? ` · ${label(r.ids)}` : ""}`;
 
 function distance1(a: string, b: string): boolean {
@@ -104,7 +108,8 @@ const saidPeople = (t: string): number | null => {
 };
 
 export function parseVoice(raw: string, board: FrenteBoard, lang: Lang): Heard {
-  const none = (why: string): Heard => ({ do: "none", why });
+  const NO_AI = [T.noTable[lang], T.otherDay[lang]];
+  const none = (why: string): Heard => ({ do: "none", why, ...(NO_AI.includes(why) || !raw.trim() ? {} : { ai: why === T.negative[lang] || why === T.question[lang] ? "confirm" as const : "ok" as const }) });
   const t = normalizeVoice(raw);
   if (!t) return none(T.unknown[lang]);
 

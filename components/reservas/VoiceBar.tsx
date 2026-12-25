@@ -1,9 +1,12 @@
 "use client";
 
-// Micrófono de «Frente»: un toque, una orden. Entiende con reglas propias; el dictado lo hace el navegador.
+// Micrófono de «Frente»: un toque, una orden. Oye con el dictado de pago y, si falla, con el del navegador (gratis).
+// Entiende primero con reglas propias (gratis); solo lo que no entienden pasa a la IA.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Mic, Square } from "lucide-react";
 import { parseVoice, type Command, type Heard, type Lang } from "@/lib/reservas/voice";
+import { aiContext, fromAi, vocabulary, type AiReply } from "@/lib/reservas/voice-ai";
+import { canRecord, record } from "@/lib/reservas/voice-record";
 import type { FrenteBoard } from "@/lib/reservas/frente";
 
 type Rec = {
@@ -18,10 +21,18 @@ const recognizer = (): (new () => Rec) | undefined => {
 
 /** Silencio tras la última palabra que cierra la orden, espera máxima sin oír nada y duración máxima. */
 const SILENCE_MS = 1300, NOTHING_MS = 7000, MAX_MS = 15000, CLOSE_MS = 2500;
+/** Tras un fallo del servicio de pago, cuánto se sigue con el gratuito antes de volver a intentarlo. */
+const FREE_MS = 5 * 60_000;
 const LANG_KEY = "karuma.voz.idioma";
 
 const T = {
   listening: { zh: "请说话…", es: "Te escucho…" },
+  tapToEnd: { zh: "说完可以再点一下", es: "Toca otra vez al terminar" },
+  opening: { zh: "正在打开麦克风…", es: "Abriendo el micrófono…" },
+  writing: { zh: "正在听写…", es: "Escribiendo lo que has dicho…" },
+  thinking: { zh: "正在想…", es: "Pensando…" },
+  switched: { zh: "付费听写暂时用不了，已换成免费的。请再点一次，再说一遍。", es: "El dictado de pago no responde; paso al gratuito. Toca y repítelo." },
+  aiDown: { zh: "（智能理解暂时用不了）", es: "(La IA no responde ahora)" },
   nothing: { zh: "没有听到声音。可以再点一次，或者打字。", es: "No he oído nada. Prueba otra vez o escríbelo." },
   denied: { zh: "麦克风没有权限。请在 Safari 设置里允许，或者用键盘听写。", es: "El micrófono no tiene permiso. Actívalo en Safari o usa el dictado del teclado." },
   failed: { zh: "语音识别没成功。请再试一次，或者打字。", es: "El dictado ha fallado. Prueba otra vez o escríbelo." },
@@ -42,6 +53,8 @@ export function VoiceBar({ board, off, note, onCommand, onClear }: {
   const [listening, setListening] = useState(false);
   const [text, setText] = useState("");
   const [msg, setMsg] = useState("");
+  const [work, setWork] = useState("");
+  const [answer, setAnswer] = useState("");
   const [ask, setAsk] = useState<Extract<Heard, { do: "ask" }> | null>(null);
   const [open, setOpen] = useState(false);
   const cancel = useRef<(() => void) | null>(null);
@@ -49,34 +62,95 @@ export function VoiceBar({ board, off, note, onCommand, onClear }: {
   // La orden se interpreta con el tablero del momento en que se termina de hablar, no con el de antes.
   const live = useRef({ board, off, onCommand });
   live.current = { board, off, onCommand };
+  const turn = useRef(0);
+  const freeUntil = useRef(0);
 
   useEffect(() => { try { if (localStorage.getItem(LANG_KEY) === "es") setLang("es"); } catch { /* sin almacenamiento */ } }, []);
-  useEffect(() => () => cancel.current?.(), []);
+  useEffect(() => () => { turn.current++; cancel.current?.(); }, []);
   useEffect(() => {
-    const hide = () => { if (document.hidden) { cancel.current?.(); setListening(false); } };
+    const hide = () => { if (document.hidden) { turn.current++; cancel.current?.(); setListening(false); setWork(""); } };
     document.addEventListener("visibilitychange", hide);
     return () => document.removeEventListener("visibilitychange", hide);
   }, []);
 
   const show = useCallback((h: Heard | void) => {
-    setAsk(null); setMsg("");
+    setAsk(null); setMsg(""); setAnswer("");
     if (!h) { setOpen(false); return; }
     setOpen(true);
     if (h.do === "ask") setAsk(h);
     else if (h.do === "none") setMsg(h.why);
+    else if (h.do === "answer") setAnswer(h.text);
   }, []);
   const execute = (c: Command) => {
     if (live.current.off) { show({ do: "none", why: lang === "zh" ? "系统正忙或没有网络，什么都没改。请再说一次。" : "Sin conexión u ocupado. No se ha cambiado nada; repítelo." }); return; }
     show(live.current.onCommand(c, lang));
   };
-  const understand = (said: string) => {
+  const settle = (h: Heard) => { if (h.do === "ask" || h.do === "none" || h.do === "answer") show(h); else execute(h); };
+  const understand = async (said: string) => {
+    const mine = ++turn.current;
     const h = parseVoice(said, live.current.board, lang);
-    if (h.do === "ask" || h.do === "none") show(h); else execute(h);
+    if (h.do !== "none" || !h.ai) { settle(h); return; }
+    const { context, refs } = aiContext(live.current.board);
+    setMsg(""); setAnswer(""); setAsk(null); setOpen(true); setWork(T.thinking[lang]);
+    try {
+      const res = await fetch("/api/reservas/voz/entender", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ texto: said, contexto: context }), signal: AbortSignal.timeout(12000) });
+      if (!res.ok) throw new Error(String(res.status));
+      const { propuesta } = (await res.json()) as { propuesta: AiReply };
+      if (mine !== turn.current) return;
+      setWork("");
+      settle(fromAi(propuesta, refs, live.current.board, said, lang, h.ai === "confirm"));
+    } catch {
+      if (mine !== turn.current) return;
+      setWork(""); show({ do: "none", why: `${h.why} ${T.aiDown[lang]}` });
+    }
   };
+  const denied = (e: unknown) => ["NotAllowedError", "SecurityError"].includes((e as Error)?.name);
+
+  /** Dictado de pago: graba, lo manda y espera el texto. */
+  async function listenPaid() {
+    const mine = ++turn.current;
+    const alive = () => mine === turn.current;
+    setListening(true); setWork(T.opening[lang]);
+    let rec;
+    try { rec = await record(); }
+    catch (e) {
+      if (!alive()) return;
+      setListening(false); setWork("");
+      if (denied(e)) setMsg(T.denied[lang]);
+      else { freeUntil.current = Date.now() + FREE_MS; setMsg(T.switched[lang]); }
+      return;
+    }
+    if (!alive()) { rec.cancel(); return; }
+    setWork("");
+    cancel.current = () => { cancel.current = finishNow.current = null; rec.cancel(); };
+    finishNow.current = rec.stop;
+    const audio = await rec.done;
+    if (!alive()) return;
+    cancel.current = finishNow.current = null;
+    setListening(false);
+    if (!audio) { setMsg(T.nothing[lang]); return; }
+    setWork(T.writing[lang]);
+    try {
+      const form = new FormData();
+      form.append("audio", audio); form.append("palabras", JSON.stringify(vocabulary(live.current.board)));
+      const res = await fetch("/api/reservas/voz/oir", { method: "POST", body: form, signal: AbortSignal.timeout(12000) });
+      if (!res.ok) throw new Error(String(res.status));
+      const { texto } = (await res.json()) as { texto: string };
+      if (!alive()) return;
+      setWork("");
+      if (!texto) { setMsg(T.nothing[lang]); return; }
+      setText(texto); void understand(texto);
+    } catch {
+      if (!alive()) return;
+      freeUntil.current = Date.now() + FREE_MS; setWork(""); setMsg(T.switched[lang]);
+    }
+  }
 
   function listen() {
     cancel.current?.(); onClear();
-    setOpen(true); setAsk(null); setText(""); setMsg("");
+    setOpen(true); setAsk(null); setText(""); setMsg(""); setAnswer(""); setWork("");
+    if (canRecord() && Date.now() > freeUntil.current) { void listenPaid(); return; }
+    turn.current++;
     const API = recognizer();
     if (!API) { setMsg(T.missing[lang]); return; }
     let heard = "", over = false, closing = false;
@@ -89,7 +163,7 @@ export function VoiceBar({ board, off, note, onCommand, onClear }: {
       setListening(false);
       try { rec.abort(); } catch { /* ya parado */ }
       if (problem) setMsg(problem);
-      else if (heard) understand(heard);
+      else if (heard) void understand(heard);
       else setMsg(T.nothing[lang]);
     };
     const stop = () => {
@@ -118,8 +192,8 @@ export function VoiceBar({ board, off, note, onCommand, onClear }: {
     setListening(true);
     try { rec.start(); } catch { end(T.failed[lang]); }
   }
-  const choose = (l: Lang) => { cancel.current?.(); setListening(false); setMsg(""); setAsk(null); setLang(l); try { localStorage.setItem(LANG_KEY, l); } catch { /* sin almacenamiento */ } };
-  const close = () => { cancel.current?.(); setListening(false); setOpen(false); setAsk(null); setMsg(""); onClear(); };
+  const choose = (l: Lang) => { turn.current++; cancel.current?.(); setListening(false); setWork(""); setAnswer(""); setMsg(""); setAsk(null); setLang(l); try { localStorage.setItem(LANG_KEY, l); } catch { /* sin almacenamiento */ } };
+  const close = () => { turn.current++; cancel.current?.(); setListening(false); setWork(""); setAnswer(""); setOpen(false); setAsk(null); setMsg(""); onClear(); };
 
   const btn = "min-h-12 rounded-xl px-4 text-base font-bold active:scale-95 disabled:opacity-40";
   return <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex flex-col items-end gap-2 p-3 sm:p-5" lang={lang === "zh" ? "zh-CN" : "es"}>
@@ -130,14 +204,16 @@ export function VoiceBar({ board, off, note, onCommand, onClear }: {
     </div>}
     {open && <section aria-label="Voz" className="pointer-events-auto max-h-[70vh] w-full max-w-md overflow-auto rounded-2xl border border-stone-300 bg-white p-4 text-stone-900 shadow-lg">
       <div aria-live="polite">
-        {listening && <p className="text-lg font-bold">{text || T.listening[lang]}</p>}
+        {listening && !work && <><p className="text-lg font-bold">{text || T.listening[lang]}</p><p className="text-sm text-stone-600">{T.tapToEnd[lang]}</p></>}
+        {work && <p className="text-lg font-bold">{work}</p>}
         {!listening && text && <p className="mb-1 text-sm text-stone-600">« {text} »</p>}
         {msg && <p className="font-semibold">{msg}</p>}
+        {answer && <p className="whitespace-pre-line text-lg font-bold">{answer}</p>}
         {ask && <p className="text-lg font-black">{ask.q}</p>}
       </div>
       {ask && <div className="mt-2 grid gap-2">{ask.options.map((o) => <button key={o.text} disabled={off} className={`${btn} border border-stone-300 bg-white text-left`} onClick={() => execute(o.then)}>{o.text}</button>)}</div>}
-      {!ask && <p className="mt-2 text-sm text-stone-600">{T.examples[lang]}</p>}
-      {!listening && !ask && <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); onClear(); understand(text); }}>
+      {!ask && !answer && !work && <p className="mt-2 text-sm text-stone-600">{T.examples[lang]}</p>}
+      {!listening && !ask && !work && <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); onClear(); void understand(text); }}>
         <input value={text} onChange={(e) => setText(e.target.value)} maxLength={300} aria-label={T.type[lang]} placeholder={T.type[lang]} className="min-h-12 min-w-0 flex-1 rounded-xl border border-stone-300 px-3 text-base" />
         <button className={`${btn} bg-stone-900 text-white`} disabled={off || !text.trim()}>{T.ok[lang]}</button>
       </form>}

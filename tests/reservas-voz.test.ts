@@ -5,7 +5,7 @@ import { parseVoice, tooSmall, type Heard, type Lang } from "../lib/reservas/voi
 import type { FrenteBoard } from "../lib/reservas/frente";
 
 const load = async (api = demoApi()) => { const r = await api.load("cena", ""); assert.ok("board" in r); return r.board; };
-const short = (h: Heard): string => h.do === "ask" ? `ask(${h.options.map((o) => short(o.then)).join("|")})` : h.do === "none" || h.do === "booking" ? h.do
+const short = (h: Heard): string => h.do === "ask" ? `ask(${h.options.map((o) => short(o.then)).join("|")})` : h.do === "none" || h.do === "booking" || h.do === "answer" || h.do === "steps" ? h.do
   : h.do === "walkin-form" ? `form ${h.n}` : h.do === "walkin" ? `walkin ${h.n}` : `${h.do} ${h.r.name}${"ids" in h ? " " + h.ids.join("+") : ""}`;
 
 const cases: [Lang, string, string][] = [
