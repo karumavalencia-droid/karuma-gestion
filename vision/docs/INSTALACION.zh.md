@@ -142,7 +142,7 @@ sudo ./install.sh --aplicar
 | `No se ha cambiado nada` | 什么都没改，服务照常 |
 | `Se ha vuelto a lo anterior. Todas las cámaras tienen imagen` | 已退回原来的状态，画面正常 |
 | `… hay cámaras sin imagen, como antes` | 已退回，但有摄像头没画面，改之前就这样 |
-| `… cámaras que tenían imagen y ya no` | 已退回，但画面没恢复，需要检查 |
+| `… cámaras que tenían imagen y ya no` | 已退回，但原来正常的摄像头没恢复，后面会列出是哪几个，需要检查 |
 | `Tampoco funciona lo anterior` | 服务可能已停，请拍下屏幕发给维护人员 |
 
 过程中出现 `Warning: The unit file … changed on disk` 是正常的，不用管，以最后一行为准。

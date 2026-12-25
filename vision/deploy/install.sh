@@ -39,7 +39,8 @@ orden=$raiz/usr/local/bin/karuma-vision
 credenciales=$etc  # carpeta de la que se lee la contraseña al validar
 ip=                # IP del grabador, o vacío en modo simulado
 codigo=            # último resultado de «karuma-vision status»
-antes=             # ese mismo resultado antes de cambiar nada
+con_imagen=        # cámaras con imagen en ese momento, una por línea
+imagen_antes=      # las que tenían imagen antes de cambiar nada
 
 aviso() { echo "$*" >&2; }
 error() { aviso "$*"; exit 1; }
@@ -76,7 +77,16 @@ filtrar_red() {  # filtrar_red <IP o vacío>
 
 medir() {  # deja en «codigo»: 0 todo bien, 3 sano con cámaras sin imagen, otro = mal
   codigo=0
-  vision "$app" status "$aplicada" >/dev/null 2>&1 || codigo=$?
+  con_imagen="$(vision "$app" imagenes "$aplicada" 2>/dev/null)" || codigo=$?
+}
+
+# Cámaras que tenían imagen antes y ahora no. Se comparan una a una: el código es
+# el mismo con dos de tres que con ninguna, y también podrían ser otras dos.
+perdidas() {
+  local c
+  for c in $imagen_antes; do
+    grep -qxF -- "$c" <<< "$con_imagen" || printf '%s ' "$c"
+  done
 }
 
 arrancar() {
@@ -95,9 +105,9 @@ arrancar() {
     sleep 5
     medir
     [[ $codigo -eq 0 ]] && break
-    # Las cámaras entran de una en una y tardan. Si antes había imagen, se
-    # espera el doble a que vuelva; si no, puede que nunca la haya.
-    [[ $codigo -eq 3 && $antes != 0 && $intento -ge 9 ]] && break
+    # Las cámaras entran de una en una y tardan. Se espera el doble si falta
+    # alguna que antes tenía imagen; las demás puede que nunca la tengan.
+    [[ $codigo -eq 3 && $intento -ge 9 && -z "$(perdidas)" ]] && break
   done
   [[ $codigo -eq 0 || $codigo -eq 3 ]] || return 1
   systemctl is-active --quiet karuma-vision || return 1
@@ -116,7 +126,7 @@ preparar() {  # preparar <carpeta del código>
 guardar_respaldo() {
   local f
   medir
-  antes=$codigo
+  imagen_antes=$con_imagen
   rm -rf "$respaldo" || return 1
   install -d -m 700 "$respaldo" || return 1
   for f in "$unidad" "$red" "$aplicada" "$clave_fija" "$bloqueo"; do
@@ -205,10 +215,12 @@ fallo() {
     trap - EXIT  # se conservan las copias
     grave "Tampoco funciona lo anterior. El servicio puede estar parado. Copia en $respaldo."
   fi
-  if [[ $codigo -eq 0 ]]; then
+  local faltan
+  faltan="$(perdidas)"
+  if [[ -n $faltan ]]; then
+    grave "Se ha vuelto a lo anterior, pero hay cámaras que tenían imagen y ya no: $faltan"
+  elif [[ $codigo -eq 0 ]]; then
     error "Se ha vuelto a lo anterior. Todas las cámaras tienen imagen."
-  elif [[ $antes == 0 ]]; then
-    grave "Se ha vuelto a lo anterior, pero hay cámaras que tenían imagen y ya no: karuma-vision status"
   fi
   error "Se ha vuelto a lo anterior. El servicio funciona, pero hay cámaras sin imagen, como antes."
 }

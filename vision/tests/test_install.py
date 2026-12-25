@@ -112,11 +112,12 @@ class Instalador(unittest.TestCase):
                  "KARUMA_VISION_RAIZ": str(self.raiz), "FALLAR": "", "FALLAR_DESTINO": "",
                  **entorno})
 
-    def configurar(self, ip=None, puerto=9, usuario="v"):
+    def configurar(self, ip=None, puerto=9, usuario="v", canales=(2,)):
         texto = f"[servicio]\npuerto = {self.puerto}\n"
         if ip:  # nadie escucha en ese puerto: cámaras caídas, servicio sano
             texto += (f'[grabador]\nhost = "{ip}"\npuerto = {puerto}\nusuario = "{usuario}"\n'
-                      '[[camara]]\nid = "a"\ntipo = "rtsp"\ncanal = 2\n')
+                      + "".join(f'[[camara]]\nid = "cam{n}"\ntipo = "rtsp"\ncanal = {n}\n'
+                                for n in canales))
         else:
             texto += '[[camara]]\nid = "a"\ntipo = "simulada"\n'
         (self.etc / "config.toml").write_text(texto)
@@ -148,13 +149,16 @@ class Instalador(unittest.TestCase):
         self.cambiar("karuma_vision/__init__.py", version, '__version__ = "9.9.9"')
         self.cambiar("deploy/karuma-vision.service", "[Unit]", "# version 9.9.9\n[Unit]")
 
-    def version_activa(self):
+    def consultar(self):
         with socket.create_connection(("127.0.0.1", self.puerto), timeout=5) as s:
             s.sendall(b"GET /status HTTP/1.0\r\n\r\n")
             datos = b""
             while trozo := s.recv(65536):
                 datos += trozo
-        return json.loads(datos.split(b"\r\n\r\n", 1)[1])["version"]
+        return json.loads(datos.split(b"\r\n\r\n", 1)[1])
+
+    def version_activa(self):
+        return self.consultar()["version"]
 
     def comprobar_anterior_intacta(self):
         self.assertEqual(self.instalado(), self.antes)
@@ -210,9 +214,9 @@ class Instalador(unittest.TestCase):
     def test_version_nueva_defectuosa_vuelve_atras(self):
         self.instalar_anterior()
         casos = {
-            "«status» termina con un error de Python (código 1)": (
-                "karuma_vision/__main__.py", "    print(f\"KARUMA Vision {e['version']}",
-                "    raise RuntimeError\n    print(f\"KARUMA Vision {e['version']}"),
+            "la consulta de estado termina con un error de Python (código 1)": (
+                "karuma_vision/__main__.py", "    codigo = SERVICIO_MAL",
+                "    raise RuntimeError\n    codigo = SERVICIO_MAL"),
             "servicio en marcha pero no sano": (
                 "karuma_vision/servicio.py", "sano = all(", "sano = not all("),
             "no llega a arrancar": (
@@ -301,16 +305,52 @@ class Instalador(unittest.TestCase):
                 self.assertEqual(self.estado(), 0)
                 self.comprobar_anterior_intacta()
 
+    def test_vuelta_atras_con_solo_algunas_camaras(self):
+        """2 de 3 con imagen antes: el código de estado es 3 tanto con 2 como con 0."""
+        casos = {
+            "vuelven las mismas": ({8}, 1, "sin imagen, como antes", ()),
+            "no vuelve ninguna": ({2, 4, 8}, 2, "tenían imagen y ya no", ("cam2", "cam4")),
+            "vuelven dos, pero no las mismas": ({4}, 2, "tenían imagen y ya no", ("cam4",)),
+        }
+        g = GrabadorFalso(clave="clave").encender()
+        self.addCleanup(g.cerrar)
+        g.canales_caidos = {8}
+        self.configurar("127.0.0.1", g.puerto, "vision", canales=(2, 4, 8))
+        self.assertEqual(self.guion(ESPERA="1").returncode, 0)
+        for nombre, (caidos, codigo, mensaje, perdidas) in casos.items():
+            with self.subTest(nombre):
+                g.canales_caidos = {8}
+                self.esperar_imagen({"cam2", "cam4"})
+                hilo = self.al_reiniciar(lambda: setattr(g, "canales_caidos", caidos))
+                r = self.guion("--aplicar", FALLAR="restart:1", ESPERA="1.3")
+                hilo.join()
+                self.assertEqual(r.returncode, codigo, r.stdout + r.stderr)
+                ultima = r.stderr.strip().splitlines()[-1]
+                self.assertIn(mensaje, ultima)
+                self.assertEqual(set(re.findall(r"cam\d", ultima)), set(perdidas))
+
+    def al_reiniciar(self, accion):
+        """Hace algo justo cuando el guion intenta reiniciar el servicio."""
+        marca = self.raiz / "systemctl/restart"
+        marca.unlink(missing_ok=True)
+
+        def vigilar():
+            while not marca.exists():
+                time.sleep(0.02)
+            accion()
+        hilo = threading.Thread(target=vigilar, daemon=True)
+        hilo.start()
+        return hilo
+
+    def esperar_imagen(self, camaras):
+        limite = time.monotonic() + 60
+        while {c["id"] for c in self.consultar()["camaras"] if c["imagen_vigente"]} != camaras:
+            self.assertLess(time.monotonic(), limite, "no llegó la imagen esperada")
+            time.sleep(0.5)
+
     def test_si_la_imagen_no_vuelve_no_se_da_por_recuperado(self):
         g = self.instalar_con_video()
-
-        def apagar_al_fallar():
-            while not (self.raiz / "systemctl/restart").exists():
-                time.sleep(0.02)
-            g.apagar()
-        (self.raiz / "systemctl/restart").unlink(missing_ok=True)
-        hilo = threading.Thread(target=apagar_al_fallar)
-        hilo.start()
+        hilo = self.al_reiniciar(g.apagar)
         r = self.guion("--aplicar", FALLAR="restart:1")
         hilo.join()
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)

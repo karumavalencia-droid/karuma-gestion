@@ -33,6 +33,7 @@ class GrabadorFalso:
         self.clave = clave
         self.puerto = 0
         self.congelado = False
+        self.canales_caidos: set[int] = set()
         self.fallos_clave = 0
         self.rutas: list[str] = []
         self.mantenimientos = 0  # peticiones para mantener viva la sesión
@@ -181,8 +182,12 @@ class GrabadorFalso:
                     extra = [f'WWW-Authenticate: Digest realm="{REALM}", nonce="{NONCE}"']
                 elif metodo == "DESCRIBE":
                     self.rutas.append(re.sub(r"rtsp://[^/]+", "", url))
-                    cuerpo = self._sdp
-                    extra = ["Content-Type: application/sdp", f"Content-Base: {url}/"]
+                    canal = re.search(r"channel=(\d+)", url)
+                    if canal and int(canal.group(1)) in self.canales_caidos:
+                        estado = "404 Not Found"
+                    else:
+                        cuerpo = self._sdp
+                        extra = ["Content-Type: application/sdp", f"Content-Base: {url}/"]
                 elif metodo == "SETUP":
                     extra = ["Transport: RTP/AVP/TCP;unicast;interleaved=0-1",
                              "Session: 1;timeout=4"]

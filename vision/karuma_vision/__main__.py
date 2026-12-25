@@ -1,4 +1,4 @@
-"""karuma-vision run | check | status | red"""
+"""karuma-vision run | check | status | imagenes | red"""
 
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ SALIDA_CONFIG = 78  # EX_CONFIG: systemd no reintenta con este código
 NO_RESPONDE, SIN_CAMARAS, SERVICIO_MAL = 2, 3, 4
 
 
-def _estado(puerto: int) -> int:
+def _estado(puerto: int, solo_imagenes: bool = False) -> int:
     # Sin proxy: la dirección es siempre este mismo equipo.
     abrir = urllib.request.build_opener(urllib.request.ProxyHandler({})).open
     try:
@@ -31,6 +31,10 @@ def _estado(puerto: int) -> int:
     except (urllib.error.URLError, OSError, ValueError):
         print("El servicio no responde.", file=sys.stderr)
         return NO_RESPONDE
+    codigo = SERVICIO_MAL if not e["sano"] else 0 if e["listo"] else SIN_CAMARAS
+    if solo_imagenes:
+        print("\n".join(c["id"] for c in e["camaras"] if c["imagen_vigente"]))
+        return codigo
     print(f"KARUMA Vision {e['version']}: {e['en_linea']}/{len(e['camaras'])} cámaras en línea")
     for c in e["camaras"]:
         hace = c["ultimo_fotograma_hace_s"]
@@ -41,22 +45,21 @@ def _estado(puerto: int) -> int:
     if e["error_bloqueo"]:
         print(f"ATENCIÓN: no se pudo guardar el bloqueo de la cuenta ({e['error_bloqueo']}). "
               "No reiniciar: volvería a probar la contraseña.")
-    if not e["sano"]:
-        return SERVICIO_MAL
-    return 0 if e["listo"] else SIN_CAMARAS
+    return codigo
 
 
 def main() -> int:
     p = argparse.ArgumentParser(prog="karuma-vision")
     p.add_argument("--version", action="version", version=__version__)
-    p.add_argument("orden", choices=["run", "check", "status", "red"],
-                   help="«red» muestra las direcciones que necesita la configuración")
+    p.add_argument("orden", choices=["run", "check", "status", "imagenes", "red"],
+                   help="«imagenes»: cámaras con imagen reciente, con el código de «status»; "
+                        "«red»: IP que necesita la configuración")
     p.add_argument("--config", default=CONFIG)
     p.add_argument("--port", type=int, help="puerto de «status» (por defecto, el configurado)")
     a = p.parse_args()
     try:
-        if a.orden == "status":
-            return _estado(a.port or cargar_puerto(a.config))
+        if a.orden in ("status", "imagenes"):
+            return _estado(a.port or cargar_puerto(a.config), a.orden == "imagenes")
         config = cargar(a.config)
     except ErrorConfig as e:
         print(f"Configuración no válida: {e}", file=sys.stderr)
