@@ -34,7 +34,7 @@ const T = {
   switched: { zh: "付费听写暂时用不了，已换成免费的。请再点一次，再说一遍。", es: "El dictado de pago no responde; paso al gratuito. Toca y repítelo." },
   aiDown: { zh: "（智能理解暂时用不了）", es: "(La IA no responde ahora)" },
   nothing: { zh: "没有听到声音。可以再点一次，或者打字。", es: "No he oído nada. Prueba otra vez o escríbelo." },
-  denied: { zh: "麦克风没有权限。请在 Safari 设置里允许，或者用键盘听写。", es: "El micrófono no tiene permiso. Actívalo en Safari o usa el dictado del teclado." },
+  denied: { zh: "麦克风没有打开。请到手机或 iPad 的“设置”，找到你用的浏览器（Chrome 或 Safari），打开“麦克风”，再刷新这一页。", es: "El micrófono no tiene permiso. En Ajustes, busca tu navegador (Chrome o Safari), activa «Micrófono» y recarga la página." },
   failed: { zh: "语音识别没成功。请再试一次，或者打字。", es: "El dictado ha fallado. Prueba otra vez o escríbelo." },
   missing: { zh: "这个浏览器不支持语音。请点输入框，用键盘上的麦克风。", es: "Este navegador no tiene dictado. Toca el cuadro y usa el micrófono del teclado." },
   examples: { zh: "例如：7桌换到17桌 · 1桌和2桌互换 · 5桌走了 · 9点的到了 · 3桌没来 · 两位散客", es: "Ej.: la 7 a la 17 · intercambia la 1 y la 2 · la 5 se ha ido · ha llegado Pablo · Elena no ha venido · dos sin reserva" },

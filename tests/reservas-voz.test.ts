@@ -32,7 +32,7 @@ const cases: [Lang, string, string][] = [
   // Ante la duda, nada
   ["zh", "5桌走了吗", "none"], ["zh", "不要换7桌到17桌", "none"], ["zh", "5桌还没走", "none"], ["es", "La 5 todavía no se ha ido", "none"], ["zh", "7桌和17桌互换", "move Marcos R. 17"], ["es", "Intercambia mesa uno a mesa dos", "move Lucía P. 2"], ["zh", "7桌和13桌换一下", "swap Marcos R. Familia Gil"],
   ["es", "Intercambia la mesa siete y la trece", "swap Marcos R. Familia Gil"], ["es", "cambia la 7 por la 13", "swap Marcos R. Familia Gil"], ["zh", "14桌跟16桌对调", "swap Clara D. Nuria F."],
-  ["zh", "把7桌换一下到17桌", "move Marcos R. 17"], ["zh", "2桌和4桌互换", "none"], ["zh", "7桌互换", "none"], ["zh", "7和8桌换到17桌", "none"],
+  ["zh", "把7桌换一下到17桌", "move Marcos R. 17"], ["zh", "7号多跟13号多互换一下", "swap Marcos R. Familia Gil"], ["es", "Intercámbiame cada siete y Mesa trece", "swap Marcos R. Familia Gil"], ["zh", "2桌和4桌互换", "none"], ["zh", "7桌互换", "none"], ["zh", "7和8桌换到17桌", "none"],
   ["zh", "5桌走了，7桌换到17桌", "none"], ["zh", "5桌走了9桌也走了", "none"], ["zh", "7桌换到35桌", "none"], ["zh", "17桌走了", "none"], ["zh", "取消Elena", "none"],
   ["zh", "今天天气不错", "none"], ["es", "vamos a cenar", "none"], ["zh", "", "none"], ["zh", "换到17桌", "none"], ["zh", "走了", "none"], ["zh", "7桌", "none"],
   ["es", "¿Se ha ido la 5?", "none"], ["zh", "明天7桌换到17桌", "none"], ["zh", "赵先生到了", "none"], ["zh", "7桌换到17桌18桌", "none"],

@@ -47,7 +47,7 @@ export function normalizeVoice(text: string): string {
     return gap + String((a ? D[a[a.length - 1]] : 1) * 10 + (b ? D[b[0]] : 0));
   });
   t = t.replace(/\b[a-z]+\b/g, (w) => (w in ES ? String(ES[w]) : w));
-  t = t.replace(/(\d)\s*(?:号)?\s*[桌卓捉]子?/g, "$1桌").replace(/(\d)\s*(?:号|台)(?!码)/g, "$1桌");
+  t = t.replace(/(\d)\s*(?:号)?\s*(?:[桌卓捉]子?|多(?![个人位]))/g, "$1桌").replace(/(\d)\s*(?:号|台)(?!码)/g, "$1桌");
   return t.replace(/[，。、；！,;!¡]/g, " ").replace(/\.(?!\d)/g, " ").replace(/\s+/g, " ").trim();
 }
 
