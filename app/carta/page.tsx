@@ -1,5 +1,7 @@
 "use client";
 
+import { AllergyNotice, MenuAllergens } from "@/components/public/MenuAllergens";
+
 import ReservationLanguage from "@/app/reservas/ReservationLanguage";
 import Link from "next/link";
 import { ChevronDown, ArrowRight } from "lucide-react";
@@ -66,6 +68,7 @@ export default function CartaPage() {
                 <>Buffet comida · L–V no festivo <strong className="text-stone-900">19,90 €</strong><br />Buffet noche · lunes a jueves <strong className="text-stone-900">24,90 €</strong><br />Fin de semana · viernes noche, sábado, domingo y festivos <strong className="text-stone-900">26,50 €</strong></>
               )}<br />Menú infantil · <strong className="text-stone-900">12,50 €</strong></div>
           </div>
+          <AllergyNotice />
           <div className="mt-6 grid gap-3 sm:grid-cols-2">
             {CARTA.map((grupo) => {
               const isOpen = abierta === grupo.cat;
@@ -74,7 +77,7 @@ export default function CartaPage() {
                   <span className="font-semibold text-stone-900">{grupo.cat}</span><span className="flex items-center gap-2 text-xs text-stone-400"><span>{grupo.items.length}</span><ChevronDown className={`h-4 w-4 transition-transform ${isOpen ? "rotate-180" : ""}`} /></span>
                 </button>
                 {/* Siempre en el HTML, aunque esté plegado, para que buscadores e IA lean los platos. */}
-                <div hidden={!isOpen} className="border-t border-[#e8e1d2] px-4 pb-3">{grupo.items.map((item) => <div key={item.n} className="border-b border-[#eee8dc] py-3 last:border-0"><div className="font-medium text-stone-900">{item.n}</div>{item.d && <p className="mt-1 text-xs leading-5 text-stone-500">{item.d}</p>}{item.contieneGluten && <p className="mt-1 text-sm font-semibold text-amber-900">Contiene gluten</p>}</div>)}</div>
+                <div hidden={!isOpen} className="border-t border-[#e8e1d2] px-4 pb-3">{grupo.items.map((item) => <div key={item.n} className="border-b border-[#eee8dc] py-3 last:border-0"><div className="font-medium text-stone-900">{item.n}</div>{item.d && <p className="mt-1 text-xs leading-5 text-stone-500">{item.d}</p>}<MenuAllergens info={item} /></div>)}</div>
               </div>;
             })}
           </div>

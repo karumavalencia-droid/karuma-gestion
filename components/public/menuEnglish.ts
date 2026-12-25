@@ -1,3 +1,4 @@
+import { allergenEnglish } from "./MenuAllergens";
 export const menuEnglish: Record<string, string> = {
   "Salmón, arroz de sushi": "Salmon, sushi rice", "Atún, arroz de sushi": "Tuna, sushi rice",
   "Carpaccio de atún en salsa ponzu": "Tuna carpaccio with ponzu",
@@ -28,7 +29,7 @@ export const menuEnglish: Record<string, string> = {
   "Shumai de cerdo": "Pork shumai",
   "Gyoza al vapor": "Steamed gyoza",
   "Gyoza frita": "Fried gyoza",
-  "Contiene gluten": "Contains gluten",
+  ...allergenEnglish,
   "Arroz frito": "Fried rice",
   "Tallarines fritos": "Stir-fried noodles",
   "Champiñón con salsa miso": "Mushrooms with miso sauce",
