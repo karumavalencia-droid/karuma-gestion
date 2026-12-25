@@ -80,3 +80,10 @@ test("intercambio: no pisa a un tercero", async () => {
   assert.equal(blockedBy(b, by("Clara D."), [16], [by("Nuria F.").id]), undefined);
   assert.equal(blockedBy(b, by("Nuria F."), [7], [])?.name, "Andrés L.");
 });
+
+test("intercambio: cuenta desde que se sentaron, no desde la hora reservada", async () => {
+  const b = await load();
+  const late = { ...b, bookings: b.bookings.map((r) => (r.name === "Marcos R." ? { ...r, seated: "2027-01-16T19:30:00.000Z" } : r)) };
+  const marcos = late.bookings.find((r) => r.name === "Marcos R.")!;
+  assert.equal(blockedBy(late, marcos, [16], [])?.name, "Nuria F."); // sentados 20:30 → hasta las 22:00
+});

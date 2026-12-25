@@ -78,6 +78,13 @@ test("detecta voz por encima del ruido, también en una sala ruidosa", () => {
   }
 });
 
+test("hablar seguido no se confunde con ruido", () => {
+  const f = speechDetector();
+  for (let i = 0; i < 10; i++) f(0.003);
+  for (let i = 0; i < 180; i++) assert.equal(f(0.06), true, `paso ${i}`);
+  assert.equal(f(0.003), false);
+});
+
 // ── Servidor, con un OpenAI inventado ──
 let server: Server, cookie = "", got: { url: string; body: string }[] = [], status = 200;
 let oir: (r: NextRequest) => Promise<Response>, entender: typeof oir;

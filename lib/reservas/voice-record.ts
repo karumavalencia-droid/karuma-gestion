@@ -5,14 +5,16 @@ const STEP_MS = 60, SILENCE_MS = 1100, NOTHING_MS = 7000, MAX_MS = 14000;
 
 export const canRecord = () => typeof MediaRecorder !== "undefined" && !!navigator.mediaDevices?.getUserMedia;
 
-/** ¿Hay voz ahora? Compara el volumen con el ruido de fondo de los últimos segundos. */
+/** Volumen medio a partir del cual, aunque no se distinga la voz del fondo, se manda la grabación en vez de tirarla. */
+const LOUD = 0.02;
+
+/** ¿Hay voz ahora? El ruido de fondo son los momentos más callados de toda la grabación: así hablar seguido no cuenta como ruido. */
 export function speechDetector() {
   const levels: number[] = [];
   return (level: number): boolean => {
     levels.push(level);
-    if (levels.length > 50) levels.shift();
-    const floor = [...levels].sort((a, b) => a - b)[Math.floor(levels.length * 0.2)];
-    return level > Math.max(0.012, floor * 2);
+    const floor = [...levels].sort((a, b) => a - b)[Math.floor(levels.length * 0.05)];
+    return level > Math.max(0.012, floor * 2.5);
   };
 }
 
@@ -33,7 +35,7 @@ export async function record(): Promise<Recording> {
     ctx.createMediaStreamSource(stream).connect(meter);
     const data = new Float32Array(meter.fftSize), chunks: Blob[] = [], isSpeech = speechDetector();
     const start = Date.now();
-    let spoken = 0, last = 0, keep = true;
+    let spoken = 0, last = 0, keep = true, total = 0, count = 0;
     let finish!: (b: Blob | null) => void;
     const done = new Promise<Blob | null>((ok) => (finish = ok));
     const end = (useIt: boolean) => { if (rec.state === "inactive") return; keep = useIt; clearInterval(timer); rec.stop(); };
@@ -43,10 +45,12 @@ export async function record(): Promise<Recording> {
     const timer = setInterval(() => {
       meter.getFloatTimeDomainData(data);
       const now = Date.now();
-      if (isSpeech(Math.sqrt(data.reduce((v, x) => v + x * x, 0) / data.length))) { spoken++; last = now; }
+      const level = Math.sqrt(data.reduce((v, x) => v + x * x, 0) / data.length);
+      total += level; count++;
+      if (isSpeech(level)) { spoken++; last = now; }
       const heard = spoken >= 3;
       if (heard && now - last > SILENCE_MS) end(true);
-      else if (!heard && now - start > NOTHING_MS) end(false);
+      else if (!heard && now - start > NOTHING_MS) end(total / count > LOUD);
       else if (now - start > MAX_MS) end(true);
     }, STEP_MS);
     rec.start();
