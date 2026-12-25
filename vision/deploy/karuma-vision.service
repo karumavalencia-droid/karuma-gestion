@@ -19,13 +19,18 @@ RestartPreventExitStatus=78
 WatchdogSec=60
 TimeoutStopSec=30
 
-# Solo red local: aunque hubiera un error en el código, las imágenes no pueden
-# salir a internet.
+# Solo este equipo. Con cámaras reales, install.sh añade únicamente la IP del
+# grabador (karuma-vision.service.d/red.conf). Ni internet, ni el TPV, ni el resto
+# de la red local son accesibles aunque hubiera un error en el código.
 IPAddressDeny=any
-IPAddressAllow=localhost 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16
+IPAddressAllow=localhost
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
 
-# Sin escritura en disco, volcados de memoria ni privilegios.
+# Aquí solo se guarda el bloqueo por contraseña rechazada; nunca imágenes.
+StateDirectory=karuma-vision
+StateDirectoryMode=0700
+
+# Sin más escritura en disco, volcados de memoria ni privilegios.
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
@@ -48,6 +53,8 @@ SystemCallFilter=@system-service
 UMask=0077
 
 MemoryMax=2G
+# Como mucho cuatro de los 16 hilos del i5-13500H.
+CPUQuota=400%
 TasksMax=256
 
 [Install]

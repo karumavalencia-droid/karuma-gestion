@@ -58,7 +58,18 @@ karuma-vision status
 3. 再运行 `karuma-vision status`，应该还是 3/3。
 
 - [ ] 3 路模拟画面全部在线
+- [ ] 网络隔离有效（见下）
 - [ ] 断电后主机自己开机，服务自己恢复
+
+**网络隔离测试。** KARUMA Vision 只允许访问录像机，不能访问收银电脑、路由器和外网。用路由器来验证：
+
+```bash
+sudo ./install.sh --probar-red
+```
+
+应显示 `BIEN: el filtro funciona`（隔离有效）。如果显示 `NO CONCLUYENTE`，说明路由器本身不回应，换一个店内设备的 IP 再试，例如打印机：`sudo ./install.sh --probar-red 192.168.1.50`。如果显示 `MAL`，先不要接摄像头。
+
+**稳定性测试。** 让模拟画面连续运行 24–48 小时，再运行 `karuma-vision status`，应仍是 3/3，重试次数（reintentos）为 0。
 
 ## 5. 接入真实摄像头（现在先不要做）
 
@@ -81,19 +92,21 @@ karuma-vision status
 
    只需要改 `host`（录像机 IP）和 `usuario`（账号名）。
 
-4. 输入录像机密码。输入时屏幕不显示，密码只存在这台主机上：
+4. 输入录像机密码。输入时屏幕不显示，密码只存在这台主机上。这一步会同时检查配置，并把网络放行到这台录像机：
 
    ```bash
    sudo ./install.sh --password
    ```
 
-5. 运行 `karuma-vision status` 检查。
+5. 运行 `karuma-vision status` 检查，再做一次第 4 节的网络隔离测试。
+
+以后每次改了配置，都要运行 `sudo ./install.sh --aplicar` 才会生效。
 
 想退回模拟画面：
 
 ```bash
 sudo cp config.simulada.toml /etc/karuma-vision/config.toml
-sudo systemctl restart karuma-vision
+sudo ./install.sh --aplicar
 ```
 
 ## 6. 出问题时
@@ -102,11 +115,11 @@ sudo systemctl restart karuma-vision
 |---|---|---|
 | `en_linea` | 正常 | — |
 | `conectando` | 正在连接 | 等半分钟 |
-| `reintentando` | 连不上，正在自动重试 | 检查录像机电源、网线和 IP |
+| `reintentando` | 连不上，正在自动重试 | 检查录像机电源、网线和 IP；刚改过 IP 的话运行 `--aplicar` |
 | `clave_rechazada` | 账号或密码不对 | 重新执行第 5 节第 4 步 |
 | `El servicio no responde` | 服务没有运行 | 看下面的日志 |
 
-密码错误时，程序会停 30 分钟再试，防止录像机锁住账号。重新输入密码后会马上重试。
+密码错误时，程序会停 30 分钟再试，防止录像机锁住账号。**重启主机也不会提前解除**，重新输入密码才会马上重试。
 
 查看日志：
 
@@ -118,8 +131,10 @@ journalctl -u karuma-vision -n 50
 
 ```bash
 sudo systemctl restart karuma-vision     # 重启服务
-sudo ./install.sh                        # 更新到新版本（保留配置和密码）
+sudo ./install.sh                        # 更新；新版本启动失败会自动退回旧版本
 sudo ./install.sh --uninstall            # 卸载（保留配置和密码）
 ```
+
+店员日常操作请看 [OPERACION.md](OPERACION.md)（西班牙语和中文）。
 
 停掉或卸载这个服务，不影响预约、收银和录像机本身的录像。

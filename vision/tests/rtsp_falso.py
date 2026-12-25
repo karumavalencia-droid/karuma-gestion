@@ -26,7 +26,9 @@ def _md5(texto: str) -> str:
 
 
 class GrabadorFalso:
-    def __init__(self, usuario: str = "vision", clave: str = "clave"):
+    def __init__(self, usuario: str = "vision", clave: str = "clave",
+                 direccion: str = "127.0.0.1"):
+        self.direccion = direccion
         self.usuario = usuario
         self.clave = clave
         self.puerto = 0
@@ -74,7 +76,7 @@ class GrabadorFalso:
     def encender(self) -> "GrabadorFalso":
         oyente = socket.socket()
         oyente.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        oyente.bind(("127.0.0.1", self.puerto))
+        oyente.bind((self.direccion, self.puerto))
         oyente.listen()
         self.puerto = oyente.getsockname()[1]
         self._oyente = oyente

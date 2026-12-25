@@ -8,10 +8,12 @@ import signal
 import socket
 import threading
 import time
+from pathlib import Path
 
 from . import __version__
-from .captura import EN_LINEA, HiloCamara, PuertaGrabador
+from .captura import EN_LINEA, HiloCamara
 from .config import Config
+from .puerta import PuertaGrabador
 from .salud import ServidorSalud
 
 log = logging.getLogger("karuma_vision")
@@ -31,11 +33,13 @@ def avisar_systemd(mensaje: str) -> None:
 
 
 class ServicioVision:
-    def __init__(self, config: Config):
+    def __init__(self, config: Config, carpeta_estado: Path | None = None):
         self.config = config
-        del_grabador = PuertaGrabador()
+        espera = config.reconexion.clave_rechazada_segundos
+        del_grabador = PuertaGrabador(
+            espera, config.grabador, carpeta_estado and carpeta_estado / "bloqueo.json")
         self.camaras = [
-            HiloCamara(c, config, del_grabador if c.tipo == "rtsp" else PuertaGrabador())
+            HiloCamara(c, config, del_grabador if c.tipo == "rtsp" else PuertaGrabador(espera))
             for c in config.camaras]
         self._inicio = time.monotonic()
         self._parar = threading.Event()
@@ -44,19 +48,32 @@ class ServicioVision:
     def estado(self) -> dict:
         camaras = [c.resumen() for c in self.camaras]
         en_linea = sum(c["estado"] == EN_LINEA for c in camaras)
+        vigentes = sum(c["imagen_vigente"] for c in camaras)
+        sano = all(c.vivo() for c in self.camaras)
         return {
             "version": __version__,
             "activo_desde_hace_s": round(time.monotonic() - self._inicio),
-            "sano": all(c.vivo() for c in self.camaras),
-            "listo": en_linea == len(camaras),
+            "sano": sano,
+            "listo": sano and vigentes == len(camaras),
             "en_linea": en_linea,
+            "imagen_vigente": vigentes,
             "camaras": camaras,
         }
+
+    def aviso(self) -> str:
+        """Mensaje periódico para systemd.
+
+        Sin WATCHDOG=1 systemd reinicia el servicio. Una cámara caída no lo
+        impide: reiniciar no la arregla.
+        """
+        e = self.estado()
+        texto = f"STATUS={e['en_linea']}/{len(e['camaras'])} cámaras en línea"
+        return texto + ("\nWATCHDOG=1" if e["sano"] and self.http.responde() else "")
 
     def iniciar(self) -> None:
         for c in self.camaras:
             c.start()
-        threading.Thread(target=self.http.serve_forever, name="http", daemon=True).start()
+        self.http.iniciar()
         log.info("KARUMA Vision %s: %d cámara(s), estado en http://127.0.0.1:%d/status",
                  __version__, len(self.camaras), self.http.server_port)
 
@@ -76,16 +93,12 @@ class ServicioVision:
         cada = self.config.servicio.resumen_minutos * 60
         proximo = time.monotonic() + cada
         while not self._parar.wait(5):
-            e = self.estado()
-            # Sin este aviso systemd reinicia el servicio. Una cámara caída no
-            # cuenta: reiniciar no la arregla.
-            aviso = f"STATUS={e['en_linea']}/{len(e['camaras'])} cámaras en línea"
-            avisar_systemd(aviso + ("\nWATCHDOG=1" if e["sano"] else ""))
+            avisar_systemd(self.aviso())
             if time.monotonic() >= proximo:
                 proximo += cada
                 log.info("resumen: %s", "; ".join(
                     f"{c['id']} {c['estado']} fotogramas={c['fotogramas']} "
-                    f"reintentos={c['reintentos']}" for c in e["camaras"]))
+                    f"reintentos={c['reintentos']}" for c in self.estado()["camaras"]))
         avisar_systemd("STOPPING=1")
         log.info("deteniendo")
         self.detener()

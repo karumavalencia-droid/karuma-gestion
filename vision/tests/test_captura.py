@@ -2,15 +2,19 @@
 
 import json
 import logging
+import os
 import subprocess
+import tempfile
 import time
 import unittest
 import urllib.error
 import urllib.request
 from pathlib import Path
+from unittest import mock
 
 from karuma_vision.captura import CLAVE_RECHAZADA, EN_LINEA, REINTENTANDO
-from karuma_vision.config import interpretar
+from karuma_vision.config import Grabador, interpretar
+from karuma_vision.puerta import PuertaGrabador
 from karuma_vision.servicio import ServicioVision
 from tests.rtsp_falso import GrabadorFalso
 
@@ -18,10 +22,11 @@ CLAVE = "p@ss:w/o'rd %41ñ"
 
 
 class Base(unittest.TestCase):
-    def arrancar(self, camaras, grabador=None, clave="", **reconexion):
+    def arrancar(self, camaras, grabador=None, clave="", estado=None, captura=None, **reconexion):
         datos = {
             "captura": {"ancho": 320, "alto": 180, "fps": 5.0,
-                        "conexion_segundos": 6, "congelado_segundos": 2},
+                        "conexion_segundos": 6, "vigencia_segundos": 1,
+                        "congelado_segundos": 4, **(captura or {})},
             "reconexion": {"inicial_segundos": 0.2, "maxima_segundos": 1,
                            "estable_segundos": 1, **reconexion},
             "camara": camaras,
@@ -32,7 +37,7 @@ class Base(unittest.TestCase):
         config = interpretar(datos, clave)
         # Puerto 0: el sistema elige uno libre (la configuración no lo permite).
         object.__setattr__(config.servicio, "puerto", 0)
-        s = ServicioVision(config)
+        s = ServicioVision(config, estado)
         s.iniciar()
         self.addCleanup(s.detener)
         return s
@@ -120,10 +125,17 @@ class Rtsp(Base):
         cam = s.camaras[0]
         self.esperar(cam.ultimo_fotograma, que="primera imagen")
         self.g.congelado = True  # la conexión sigue abierta, sin imágenes
-        self.esperar(lambda: cam.resumen()["ultimo_error"] == "flujo congelado",
+        self.esperar(lambda: cam.ultimo_fotograma() is None, 3, "dejar de dar la imagen vieja")
+        self.assertEqual(cam.resumen()["estado"], EN_LINEA, "aún no se ha detectado el corte")
+        self.assertEqual(self.pedir(s, "/readyz")[0], 503)
+        self.assertEqual(self.pedir(s, "/healthz")[0], 200)
+        self.esperar(lambda: cam.resumen()["ultimo_corte"] == "flujo congelado",
                      que="detectar el congelado")
+        self.assertIsNone(cam._ultimo, "sin conexión no se conserva la imagen")
         self.g.congelado = False
         self.esperar(cam.ultimo_fotograma, que="recuperarse")
+        self.assertIsNone(cam.resumen()["error"], "recuperada: ya no hay error actual")
+        self.assertEqual(cam.resumen()["ultimo_corte"], "flujo congelado")
 
     def test_clave_erronea_solo_se_prueba_una_vez(self):
         with self.assertLogs("karuma_vision", logging.INFO) as registro:
@@ -135,6 +147,33 @@ class Rtsp(Base):
         self.assertEqual(self.g.fallos_clave, 1)
         self.assertNotIn("clave-mala", "\n".join(registro.output) + json.dumps(s.estado()))
         self.assertTrue(s.estado()["sano"])
+        self.assertIn("WATCHDOG=1", s.aviso(), "reiniciar no arregla una contraseña")
+
+    def test_reiniciar_no_salta_el_bloqueo(self):
+        with tempfile.TemporaryDirectory() as d:
+            estado = Path(d)
+            for _ in range(3):
+                s = self.arrancar(self.camaras(2), self.g, "clave-mala", estado=estado,
+                                  clave_rechazada_segundos=600)
+                self.esperar(lambda: s.camaras[0].resumen()["estado"] == CLAVE_RECHAZADA)
+                s.detener()
+            self.assertEqual(self.g.fallos_clave, 1)
+            guardado = (estado / "bloqueo.json").read_text()
+            self.assertNotIn("clave-mala", guardado)
+            # Lo que hace «install.sh --password»: borrar el bloqueo.
+            (estado / "bloqueo.json").unlink()
+            s = self.arrancar(self.camaras(2), self.g, CLAVE, estado=estado)
+            self.esperar(s.camaras[0].ultimo_fotograma, que="entrar con la clave buena")
+
+    def test_clave_cambiada_con_la_camara_en_linea(self):
+        s = self.arrancar(self.camaras(2, 4), self.g, CLAVE, clave_rechazada_segundos=600)
+        self.esperar(lambda: s.estado()["listo"], que="dos cámaras en línea")
+        self.g.clave = "otra"
+        self.g.apagar()
+        self.g.encender()
+        self.esperar(lambda: all(c.resumen()["estado"] == CLAVE_RECHAZADA for c in s.camaras),
+                     que="bloqueo de las dos")
+        self.assertEqual(self.g.fallos_clave, 1)
 
     def test_clave_se_vuelve_a_probar_tras_la_espera(self):
         s = self.arrancar(self.camaras(2), self.g, "nueva", clave_rechazada_segundos=2)
@@ -149,6 +188,68 @@ class Rtsp(Base):
             s = self.arrancar(self.camaras(2), self.g, CLAVE)
             self.esperar(lambda: s.camaras[0].resumen()["reintentos"] >= 5)
         self.assertEqual(len(registro.output), 1, registro.output)
+
+
+class RechazoSinSalir(Base):
+    def test_rechazo_seguido_de_silencio(self):
+        """ffmpeg informa del 401 pero no termina: manda el plazo de conexión."""
+        for mensaje in ("method DESCRIBE failed: 401Unauthorized",
+                        "Server returned 403 Forbidden (access denied)"):
+            with self.subTest(mensaje), tempfile.TemporaryDirectory() as d:
+                falso = Path(d) / "ffmpeg"
+                falso.write_text(f"#!/bin/sh\necho '{mensaje}' >&2\nexec sleep 60\n")
+                falso.chmod(0o755)
+                g = mock.Mock(puerto=554)
+                with mock.patch.dict(os.environ, PATH=f"{d}:{os.environ['PATH']}"):
+                    s = self.arrancar([{"id": "a", "tipo": "rtsp", "canal": 2}], g, CLAVE,
+                                      captura={"conexion_segundos": 1})
+                    self.esperar(lambda: s.camaras[0].resumen()["estado"] == CLAVE_RECHAZADA)
+                    s.detener()
+
+
+class Bloqueo(unittest.TestCase):
+    def setUp(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.f = Path(d.name) / "bloqueo.json"
+
+    def puerta(self, usuario="vision"):
+        return PuertaGrabador(600, Grabador("192.168.1.10", usuario), self.f)
+
+    def test_casos(self):
+        self.assertFalse(self.puerta().bloqueada())
+        self.puerta().rechazar()
+        self.assertTrue(self.puerta().bloqueada())
+        self.assertFalse(self.puerta("otro").bloqueada(), "otra cuenta no hereda el bloqueo")
+        datos = json.loads(self.f.read_text())
+        self.f.write_text(json.dumps({**datos, "hasta": time.time() - 1}))
+        self.assertFalse(self.puerta().bloqueada(), "bloqueo caducado")
+        self.f.write_text(json.dumps({**datos, "hasta": time.time() + 1e9}))
+        self.assertLessEqual(self.puerta()._pendiente(), 600, "reloj cambiado")
+        for roto in ("", "[]", json.dumps({"cuenta": datos["cuenta"]})):
+            self.f.write_text(roto)
+            with self.assertLogs("karuma_vision", logging.WARNING):
+                self.assertTrue(self.puerta().bloqueada(), "ante la duda, se protege")
+
+
+class Salud(Base):
+    def setUp(self):
+        self.s = self.arrancar([{"id": "a", "tipo": "simulada"}])
+        self.esperar(lambda: self.s.estado()["listo"])
+
+    def test_todo_bien(self):
+        self.assertIn("WATCHDOG=1", self.s.aviso())
+
+    def test_http_parado(self):
+        self.s.http.shutdown()
+        self.assertTrue(self.s.estado()["sano"], "las cámaras siguen bien")
+        self.assertNotIn("WATCHDOG=1", self.s.aviso())
+
+    def test_hilo_de_camara_atascado(self):
+        with mock.patch.object(self.s.camaras[0], "vivo", return_value=False):
+            self.assertEqual(self.pedir(self.s, "/healthz")[0], 503)
+            self.assertEqual(self.pedir(self.s, "/readyz")[0], 503)
+            self.assertNotIn("WATCHDOG=1", self.s.aviso())
 
 
 class Apagado(Base):

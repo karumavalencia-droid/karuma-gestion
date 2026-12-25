@@ -6,6 +6,8 @@ mediante LoadCredential (ver deploy/karuma-vision.service).
 
 from __future__ import annotations
 
+import ipaddress
+import math
 import os
 import re
 import tomllib
@@ -15,6 +17,11 @@ from pathlib import Path
 
 class ErrorConfig(Exception):
     pass
+
+
+MAX_CAMARAS = 8
+_REDES_LOCALES = [ipaddress.ip_network(r) for r in
+                  ("127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")]
 
 
 @dataclass(frozen=True)
@@ -32,6 +39,8 @@ class Captura:
     conexion_segundos: float = 30
     # Sin fotogramas durante este tiempo, el flujo se da por congelado.
     congelado_segundos: float = 15
+    # Una imagen más vieja que esto no se entrega: la situación es «desconocida».
+    vigencia_segundos: float = 5
 
 
 @dataclass(frozen=True)
@@ -83,6 +92,8 @@ def _construir(clase, datos, seccion: str):
         esperado = permitidos[nombre].type
         if isinstance(valor, bool) or not isinstance(valor, _TIPOS[esperado]):
             raise ErrorConfig(f"[{seccion}] {nombre} debe ser {esperado}")
+        if isinstance(valor, float) and not math.isfinite(valor):
+            raise ErrorConfig(f"[{seccion}] {nombre} debe ser un número finito")
     try:
         return clase(**datos)
     except TypeError as e:
@@ -119,20 +130,27 @@ def interpretar(datos: dict, clave: str = "") -> Config:
     camaras = tuple(_construir(Camara, c, "camara") for c in lista)
 
     _exigir(1024 <= servicio.puerto <= 65535, "[servicio] puerto fuera de rango (1024-65535)")
-    _exigir(servicio.resumen_minutos > 0, "[servicio] resumen_minutos debe ser mayor que 0")
+    _exigir(1 <= servicio.resumen_minutos <= 1440,
+            "[servicio] resumen_minutos fuera de rango (1-1440)")
     _exigir(64 <= captura.ancho <= 1920 and 64 <= captura.alto <= 1080,
             "[captura] tamaño fuera de rango (64x64 a 1920x1080)")
     _exigir(0.1 <= captura.fps <= 10, "[captura] fps fuera de rango (0.1-10)")
-    _exigir(captura.conexion_segundos > 0, "[captura] conexion_segundos debe ser mayor que 0")
-    _exigir(captura.congelado_segundos >= 2 / captura.fps,
-            "[captura] congelado_segundos debe cubrir al menos dos fotogramas")
-    _exigir(0 < reconexion.inicial_segundos <= reconexion.maxima_segundos,
-            "[reconexion] inicial_segundos debe ser mayor que 0 y no superar maxima_segundos")
-    _exigir(reconexion.estable_segundos >= 0 and reconexion.clave_rechazada_segundos > 0,
+    _exigir(0 < captura.conexion_segundos <= 120,
+            "[captura] conexion_segundos fuera de rango (hasta 120)")
+    _exigir(2 / captura.fps <= captura.vigencia_segundos <= captura.congelado_segundos <= 300,
+            "[captura] debe cumplirse: dos fotogramas <= vigencia_segundos <= "
+            "congelado_segundos <= 300")
+    _exigir(0 < reconexion.inicial_segundos <= reconexion.maxima_segundos <= 3600,
+            "[reconexion] debe cumplirse: 0 < inicial_segundos <= maxima_segundos <= 3600")
+    _exigir(0 <= reconexion.estable_segundos <= 3600
+            and 0 < reconexion.clave_rechazada_segundos <= 86400,
             "[reconexion] tiempos no válidos")
 
+    _exigir(len(camaras) <= MAX_CAMARAS, f"demasiadas cámaras (máximo {MAX_CAMARAS})")
     ids = [c.id for c in camaras]
     _exigir(len(ids) == len(set(ids)), "hay identificadores de cámara repetidos")
+    canales = [c.canal for c in camaras if c.tipo == "rtsp"]
+    _exigir(len(canales) == len(set(canales)), "hay canales del grabador repetidos")
     for c in camaras:
         _exigir(re.fullmatch(r"[a-z0-9][a-z0-9-]{0,31}", c.id) is not None,
                 f"identificador de cámara no válido: {c.id!r} (minúsculas, números y guiones)")
@@ -144,8 +162,13 @@ def interpretar(datos: dict, clave: str = "") -> Config:
     if any(c.tipo == "rtsp" for c in camaras):
         _exigir("grabador" in datos, "las cámaras rtsp necesitan la sección [grabador]")
         g = _construir(Grabador, datos["grabador"], "grabador")
-        _exigir(re.fullmatch(r"[A-Za-z0-9.-]+", g.host) is not None,
-                "[grabador] host debe ser solo una IP o un nombre, sin rtsp:// ni usuario")
+        # Una IP fija y privada: con ella se construye el filtro de red.
+        try:
+            ip = ipaddress.IPv4Address(g.host)
+        except ValueError:
+            ip = None
+        _exigir(ip is not None and any(ip in red for red in _REDES_LOCALES),
+                "[grabador] host debe ser la IP local del grabador, por ejemplo 192.168.1.108")
         _exigir(1 <= g.puerto <= 65535, "[grabador] puerto fuera de rango")
         _exigir(bool(g.usuario), "[grabador] falta el usuario")
         _exigir(bool(clave), "falta la contraseña del grabador (sudo ./install.sh --password)")

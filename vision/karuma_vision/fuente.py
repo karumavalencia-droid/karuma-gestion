@@ -8,7 +8,7 @@ real de una simulada.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from urllib.parse import quote
 
 from .config import Camara, Captura, Grabador
@@ -19,7 +19,7 @@ class Orden:
     argumentos: list[str]
     # Se envía por la entrada estándar. Contiene la contraseña: en la línea de
     # órdenes la vería cualquier usuario del equipo con «ps».
-    entrada: bytes = b""
+    entrada: bytes = field(default=b"", repr=False)
 
 
 def _url(camara: Camara, g: Grabador) -> str:
@@ -56,6 +56,6 @@ def ocultar_secretos(texto: str, grabador: Grabador | None) -> str:
     """ffmpeg escribe la URL completa, con contraseña, en sus errores."""
     texto = re.sub(r"(\w+://)\S*@", r"\1***@", texto)
     if grabador and grabador.clave:
-        for secreto in {grabador.clave, quote(grabador.clave, safe="")}:
+        for secreto in (quote(grabador.clave, safe=""), grabador.clave):
             texto = texto.replace(secreto, "***")
     return texto

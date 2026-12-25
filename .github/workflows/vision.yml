@@ -15,12 +15,19 @@ jobs:
   test:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.13"]
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
       - name: Install ffmpeg
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - name: Shellcheck
         run: shellcheck vision/deploy/install.sh
       - name: Tests
         working-directory: vision
-        run: /usr/bin/python3 -m unittest -v
+        run: python -m unittest -v
