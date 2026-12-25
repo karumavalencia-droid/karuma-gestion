@@ -28,7 +28,7 @@ type Sheet =
   | { kind: "pick"; booking: Booking; mode: "seat" | "move" }
   | { kind: "conflict"; booking: Booking; ids: number[]; mode: "seat" | "move"; error?: string };
 
-export function Frente({ api, nav, quick, notice, turno, onExit, floating = false, onList, onChanged, onPredict }: { turno?: "comida" | "cena"; onExit?: () => void; /** Solo el micrófono, flotando sobre el plano de mesas. */ floating?: boolean; onList?: () => void; /** Algo se ha guardado: el plano de debajo debe recargarse. */ onChanged?: () => void; /** Pinta el cambio en el plano al momento, antes de que el servidor conteste. */ onPredict?: (changes: Predicted[]) => void; api: FrenteApi; nav?: ReactNode; quick?: (reload: () => void, say: (t: string) => void, dictated: string, created: (id: string, text: string) => void) => ReactNode; notice?: string }) {
+export function Frente({ api, nav, quick, notice, turno, onExit, floating = false, onList, onChanged, onPredict }: { turno?: "comida" | "cena"; onExit?: () => void; /** Solo el micrófono, flotando sobre el plano de mesas. */ floating?: boolean; onList?: () => void; /** Algo se ha guardado: el plano de debajo debe recargarse. */ onChanged?: () => void; /** Pinta el cambio en el plano al momento, antes de que el servidor conteste. */ onPredict?: (changes: Predicted[]) => void; api: FrenteApi; nav?: ReactNode; quick?: (reload: () => void, say: (t: string) => void, dictated: string, created: (id: string, text: string) => void, taken: () => void) => ReactNode; notice?: string }) {
   const [service, setService] = useState<"comida" | "cena">(turno ?? "cena");
   const [board, setBoard] = useState<FrenteBoard | null>(null);
   const [offline, setOffline] = useState(false);
@@ -246,7 +246,7 @@ export function Frente({ api, nav, quick, notice, turno, onExit, floating = fals
         </header>
         {offline && <p role="alert" className="rounded-xl bg-red-100 px-3 py-2 font-bold text-red-900">Sin conexión. Lo que ves puede no estar al día; los botones vuelven solos al reconectar.</p>}
         {current?.closed && <p className="rounded-xl bg-stone-200 px-3 py-2 font-semibold">Este turno está cerrado.</p>}
-        {showQuick && quick && <section className={`${card} p-3`}>{quick(() => void reload(), say, dictated, created)}</section>}
+        {showQuick && quick && <section className={`${card} p-3`}>{quick(() => void reload(), say, dictated, created, () => setDictated(""))}</section>}
 
         {!turno && <div className="flex rounded-xl border border-stone-300 bg-white p-1 md:hidden" role="group" aria-label="Vista">
           {(["lista", "plano"] as const).map((t) => (
@@ -307,7 +307,7 @@ export function Frente({ api, nav, quick, notice, turno, onExit, floating = fals
     <div className={`tema-fijo-claro text-stone-900 ${floating ? "" : "bg-[#f7f4ed]"}`}>
       {main}
       {floating && offline && <p role="alert" className="fixed inset-x-3 top-3 z-40 rounded-xl bg-red-100 px-3 py-2 font-bold text-red-900 shadow">Sin conexión · 没有网络</p>}
-      {floating && showQuick && quick && <SheetBox onClose={() => setShowQuick(false)}>{quick(() => { setShowQuick(false); void reload(); onChanged?.(); }, say, dictated, created)}</SheetBox>}
+      {floating && showQuick && quick && <SheetBox onClose={() => setShowQuick(false)}>{quick(() => { setShowQuick(false); void reload(); onChanged?.(); }, say, dictated, created, () => setDictated(""))}</SheetBox>}
 
       {sheet && current && view && (
         <SheetBox onClose={() => setSheet(null)}>
