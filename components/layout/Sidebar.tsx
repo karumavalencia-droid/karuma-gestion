@@ -9,6 +9,7 @@ import {
   Calculator,
   CalendarCheck,
   CalendarDays,
+  Cctv,
   ChefHat,
   ChevronDown,
   Crown,
@@ -55,6 +56,7 @@ const ADMIN_ONLY_ROUTES = new Set<ErpNavRoute>([
   "/profit",
   "/finanzas",
   "/documentos",
+  "/vision",
 ]);
 
 // Módulos todavía no utilizados: mantenemos sus páginas disponibles, pero
@@ -81,6 +83,7 @@ const NAV_ICONS: Record<ErpNavRoute, LucideIcon> = {
   "/profit": PieChart,
   "/finanzas": Wallet,
   "/documentos": FolderLock,
+  "/vision": Cctv,
   "/attendance": UserCheck,
   "/staff": Users,
   "/schedule": CalendarDays,

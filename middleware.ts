@@ -34,6 +34,7 @@ const ADMIN_ONLY_PREFIXES = [
   "/profit",
   "/finanzas",
   "/documentos",
+  "/vision",
   // APIs que alimentan solo a esos módulos. /api/sales/daily NO entra: lo usa
   // el dashboard, que la oficina sí ve.
   "/api/ceo",
@@ -44,6 +45,7 @@ const ADMIN_ONLY_PREFIXES = [
   "/api/documentos",
   "/api/finanzas",
   "/api/profit",
+  "/api/vision",
 ];
 
 // Inbox (mensajes y reseñas): gestión, nunca cuentas de empleado.
@@ -94,6 +96,8 @@ export async function middleware(request: NextRequest) {
     (request.method === "POST" && ["/api/club/registro", "/api/play/evento", "/api/play/feedback"].includes(pathname)) ||
     pathname.startsWith("/carta/") ||
     isPublicReservationApiRequest(pathname, request.method) ||
+    // El equipo de las cámaras no tiene sesión: se identifica con su clave.
+    (request.method === "POST" && pathname === "/api/vision/estado") ||
     pathname.startsWith("/api/cron/") ||
     pathname === "/api/stock/import-template" ||
     pathname === "/api/stock/from-invoices"

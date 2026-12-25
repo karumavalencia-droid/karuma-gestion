@@ -20,6 +20,7 @@
     "test:layout": "node --import tsx --test tests/page-title.test.ts tests/tema.test.ts",
     "test:reservas-email": "node --import tsx --test tests/reservas-email-proveedor.test.ts",
     "test:club": "node --import tsx --test tests/club-registro.test.ts tests/play-i18n.test.ts tests/play-metricas.test.ts",
+    "test:vision": "TSX_TSCONFIG_PATH=tests/tsconfig.json node --import tsx --test tests/vision.test.ts",
     "test:reservas-security": "node --import tsx --test tests/reservas-security.test.ts"
   },
   "dependencies": {

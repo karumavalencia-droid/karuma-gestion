@@ -5,7 +5,7 @@ export const ADMIN_SESSION_EMAIL = "admin@karuma.local";
 
 /**
  * Los módulos confidenciales (CEO, AI gerente, Datos, Objetivo 100k, Beneficio,
- * Finanzas, Documentos) se reservan a la sesión de Admin y NO al rol owner: las
+ * Finanzas, Documentos, Cámaras) se reservan a la sesión de Admin y NO al rol owner: las
  * cuentas de oficina entran por OTP con el rol de su ficha, y la única que
  * existe hoy tiene rol owner, así que filtrar por rol no las dejaría fuera.
  *

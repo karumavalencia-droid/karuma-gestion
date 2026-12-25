@@ -4,9 +4,11 @@ Servicio Linux independiente que lee cámaras (RTSP o simuladas), mantiene en
 memoria el último fotograma de cada una y se recupera solo de los cortes. Es la
 base para el análisis de las versiones siguientes; todavía **no analiza nada**.
 
-No comparte código ni datos con la aplicación Next.js, Supabase o RestoSuite.
+El servicio de cámaras no comparte código ni datos con la aplicación Next.js,
+Supabase o RestoSuite. Un proceso aparte envía a la aplicación qué cámaras funcionan.
 
 - Uso diario para el personal: [docs/OPERACION.md](docs/OPERACION.md)
+- Página del propietario: `/vision` en la aplicación (solo sesión de Admin)
 - Instalación en el equipo (en chino): [docs/INSTALACION.zh.md](docs/INSTALACION.zh.md)
 - Requisitos: Ubuntu 24.04, Python ≥ 3.11 y ffmpeg. Sin dependencias de pip.
 
@@ -48,6 +50,22 @@ El análisis futuro debe leer `HiloCamara.ultimo_fotograma()`, que devuelve
 | Contraseña rechazada | 200 | 503 | No |
 | Hilo de cámara atascado | 503 | 503 | Sí |
 | El HTTP no responde | — | — | Sí |
+
+## Aviso al panel del propietario (V0.2)
+
+```
+cámaras → karuma-vision ──/status──> avisar.py ──https──> /api/vision/estado → /vision
+          sin internet               sin red local
+```
+
+- `deploy/avisar.py` se ejecuta cada minuto con otro usuario. No tiene acceso a las
+  imágenes, a la contraseña del grabador ni a la red del restaurante.
+- Solo salen: identificador, estado y si hay imagen de cada cámara, la versión y si el
+  servicio está sano. La API rechaza cualquier campo de más.
+- `deploy/conectar.sh` genera la clave en el equipo. La aplicación solo conoce su
+  huella SHA-256 (`VISION_DEVICE_SHA256`).
+- Requiere la migración `20261225180000_vision_estado.sql`. Sin ella, la página dice
+  que aún no está activado.
 
 ## Decisiones que conviene revisar
 

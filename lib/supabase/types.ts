@@ -834,6 +834,12 @@ export type DbInboxSettings = {
 export type Database = {
   public: {
     Tables: {
+      vision_estado: {
+        Row: { id: number; recibido_at: string; informe: unknown };
+        Insert: { id: number; recibido_at: string; informe: unknown };
+        Update: never;
+        Relationships: [];
+      };
       booking_discovery: {
         Row: { reservation_id: string; channel: string; recorded_at: string };
         Insert: { reservation_id: string; channel: string };
