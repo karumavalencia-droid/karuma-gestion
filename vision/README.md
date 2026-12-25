@@ -16,7 +16,7 @@ No comparte código ni datos con la aplicación Next.js, Supabase o RestoSuite.
 cd vision
 python3 -m karuma_vision run --config deploy/config.simulada.toml
 python3 -m karuma_vision status      # en otra terminal
-python3 -m unittest -v               # ~100 s, incluye un grabador RTSP falso
+python3 -m unittest -v               # ~200 s, incluye un grabador RTSP falso
 ```
 
 ## Cómo funciona
@@ -30,6 +30,9 @@ python3 -m unittest -v               # ~100 s, incluye un grabador RTSP falso
 | `captura.py` | Un hilo por cámara: conexión, cortes, congelados y reintentos |
 | `salud.py` | `/healthz`, `/readyz` y `/status` en `127.0.0.1` |
 | `servicio.py` | Une todo y avisa a systemd (watchdog) |
+
+Códigos de `karuma-vision status`: 0 todo bien, 2 no responde, 3 servicio sano con
+cámaras sin imagen, 4 servicio en mal estado. El 1 es un fallo del propio programa.
 
 El análisis futuro debe leer `HiloCamara.ultimo_fotograma()`, que devuelve
 `None` si no hay una imagen de los últimos `vigencia_segundos` (5 por defecto).
@@ -53,6 +56,10 @@ El análisis futuro debe leer `HiloCamara.ultimo_fotograma()`, que devuelve
   `install.sh --password`.
 - **Privacidad.** Los fotogramas solo están en memoria, ninguna ruta HTTP los
   devuelve y se borran al perder la conexión.
+- **Rechazo de la cuenta.** Se busca en la línea original de ffmpeg (sin las
+  direcciones) y se anota aparte; ocultar secretos o tener muchas líneas no lo borra.
+- **Instalador.** `set -e` no actúa en funciones llamadas desde un `if`, así que cada
+  paso comprueba su resultado. Se guardan juntos código, unidad y filtro de red.
 - **Red.** systemd solo permite el propio equipo y, con cámaras reales, la IP del
   grabador. Si se cambia la IP en `config.toml` sin ejecutar `install.sh --aplicar`,
   la conexión queda bloqueada, no abierta.

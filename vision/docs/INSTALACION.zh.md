@@ -61,13 +61,25 @@ karuma-vision status
 - [ ] 网络隔离有效（见下）
 - [ ] 断电后主机自己开机，服务自己恢复
 
-**网络隔离测试。** KARUMA Vision 只允许访问录像机，不能访问收银电脑、路由器和外网。用路由器来验证：
+**网络隔离测试。** KARUMA Vision 只允许访问录像机，不能访问收银电脑、路由器和外网。
 
 ```bash
 sudo ./install.sh --probar-red
 ```
 
-应显示 `BIEN: el filtro funciona`（隔离有效）。如果显示 `NO CONCLUYENTE`，说明路由器本身不回应，换一个店内设备的 IP 再试，例如打印机：`sudo ./install.sh --probar-red 192.168.1.50`。如果显示 `MAL`，先不要接摄像头。
+它会自动测试路由器和外网，两行都应显示 `BIEN`（已拦住）。再加上收银电脑的 IP 测一次，例如：
+
+```bash
+sudo ./install.sh --probar-red 192.168.1.50
+```
+
+这个测试只是看对方有没有回应，不会登录，也不会改动收银电脑。
+
+| 显示 | 意思 |
+|---|---|
+| `BIEN` | 已拦住，正常 |
+| `NO CONCLUYENTE` | 那台设备本来就不回应，换一台设备的 IP 再试 |
+| `MAL` | 没拦住，先不要接摄像头 |
 
 **稳定性测试。** 让模拟画面连续运行 24–48 小时，再运行 `karuma-vision status`，应仍是 3/3，重试次数（reintentos）为 0。
 
@@ -121,6 +133,14 @@ sudo ./install.sh --aplicar
 
 密码错误时，程序会停 30 分钟再试，防止录像机锁住账号。**重启主机也不会提前解除**，重新输入密码才会马上重试。
 
+如果看到 `ATENCIÓN: no se pudo guardar el bloqueo`，说明硬盘可能满了或有故障，锁定没有保存下来。**先不要重启**，否则会再次尝试错误密码。
+
+`install.sh` 如果没有成功，最后一行会说明结果：
+
+- `Se ha vuelto a la versión anterior y funciona`：已退回旧版本，服务正常
+- `No se ha cambiado nada`：什么都没改，服务正常
+- `Tampoco funciona la versión anterior`：服务已停，需要处理，请拍下屏幕发给维护人员
+
 查看日志：
 
 ```bash
@@ -131,7 +151,7 @@ journalctl -u karuma-vision -n 50
 
 ```bash
 sudo systemctl restart karuma-vision     # 重启服务
-sudo ./install.sh                        # 更新；新版本启动失败会自动退回旧版本
+sudo ./install.sh                        # 更新；失败会自动退回旧版本
 sudo ./install.sh --uninstall            # 卸载（保留配置和密码）
 ```
 

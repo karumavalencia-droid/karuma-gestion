@@ -26,8 +26,11 @@ CLAVE_RECHAZADA = "clave_rechazada"
 DETENIDA = "detenida"
 
 # Formas en que ffmpeg informa de un 401 o 403 del grabador.
-_RECHAZO = re.compile(r"\b40[13]\s*(?:Unauthorized|Forbidden)|(?:returned|failed:)\s*40[13]\b|"
-                      r"authorization failed|access denied", re.I)
+_RECHAZO = re.compile(r"(?:returned|failed:)\s*(40[13])|\b(40[13])\s*(?:Unauthorized|Forbidden)", re.I)
+_MOTIVO_RECHAZO = {
+    401: "el grabador rechazó el usuario o la contraseña",
+    403: "el grabador niega el acceso: cuenta bloqueada o sin permiso para ver",
+}
 
 _PASO = 0.5  # segundos entre latidos mientras se espera
 
@@ -50,6 +53,35 @@ class Fotograma:
     rgb: bytes
 
 
+class SalidaErrores(threading.Thread):
+    """Lee los errores de ffmpeg mientras funciona.
+
+    El rechazo de la contraseña se busca en la línea original: al ocultar
+    secretos, una contraseña como «401» borraría justo lo que se busca. Se
+    anota aparte para que no lo desplacen los mensajes posteriores.
+    """
+
+    def __init__(self, tuberia, grabador):
+        super().__init__(daemon=True)
+        self._tuberia = tuberia
+        self._grabador = grabador
+        self._lineas: deque[str] = deque(maxlen=20)
+        self.rechazo: int | None = None
+        self.start()
+
+    def run(self) -> None:
+        with self._tuberia:
+            for cruda in self._tuberia:
+                linea = cruda.decode("utf-8", "replace").strip()
+                # Sin las direcciones: la contraseña que contienen no es un aviso.
+                if m := _RECHAZO.search(re.sub(r"\w+://\S*", "", linea)):
+                    self.rechazo = int(m.group(1) or m.group(2))
+                self._lineas.append(ocultar_secretos(linea, self._grabador))
+
+    def lineas(self) -> tuple[str, ...]:
+        return tuple(self._lineas)
+
+
 class HiloCamara(threading.Thread):
     def __init__(self, camara: Camara, config: Config, puerta: PuertaGrabador):
         super().__init__(name=f"camara-{camara.id}", daemon=True)
@@ -65,6 +97,7 @@ class HiloCamara(threading.Thread):
         self._ultimo: Fotograma | None = None
         self._instante_ultimo: float | None = None
         self._total = 0
+        self._con_turno = False
         self._reintentos = 0
         self._recientes: deque[float] = deque(maxlen=30)
         self._latido = time.monotonic()
@@ -171,70 +204,69 @@ class HiloCamara(threading.Thread):
                 if not self._puerta.bloqueada():
                     return True
                 self._puerta.turno.release()
-                self._cambiar(CLAVE_RECHAZADA, "el grabador rechazó la contraseña; en espera")
+                self._cambiar(CLAVE_RECHAZADA, f"{self._puerta.motivo}; en espera")
                 self._parar.wait(_PASO)
         return False
 
     def _sesion(self) -> None:
         if not self._tomar_turno():
             return
-        con_turno = True
-        proceso = None
-        errores: deque[str] = deque(maxlen=20)
-        lector = None
+        self._con_turno = True
         try:
             self._cambiar(CONECTANDO, None)
-            orden = crear_orden(self.camara, self._cfg.captura, self._cfg.grabador)
-            try:
-                proceso = subprocess.Popen(
-                    orden.argumentos, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                    stderr=subprocess.PIPE, env={"PATH": os.environ.get("PATH", os.defpath)})
-            except OSError as e:
-                raise ErrorFlujo(f"no se puede ejecutar ffmpeg: {e.strerror}") from None
-            lector = threading.Thread(target=self._leer_errores, args=(proceso.stderr, errores),
-                                      daemon=True)
-            lector.start()
-            try:
-                proceso.stdin.write(orden.entrada)
-                proceso.stdin.close()
-            except BrokenPipeError:
-                pass  # ffmpeg ya terminó; el motivo está en su salida de error
-
-            c = self._cfg.captura
-            inicio = time.monotonic()
-            for rgb in self._fotogramas(proceso, inicio):
-                ahora = time.monotonic()
-                with self._candado:
-                    self._total += 1
-                    self._instante_ultimo = ahora
-                    self._ultimo = Fotograma(self._total, ahora, time.time(), c.ancho, c.alto, rgb)
-                    self._recientes.append(ahora)
-                if con_turno:
-                    self._puerta.turno.release()
-                    con_turno = False
-                    self._cambiar(EN_LINEA, None)
-            if self._parar.is_set():
-                return
-            raise ErrorFlujo(None)
-        except ErrorFlujo as e:
-            # También tras un plazo agotado o un corte a mitad de emisión: el
-            # rechazo de la contraseña puede ser el motivo de fondo.
-            if proceso is None:
-                raise
-            self._terminar(proceso)
-            lector.join(timeout=2)
-            lineas = tuple(errores)  # copia: el lector podría seguir escribiendo
-            if any(_RECHAZO.search(l) for l in lineas):
-                self._puerta.rechazar()
-                raise ErrorClave("el grabador rechazó el usuario o la contraseña") from None
-            raise ErrorFlujo(e.args[0] or self._motivo(lineas)) from None
+            self._conectar()
         finally:
-            if proceso:
-                self._terminar(proceso)
-            if lector:
-                lector.join(timeout=2)
-            if con_turno:
-                self._puerta.turno.release()
+            self._soltar_turno()
+
+    def _soltar_turno(self) -> None:
+        if self._con_turno:
+            self._con_turno = False
+            self._puerta.turno.release()
+
+    def _conectar(self) -> None:
+        orden = crear_orden(self.camara, self._cfg.captura, self._cfg.grabador)
+        try:
+            proceso = subprocess.Popen(
+                orden.argumentos, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE, env={"PATH": os.environ.get("PATH", os.defpath)})
+        except OSError as e:
+            raise ErrorFlujo(f"no se puede ejecutar ffmpeg: {e.strerror}") from None
+        errores = SalidaErrores(proceso.stderr, self._cfg.grabador)
+        motivo = None
+        try:
+            self._recibir(proceso, orden.entrada)
+        except ErrorFlujo as e:
+            motivo = str(e)
+        finally:
+            # Se pasa por aquí en cualquier salida, también al detener el
+            # servicio o con un error inesperado, y todavía con el turno: nadie
+            # prueba la contraseña hasta que el rechazo queda anotado.
+            self._terminar(proceso)
+            errores.join(timeout=2)
+            if errores.rechazo:
+                self._puerta.rechazar(_MOTIVO_RECHAZO[errores.rechazo])
+        if errores.rechazo:
+            raise ErrorClave(_MOTIVO_RECHAZO[errores.rechazo])
+        if not self._parar.is_set():
+            raise ErrorFlujo(motivo or self._motivo(errores.lineas()))
+
+    def _recibir(self, proceso: subprocess.Popen, entrada: bytes) -> None:
+        try:
+            proceso.stdin.write(entrada)
+            proceso.stdin.close()
+        except BrokenPipeError:
+            pass  # ffmpeg ya terminó; el motivo está en su salida de error
+        c = self._cfg.captura
+        for rgb in self._fotogramas(proceso, time.monotonic()):
+            ahora = time.monotonic()
+            with self._candado:
+                self._total += 1
+                self._instante_ultimo = ahora
+                self._ultimo = Fotograma(self._total, ahora, time.time(), c.ancho, c.alto, rgb)
+                self._recientes.append(ahora)
+            if self._con_turno:
+                self._soltar_turno()
+                self._cambiar(EN_LINEA, None)
 
     def _fotogramas(self, proceso: subprocess.Popen, inicio: float):
         """Entrega fotogramas completos; termina si ffmpeg cierra la salida."""
@@ -258,12 +290,6 @@ class HiloCamara(threading.Thread):
                 lleno = 0
                 limite, motivo = time.monotonic() + c.congelado_segundos, "flujo congelado"
 
-    def _leer_errores(self, tuberia, errores: deque[str]) -> None:
-        with tuberia:
-            for linea in tuberia:
-                errores.append(ocultar_secretos(linea.decode("utf-8", "replace").strip(),
-                                                self._cfg.grabador))
-
     @staticmethod
     def _motivo(errores: tuple[str, ...]) -> str:
         for linea in errores:
@@ -276,8 +302,6 @@ class HiloCamara(threading.Thread):
 
     @staticmethod
     def _terminar(proceso: subprocess.Popen) -> None:
-        if proceso.stdout.closed:
-            return  # ya se terminó antes
         proceso.terminate()
         try:
             proceso.wait(timeout=2)

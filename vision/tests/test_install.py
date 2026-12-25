@@ -1,0 +1,259 @@
+"""install.sh con averías provocadas.
+
+Se ejecuta el guion real en una carpeta aparte, con el servicio real detrás. Solo
+se sustituyen las órdenes del sistema (systemctl, useradd, sleep...), y a algunas
+se les hace fallar.
+"""
+
+import json
+import os
+import re
+import shutil
+import signal
+import socket
+import subprocess
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+VISION = Path(__file__).resolve().parents[1]
+
+SYSTEMCTL = r"""#!/bin/bash
+# FALLAR="orden" falla siempre; FALLAR="orden:1" solo la primera vez.
+d=$KARUMA_VISION_RAIZ/systemctl; mkdir -p "$d"
+veces=$(( $(cat "$d/$1" 2>/dev/null || echo 0) + 1 )); echo $veces > "$d/$1"
+[[ $FALLAR == "$1" || $FALLAR == "$1:$veces" ]] && exit 1
+pid=$(cat "$d/pid" 2>/dev/null)
+vivo() { [[ -n $pid ]] && kill -0 "$pid" 2>/dev/null; }
+parar() { vivo && kill "$pid"; while vivo; do /bin/sleep 0.1; done; rm -f "$d/pid"; }
+case $1 in
+  restart)
+    parar
+    STATE_DIRECTORY=$KARUMA_VISION_RAIZ/var/lib/karuma-vision \
+    PYTHONPATH=$KARUMA_VISION_RAIZ/opt/karuma-vision \
+    CREDENTIALS_DIRECTORY=$KARUMA_VISION_RAIZ/etc/karuma-vision \
+      setsid /usr/bin/python3 -P -m karuma_vision run \
+      --config "$KARUMA_VISION_RAIZ/etc/karuma-vision/config.toml" >"$d/log" 2>&1 </dev/null &
+    pid=$!; echo $pid > "$d/pid"; /bin/sleep 1; vivo ;;
+  stop|disable) parar; true ;;
+  show) echo "${pid:-0}" ;;
+  is-active) vivo ;;
+esac
+"""
+# Falla la primera vez que el destino coincide con $FALLAR_DESTINO.
+CON_DESTINO = r"""#!/bin/bash
+if [[ -n $FALLAR_DESTINO && ${@: -1} == *$FALLAR_DESTINO \
+      && ! -e $KARUMA_VISION_RAIZ/ya-fallo ]]; then
+  touch "$KARUMA_VISION_RAIZ/ya-fallo"; exit 1
+fi
+exec /usr/bin/ORDEN "$@"
+"""
+
+
+class Instalador(unittest.TestCase):
+    def setUp(self):
+        t = tempfile.TemporaryDirectory()
+        self.addCleanup(t.cleanup)
+        self.raiz = Path(t.name) / "raiz"
+        self.bin = Path(t.name) / "bin"
+        self.fuente = Path(t.name) / "vision"
+        for d in (self.bin, self.raiz / "etc/systemd/system", self.raiz / "etc/karuma-vision",
+                  self.raiz / "opt", self.raiz / "usr/local/bin",
+                  self.raiz / "var/lib/karuma-vision"):
+            d.mkdir(parents=True)
+        shutil.copytree(VISION, self.fuente, ignore=shutil.ignore_patterns("__pycache__"))
+        ordenes = {"systemctl": SYSTEMCTL, "sleep": "#!/bin/sh\nexec /bin/sleep 0.5\n",
+                   "install": CON_DESTINO.replace("ORDEN", "install"),
+                   "mv": CON_DESTINO.replace("ORDEN", "mv"),
+                   **{n: "#!/bin/sh\nexit 0\n" for n in ("journalctl", "useradd")}}
+        for nombre, texto in ordenes.items():
+            (self.bin / nombre).write_text(texto)
+            (self.bin / nombre).chmod(0o755)
+        self.app = self.raiz / "opt/karuma-vision"
+        self.etc = self.raiz / "etc/karuma-vision"
+        self.unidad = self.raiz / "etc/systemd/system/karuma-vision.service"
+        self.red = Path(f"{self.unidad}.d/red.conf")
+        # Un puerto distinto del habitual: la comprobación debe leer el configurado.
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            self.puerto = s.getsockname()[1]
+        self.addCleanup(self.matar)
+
+    def pid(self):
+        f = self.raiz / "systemctl/pid"
+        return int(f.read_text()) if f.exists() else None
+
+    def matar(self):
+        if pid := self.pid():
+            try:
+                os.killpg(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+
+    def guion(self, *argumentos, entrada="", **entorno):
+        for f in (self.raiz / "systemctl").glob("*"):
+            if f.name not in ("pid", "log"):
+                f.unlink()
+        (self.raiz / "ya-fallo").unlink(missing_ok=True)
+        return subprocess.run(
+            ["bash", str(self.fuente / "deploy/install.sh"), *argumentos],
+            input=entrada, capture_output=True, text=True, timeout=120,
+            env={**os.environ, "PATH": f"{self.bin}:{os.environ['PATH']}",
+                 "KARUMA_VISION_RAIZ": str(self.raiz), "FALLAR": "", "FALLAR_DESTINO": "",
+                 **entorno})
+
+    def configurar(self, ip=None):
+        texto = f"[servicio]\npuerto = {self.puerto}\n"
+        if ip:  # nadie escucha en ese puerto: cámaras caídas, servicio sano
+            texto += (f'[grabador]\nhost = "{ip}"\npuerto = 9\nusuario = "v"\n'
+                      '[[camara]]\nid = "a"\ntipo = "rtsp"\ncanal = 2\n')
+        else:
+            texto += '[[camara]]\nid = "a"\ntipo = "simulada"\n'
+        (self.etc / "config.toml").write_text(texto)
+        (self.etc / "rtsp_password").write_text("clave")
+
+    def cambiar(self, fichero, buscar, poner):
+        f = self.fuente / fichero
+        texto = f.read_text()
+        self.assertIn(buscar, texto)
+        f.write_text(texto.replace(buscar, poner, 1))
+
+    def instalar_anterior(self):
+        """Deja una versión 0.1.0 funcionando con la IP .1 y prepara una 9.9.9 con la .2."""
+        self.configurar("127.0.0.1")
+        r = self.guion()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.antes = self.unidad.read_text(), self.red.read_text()
+        self.assertIn("IPAddressAllow=127.0.0.1\n", self.antes[1])
+        self.configurar("127.0.0.2")
+        version = re.search(r'__version__ = .*',
+                            (self.fuente / "karuma_vision/__init__.py").read_text()).group(0)
+        self.cambiar("karuma_vision/__init__.py", version, '__version__ = "9.9.9"')
+        self.cambiar("deploy/karuma-vision.service", "[Unit]", "# version 9.9.9\n[Unit]")
+
+    def version_activa(self):
+        with socket.create_connection(("127.0.0.1", self.puerto), timeout=5) as s:
+            s.sendall(b"GET /status HTTP/1.0\r\n\r\n")
+            datos = b""
+            while trozo := s.recv(65536):
+                datos += trozo
+        return json.loads(datos.split(b"\r\n\r\n", 1)[1])["version"]
+
+    def comprobar_anterior_intacta(self):
+        self.assertEqual((self.unidad.read_text(), self.red.read_text()), self.antes)
+        self.assertNotIn("9.9.9", (self.app / "karuma_vision/__init__.py").read_text())
+        self.assertNotEqual(self.version_activa(), "9.9.9")
+
+    # --- casos --------------------------------------------------------------
+
+    def test_instalacion_y_actualizacion_correctas(self):
+        self.configurar()
+        r = self.guion()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertFalse(self.red.exists(), "en modo simulado no se abre ninguna IP")
+        self.instalar_anterior()
+        r = self.guion()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.version_activa(), "9.9.9")
+        self.assertIn("9.9.9", self.unidad.read_text())
+        self.assertIn("IPAddressAllow=127.0.0.2\n", self.red.read_text())
+
+    def test_primera_instalacion_fallida_no_deja_restos(self):
+        for fallo in ({"FALLAR_DESTINO": ".karuma-vision.service.nuevo"},
+                      {"FALLAR": "daemon-reload:1"}, {"FALLAR": "enable"}, {"FALLAR": "restart"}):
+            with self.subTest(fallo):
+                self.configurar("127.0.0.1")
+                r = self.guion(**fallo)
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                self.assertNotIn("Instalado", r.stdout)
+                for ruta in (self.unidad, self.red, self.app):
+                    self.assertFalse(ruta.exists(), ruta)
+
+    def test_actualizacion_fallida_vuelve_atras(self):
+        self.instalar_anterior()
+        for fallo in ({"FALLAR_DESTINO": ".karuma-vision.service.nuevo"},
+                      {"FALLAR_DESTINO": "karuma-vision.service.d/red.conf"},
+                      {"FALLAR": "daemon-reload:1"}, {"FALLAR": "enable:1"},
+                      {"FALLAR": "restart:1"}, {"FALLAR": "is-active:1"}):
+            with self.subTest(fallo):
+                r = self.guion(**fallo)
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                self.assertNotIn("Instalado", r.stdout)
+                self.assertIn("Se ha vuelto a la versión anterior", r.stderr)
+                self.comprobar_anterior_intacta()
+
+    def test_version_nueva_defectuosa_vuelve_atras(self):
+        self.instalar_anterior()
+        casos = {
+            "«status» termina con un error de Python (código 1)": (
+                "karuma_vision/__main__.py", "    print(f\"KARUMA Vision {e['version']}",
+                "    raise RuntimeError\n    print(f\"KARUMA Vision {e['version']}"),
+            "servicio en marcha pero no sano": (
+                "karuma_vision/servicio.py", "sano = all(", "sano = not all("),
+            "no llega a arrancar": (
+                "karuma_vision/servicio.py", "        self.iniciar()\n", "        raise RuntimeError\n"),
+        }
+        for nombre, (fichero, buscar, poner) in casos.items():
+            with self.subTest(nombre):
+                self.cambiar(fichero, buscar, poner)
+                r = self.guion()
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                self.assertIn("Se ha vuelto a la versión anterior", r.stderr)
+                self.comprobar_anterior_intacta()
+                self.cambiar(fichero, poner, buscar)
+
+    def test_fallos_previos_no_tocan_lo_que_funciona(self):
+        self.instalar_anterior()
+        pid = self.pid()
+        casos = {
+            "no se obtiene la IP": ('    if a.orden == "red":\n', '    if a.orden == "red":\n        return 1\n'),
+            "IP con basura": ('print(config.grabador.host', 'print("0.0.0.0/0"'),
+        }
+        for nombre, (buscar, poner) in casos.items():
+            with self.subTest(nombre):
+                original = (self.fuente / "karuma_vision/__main__.py").read_text()
+                self.cambiar("karuma_vision/__main__.py", buscar, poner)
+                r = self.guion()
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                self.assertIn("No se ha cambiado nada", r.stderr)
+                (self.fuente / "karuma_vision/__main__.py").write_text(original)
+                self.comprobar_anterior_intacta()
+                self.assertEqual(self.pid(), pid, "el servicio ni se ha reiniciado")
+
+    def test_tampoco_arranca_la_anterior(self):
+        self.instalar_anterior()
+        r = self.guion(FALLAR="restart")
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn("Tampoco funciona", r.stderr)
+
+    def test_aplicar_con_fallo_conserva_el_filtro(self):
+        self.instalar_anterior()
+        pid = self.pid()
+        r = self.guion("--aplicar", FALLAR_DESTINO="red.conf")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertEqual(self.red.read_text(), self.antes[1])
+        self.assertEqual(self.pid(), pid)
+        r = self.guion("--aplicar", FALLAR="restart")
+        self.assertEqual(r.returncode, 2, "parado: debe avisar de que es grave")
+        r = self.guion("--aplicar")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("IPAddressAllow=127.0.0.2\n", self.red.read_text())
+
+    def test_contrasena(self):
+        self.instalar_anterior()
+        bloqueo = self.raiz / "var/lib/karuma-vision/bloqueo.json"
+        bloqueo.write_text("{}")
+        r = self.guion("--password", entrada="nu'eva $1\n", FALLAR="stop")
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual((self.etc / "rtsp_password").read_text(), "clave")
+        r = self.guion("--password", entrada="nu'eva $1\n")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual((self.etc / "rtsp_password").read_text(), "nu'eva $1")
+        self.assertEqual((self.etc / "rtsp_password").stat().st_mode & 0o777, 0o600)
+        self.assertFalse(bloqueo.exists())
+        self.assertNotIn("eva $1", r.stdout + r.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

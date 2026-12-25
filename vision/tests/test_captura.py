@@ -3,8 +3,10 @@
 import json
 import logging
 import os
+import stat
 import subprocess
 import tempfile
+import threading
 import time
 import unittest
 import urllib.error
@@ -190,21 +192,82 @@ class Rtsp(Base):
         self.assertEqual(len(registro.output), 1, registro.output)
 
 
-class RechazoSinSalir(Base):
+class Rechazo(Base):
+    """Un ffmpeg de mentira, para provocar mensajes y momentos concretos."""
+
+    def con_ffmpeg(self, guion, camaras=1, clave=CLAVE, estado=None):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        falso = Path(d.name) / "ffmpeg"
+        falso.write_text("#!/bin/bash\n" + guion)
+        falso.chmod(0o755)
+        p = mock.patch.dict(os.environ, PATH=f"{d.name}:{os.environ['PATH']}")
+        p.start()
+        self.addCleanup(p.stop)
+        return self.arrancar(
+            [{"id": f"c{n}", "tipo": "rtsp", "canal": n + 1} for n in range(camaras)],
+            mock.Mock(puerto=554), clave, estado=estado, captura={"conexion_segundos": 1})
+
+    def rechazadas(self, s):
+        return all(c.resumen()["estado"] == CLAVE_RECHAZADA for c in s.camaras)
+
     def test_rechazo_seguido_de_silencio(self):
-        """ffmpeg informa del 401 pero no termina: manda el plazo de conexión."""
-        for mensaje in ("method DESCRIBE failed: 401Unauthorized",
-                        "Server returned 403 Forbidden (access denied)"):
-            with self.subTest(mensaje), tempfile.TemporaryDirectory() as d:
-                falso = Path(d) / "ffmpeg"
-                falso.write_text(f"#!/bin/sh\necho '{mensaje}' >&2\nexec sleep 60\n")
-                falso.chmod(0o755)
-                g = mock.Mock(puerto=554)
-                with mock.patch.dict(os.environ, PATH=f"{d}:{os.environ['PATH']}"):
-                    s = self.arrancar([{"id": "a", "tipo": "rtsp", "canal": 2}], g, CLAVE,
-                                      captura={"conexion_segundos": 1})
-                    self.esperar(lambda: s.camaras[0].resumen()["estado"] == CLAVE_RECHAZADA)
-                    s.detener()
+        """ffmpeg informa del rechazo pero no termina: manda el plazo de conexión."""
+        s = self.con_ffmpeg("echo 'method DESCRIBE failed: 401Unauthorized' >&2; exec sleep 60")
+        self.esperar(lambda: self.rechazadas(s))
+
+    def test_403_tiene_su_propio_motivo(self):
+        s = self.con_ffmpeg("echo 'Server returned 403 Forbidden (access denied)' >&2")
+        self.esperar(lambda: self.rechazadas(s))
+        self.assertIn("sin permiso", s.camaras[0].resumen()["error"])
+
+    def test_la_contrasena_no_oculta_el_rechazo(self):
+        for clave, linea in (("401", "401 Unauthorized"), ("403", "403 Forbidden"),
+                             ("Unauthorized", "401 Unauthorized"),
+                             ("returned", "Server returned 401")):
+            with self.subTest(clave):
+                s = self.con_ffmpeg(f"echo '{linea}' >&2", clave=clave)
+                self.esperar(lambda: self.rechazadas(s))
+                s.detener()
+
+    def test_rechazo_seguido_de_muchas_lineas(self):
+        s = self.con_ffmpeg("echo '401 Unauthorized' >&2; for i in {1..500}; do echo ruido; done >&2")
+        self.esperar(lambda: self.rechazadas(s))
+
+    def test_una_contrasena_parecida_a_un_rechazo_no_bloquea(self):
+        s = self.con_ffmpeg(
+            "echo \"Impossible to open 'rtsp://v:401Unauthorized@1.2.3.4/'\" >&2",
+            clave="401Unauthorized")
+        self.esperar(lambda: s.camaras[0].resumen()["reintentos"] >= 2)
+        self.assertEqual(s.camaras[0].resumen()["estado"], REINTENTANDO)
+
+    def test_detener_durante_el_rechazo_lo_guarda(self):
+        with tempfile.TemporaryDirectory() as d:
+            s = self.con_ffmpeg("echo '401 Unauthorized' >&2; exec sleep 60", estado=Path(d))
+            time.sleep(0.5)
+            s.detener()
+            self.assertTrue((Path(d) / "bloqueo.json").exists())
+
+    def test_varias_camaras_en_linea_rechazadas_a_la_vez(self):
+        with tempfile.TemporaryDirectory() as d:
+            s = self.con_ffmpeg(
+                f"head -c {320 * 180 * 3} /dev/zero; "
+                f"while [ ! -e {d}/ya ]; do head -c {320 * 180 * 3} /dev/zero; sleep 0.2; done; "
+                "echo '401 Unauthorized' >&2", camaras=4, estado=Path(d))
+            self.esperar(lambda: s.estado()["en_linea"] == 4)
+            with self.assertNoLogs("karuma_vision", logging.ERROR):
+                (Path(d) / "ya").touch()
+                self.esperar(lambda: self.rechazadas(s))
+            self.assertIsNone(s.estado()["error_bloqueo"])
+            self.assertGreater(json.loads((Path(d) / "bloqueo.json").read_text())["hasta"],
+                               time.time() + 1700)
+
+    def test_real_con_contrasena_401(self):
+        g = GrabadorFalso(clave="buena").encender()
+        self.addCleanup(g.cerrar)
+        s = self.arrancar([{"id": "a", "tipo": "rtsp", "canal": 2}], g, "401")
+        self.esperar(lambda: self.rechazadas(s))
+        self.assertEqual(g.fallos_clave, 1)
 
 
 class Bloqueo(unittest.TestCase):
@@ -213,13 +276,14 @@ class Bloqueo(unittest.TestCase):
         self.addCleanup(d.cleanup)
         self.f = Path(d.name) / "bloqueo.json"
 
-    def puerta(self, usuario="vision"):
-        return PuertaGrabador(600, Grabador("192.168.1.10", usuario), self.f)
+    def puerta(self, usuario="vision", espera=600):
+        return PuertaGrabador(espera, Grabador("192.168.1.10", usuario), self.f)
 
-    def test_casos(self):
+    def test_recuperacion_tras_reinicio(self):
         self.assertFalse(self.puerta().bloqueada())
-        self.puerta().rechazar()
+        self.puerta().rechazar("motivo")
         self.assertTrue(self.puerta().bloqueada())
+        self.assertEqual(self.puerta().motivo, "motivo")
         self.assertFalse(self.puerta("otro").bloqueada(), "otra cuenta no hereda el bloqueo")
         datos = json.loads(self.f.read_text())
         self.f.write_text(json.dumps({**datos, "hasta": time.time() - 1}))
@@ -230,6 +294,56 @@ class Bloqueo(unittest.TestCase):
             self.f.write_text(roto)
             with self.assertLogs("karuma_vision", logging.WARNING):
                 self.assertTrue(self.puerta().bloqueada(), "ante la duda, se protege")
+
+    def test_rechazos_simultaneos(self):
+        with self.assertNoLogs("karuma_vision", logging.ERROR):
+            for _ in range(50):
+                p = self.puerta()
+                salida = threading.Barrier(8)
+                hilos = [threading.Thread(target=lambda: (salida.wait(), p.rechazar("m")))
+                         for _ in range(8)]
+                for h in hilos:
+                    h.start()
+                for h in hilos:
+                    h.join(10)
+                    self.assertFalse(h.is_alive(), "interbloqueo")
+                self.assertIsNone(p.error_guardado)
+                self.assertTrue(self.puerta().bloqueada())
+        self.assertEqual([x.name for x in self.f.parent.iterdir()], ["bloqueo.json"])
+
+    def test_un_segundo_rechazo_no_acorta(self):
+        p = self.puerta()
+        p.rechazar("m")
+        hasta, guardado = p._hasta, json.loads(self.f.read_text())["hasta"]
+        p._espera = 1
+        p.rechazar("m")
+        self.assertEqual(p._hasta, hasta)
+        self.assertAlmostEqual(json.loads(self.f.read_text())["hasta"], guardado, delta=1)
+
+    def test_fallos_de_disco(self):
+        for funcion in ("os.fsync", "os.replace", "os.open"):
+            with self.subTest(funcion):
+                p = self.puerta(espera=1200)
+                with (mock.patch(f"karuma_vision.puerta.{funcion}",
+                                 side_effect=OSError(28, "No space left on device")),
+                      self.assertLogs("karuma_vision", logging.ERROR)):
+                    p.rechazar("m")
+                self.assertTrue(p.bloqueada(), "en memoria sigue protegida")
+                self.assertEqual(p.error_guardado, "No space left on device")
+                self.assertFalse(self.f.with_suffix(".tmp").exists())
+                p.rechazar("m")
+                self.assertIsNone(p.error_guardado, "al guardarse, el aviso desaparece")
+
+    def test_la_carpeta_se_sincroniza_despues_del_cambio(self):
+        pasos = []
+        fsync, replace = os.fsync, os.replace
+        with (mock.patch("karuma_vision.puerta.os.fsync", side_effect=lambda fd: (
+                pasos.append("carpeta" if stat.S_ISDIR(os.fstat(fd).st_mode) else "fichero"),
+                fsync(fd))),
+              mock.patch("karuma_vision.puerta.os.replace", side_effect=lambda *a: (
+                  pasos.append("cambio"), replace(*a)))):
+            self.puerta().rechazar("m")
+        self.assertEqual(pasos, ["fichero", "cambio", "carpeta"])
 
 
 class Salud(Base):

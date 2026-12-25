@@ -26,11 +26,17 @@ class PuertaGrabador:
     def __init__(self, espera: float, grabador: Grabador | None = None,
                  fichero: Path | None = None):
         self.turno = threading.Lock()
+        # Distinto de «turno»: quien rechaza puede tener el turno o no. Dentro
+        # no se pide ningún otro candado, así que no puede haber interbloqueo.
+        self._escritura = threading.Lock()
         self._espera = espera
         # Otra cuenta u otro grabador no hereda el bloqueo. La contraseña no se
         # guarda aquí en ninguna forma.
         self._cuenta = f"{grabador.usuario}@{grabador.host}:{grabador.puerto}" if grabador else ""
         self._fichero = fichero
+        self.motivo = "el grabador rechazó la cuenta"
+        # Si no es None, el bloqueo no sobreviviría a un reinicio.
+        self.error_guardado: str | None = None
         self._hasta = time.monotonic() + self._pendiente()
 
     def _pendiente(self) -> float:
@@ -41,6 +47,7 @@ class PuertaGrabador:
             if datos["cuenta"] != self._cuenta:
                 return 0
             falta = float(datos["hasta"]) - time.time()
+            self.motivo = str(datos["motivo"])
         except FileNotFoundError:
             return 0
         except (OSError, ValueError, KeyError, TypeError):
@@ -53,16 +60,35 @@ class PuertaGrabador:
     def bloqueada(self) -> bool:
         return time.monotonic() < self._hasta
 
-    def rechazar(self) -> None:
-        self._hasta = time.monotonic() + self._espera
-        if not self._fichero:
-            return
+    def rechazar(self, motivo: str) -> None:
+        with self._escritura:
+            # Nunca acorta un bloqueo que ya estuviera en marcha.
+            self._hasta = max(self._hasta, time.monotonic() + self._espera)
+            self.motivo = motivo
+            if not self._fichero:
+                return
+            try:
+                self._guardar(time.time() + self._hasta - time.monotonic())
+                self.error_guardado = None
+            except OSError as e:
+                self.error_guardado = e.strerror or type(e).__name__
+                log.error("no se pudo guardar el bloqueo de la cuenta (%s): "
+                          "no reiniciar el servicio", self.error_guardado)
+
+    def _guardar(self, hasta: float) -> None:
         temporal = self._fichero.with_suffix(".tmp")
         try:
             with open(temporal, "w", encoding="utf-8") as f:
-                json.dump({"cuenta": self._cuenta, "hasta": time.time() + self._espera}, f)
+                json.dump({"cuenta": self._cuenta, "hasta": hasta, "motivo": self.motivo}, f)
                 f.flush()
                 os.fsync(f.fileno())
             os.replace(temporal, self._fichero)
-        except OSError as e:
-            log.error("no se pudo guardar el bloqueo de la cuenta: %s", e.strerror)
+        except OSError:
+            temporal.unlink(missing_ok=True)
+            raise
+        # El cambio de nombre solo es duradero cuando se sincroniza la carpeta.
+        carpeta = os.open(self._fichero.parent, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(carpeta)
+        finally:
+            os.close(carpeta)

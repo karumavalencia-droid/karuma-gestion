@@ -177,11 +177,19 @@ def interpretar(datos: dict, clave: str = "") -> Config:
 
 
 def cargar(ruta: str | Path) -> Config:
+    return interpretar(_leer(ruta), leer_clave())
+
+
+def cargar_puerto(ruta: str | Path) -> int:
+    """Solo el puerto: «status» no necesita la contraseña ni permisos de root."""
+    return _construir(Servicio, _leer(ruta).get("servicio", {}), "servicio").puerto
+
+
+def _leer(ruta: str | Path) -> dict:
     try:
         with open(ruta, "rb") as f:
-            datos = tomllib.load(f)
+            return tomllib.load(f)
     except OSError as e:
         raise ErrorConfig(f"no se puede abrir {ruta}: {e.strerror}") from None
     except (tomllib.TOMLDecodeError, UnicodeDecodeError) as e:
         raise ErrorConfig(f"{ruta} no es TOML válido: {e}") from None
-    return interpretar(datos, leer_clave())

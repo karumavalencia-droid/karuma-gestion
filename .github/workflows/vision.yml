@@ -27,7 +27,7 @@ jobs:
       - name: Install ffmpeg
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - name: Shellcheck
-        run: shellcheck vision/deploy/install.sh
+        run: shellcheck vision/deploy/install.sh vision/deploy/karuma-vision
       - name: Tests
         working-directory: vision
         run: python -m unittest -v

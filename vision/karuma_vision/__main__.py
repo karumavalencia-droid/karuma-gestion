@@ -11,12 +11,14 @@ import urllib.request
 from pathlib import Path
 
 from . import __version__
-from .config import ErrorConfig, cargar
+from .config import ErrorConfig, cargar, cargar_puerto
 from .registro import configurar
 from .servicio import ServicioVision
 
 CONFIG = "/etc/karuma-vision/config.toml"
 SALIDA_CONFIG = 78  # EX_CONFIG: systemd no reintenta con este código
+# Códigos de «status». El 1 no se usa: es el de cualquier fallo de Python.
+NO_RESPONDE, SIN_CAMARAS, SERVICIO_MAL = 2, 3, 4
 
 
 def _estado(puerto: int) -> int:
@@ -27,7 +29,7 @@ def _estado(puerto: int) -> int:
             e = json.load(r)
     except (urllib.error.URLError, OSError, ValueError):
         print("El servicio no responde.", file=sys.stderr)
-        return 2
+        return NO_RESPONDE
     print(f"KARUMA Vision {e['version']}: {e['en_linea']}/{len(e['camaras'])} cámaras en línea")
     for c in e["camaras"]:
         hace = c["ultimo_fotograma_hace_s"]
@@ -35,7 +37,12 @@ def _estado(puerto: int) -> int:
               f"última imagen: {'nunca' if hace is None else f'hace {hace} s'}  "
               f"reintentos: {c['reintentos']}"
               + (f"  error: {c['error']}" if c["error"] else ""))
-    return 0 if e["sano"] and e["listo"] else 1
+    if e["error_bloqueo"]:
+        print(f"ATENCIÓN: no se pudo guardar el bloqueo de la cuenta ({e['error_bloqueo']}). "
+              "No reiniciar: volvería a probar la contraseña.")
+    if not e["sano"]:
+        return SERVICIO_MAL
+    return 0 if e["listo"] else SIN_CAMARAS
 
 
 def main() -> int:
@@ -44,12 +51,11 @@ def main() -> int:
     p.add_argument("orden", choices=["run", "check", "status", "red"],
                    help="«red» muestra las direcciones que necesita la configuración")
     p.add_argument("--config", default=CONFIG)
-    p.add_argument("--port", type=int, default=8787, help="puerto de «status»")
+    p.add_argument("--port", type=int, help="puerto de «status» (por defecto, el configurado)")
     a = p.parse_args()
-    if a.orden == "status":
-        return _estado(a.port)
-
     try:
+        if a.orden == "status":
+            return _estado(a.port or cargar_puerto(a.config))
         config = cargar(a.config)
     except ErrorConfig as e:
         print(f"Configuración no válida: {e}", file=sys.stderr)

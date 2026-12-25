@@ -36,7 +36,7 @@ class ServicioVision:
     def __init__(self, config: Config, carpeta_estado: Path | None = None):
         self.config = config
         espera = config.reconexion.clave_rechazada_segundos
-        del_grabador = PuertaGrabador(
+        self._puerta = del_grabador = PuertaGrabador(
             espera, config.grabador, carpeta_estado and carpeta_estado / "bloqueo.json")
         self.camaras = [
             HiloCamara(c, config, del_grabador if c.tipo == "rtsp" else PuertaGrabador(espera))
@@ -57,6 +57,7 @@ class ServicioVision:
             "listo": sano and vigentes == len(camaras),
             "en_linea": en_linea,
             "imagen_vigente": vigentes,
+            "error_bloqueo": self._puerta.error_guardado,
             "camaras": camaras,
         }
 
