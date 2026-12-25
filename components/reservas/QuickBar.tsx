@@ -4,17 +4,19 @@
 import { useEffect, useRef, useState } from "react";
 import { Mic, Zap } from "lucide-react";
 import { fetchStaffReservation } from "@/lib/reservas/client-mutations";
-import { parseQuickReserva, nearestTimes } from "@/lib/reservas/quick-parse";
+import { parseQuickReserva, nearestTimes, type QuickParse } from "@/lib/reservas/quick-parse";
 import { servicioParaHora, storeCreatedReservation, type ServicioLocal } from "@/lib/reservas/local-store";
 
 function fechaLabel(d: string): string { return new Intl.DateTimeFormat("es-ES", { weekday: "short", day: "numeric", month: "numeric", timeZone: "UTC" }).format(new Date(d + "T12:00:00Z")); }
+
+const oido = (p: QuickParse) => `Oído: ${p.name || "(sin nombre)"} · ${p.phone || "(sin teléfono)"} · ${p.party ? p.party + " pers." : "(sin personas)"} · ${p.date.slice(8)}/${p.date.slice(5, 7)} ${p.time || "(sin hora)"} — pulsa «Reservar» si está bien`;
 
 // ── Reserva rápida: texto o voz ──────────────────────────────────────────────
 type SpeechRec = { lang: string; continuous: boolean; interimResults: boolean; start: () => void; stop: () => void;
   onresult: ((ev: { results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> }) => void) | null;
   onerror: ((ev: { error: string }) => void) | null; onend: (() => void) | null };
 
-export function QuickBar({ fecha, onDone, aviso }: { fecha: string; onDone: (fecha?: string) => void; aviso: (t: string) => void }) {
+export function QuickBar({ fecha, onDone, aviso, dictado }: { /** Reserva dictada desde el micrófono de «Frente»: se rellena para revisarla, no se envía sola. */ dictado?: string; fecha: string; onDone: (fecha?: string) => void; aviso: (t: string) => void }) {
   const [texto, setTexto] = useState("");
   const [msg, setMsg] = useState<string>("");
   const [libres, setLibres] = useState<string[]>([]);
@@ -25,6 +27,12 @@ export function QuickBar({ fecha, onDone, aviso }: { fecha: string; onDone: (fec
   const enviarTrasMic = useRef(false);
   const textoRef = useRef("");
   useEffect(() => { textoRef.current = texto; }, [texto]);
+  useEffect(() => {
+    if (!dictado) return;
+    const p = parseQuickReserva(dictado);
+    setTexto(dictado); setLibres([]);
+    setMsg(oido(p));
+  }, [dictado]);
   const micOk = typeof window !== "undefined" && !!((window as unknown as { SpeechRecognition?: unknown; webkitSpeechRecognition?: unknown }).SpeechRecognition || (window as unknown as { webkitSpeechRecognition?: unknown }).webkitSpeechRecognition);
 
   async function enviar(txt = texto) {
@@ -83,7 +91,7 @@ export function QuickBar({ fecha, onDone, aviso }: { fecha: string; onDone: (fec
       const t = textoRef.current;
       if (enviarTrasMic.current) { enviarTrasMic.current = false; void enviar(t); return; }
       const p = parseQuickReserva(t);
-      if (t.trim()) setMsg(`Oído: ${p.name || "(sin nombre)"} · ${p.phone || "(sin teléfono)"} · ${p.party ? p.party + " pers." : "(sin personas)"} · ${p.date.slice(8)}/${p.date.slice(5, 7)} ${p.time || "(sin hora)"} — pulsa «Reservar» si está bien`);
+      if (t.trim()) setMsg(oido(p));
     };
     rec.current = r; setEscuchando(lang); setMsg("🎤 Escuchando… pulsa ■ para parar");
     try { r.start(); } catch { rec.current = null; setEscuchando(null); }

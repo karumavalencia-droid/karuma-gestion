@@ -19,11 +19,14 @@ function mapLocalToSb(estado: string): EstadoReserva | null {
   }
 }
 
+/** Margen para deshacer un «se fue». */
+const DESHACER_MS = 10 * 60_000;
+
 export async function POST(req: NextRequest) {
   if (!(await isReservationStaffRequest(req))) {
     return NextResponse.json({ error: "No autorizado" }, { status: 401 });
   }
-  const { id, estado, mesaIds, confirmarConflicto } = await req.json() as { id: string; estado: string; mesaIds?: unknown; confirmarConflicto?: boolean };
+  const { id, estado, mesaIds, confirmarConflicto, deshacer } = await req.json() as { id: string; estado: string; mesaIds?: unknown; confirmarConflicto?: boolean; deshacer?: boolean };
   if (!id || !estado) return NextResponse.json({ error: "id y estado requeridos" }, { status: 400 });
 
   const sb = getSupabaseAdmin();
@@ -43,13 +46,22 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, error: "Esta reserva no puede pasar a En espera" }, { status: 409 });
   }
 
+  // «Deshacer» de «se fue»: solo si se acaba de cerrar y nadie ocupa ya la mesa. Conserva la hora de entrada.
+  const reabrir = deshacer === true;
+  if (reabrir) {
+    const cerrada = Date.parse(actual.finished_at ?? "");
+    if ((nuevoEstado !== "Sentado" && nuevoEstado !== "WalkIn") || actual.estado !== "Finalizada" || isTableBlockReservation(actual) || !(Date.now() - cerrada < DESHACER_MS)) {
+      return NextResponse.json({ ok: false, error: "Ya no se puede deshacer." }, { status: 409 });
+    }
+  }
+
   let assigned: number[] | undefined;
   if (nuevoEstado === "Sentado" || nuevoEstado === "WalkIn") {
     const reserva = actual as Reserva;
-    if (isTableBlockReservation(reserva) || !canMoveReservation(reserva.estado)) {
+    if (isTableBlockReservation(reserva) || (!reabrir && !canMoveReservation(reserva.estado))) {
       return NextResponse.json({ error: "Esta reserva no se puede sentar" }, { status: 409 });
     }
-    const ids = staffTableIds(typeof mesaIds === "undefined" ? reserva.mesa_ids : mesaIds);
+    const ids = staffTableIds(reabrir || typeof mesaIds === "undefined" ? reserva.mesa_ids : mesaIds);
     if (!ids) return NextResponse.json({ error: "Selecciona la mesa donde se sentará al cliente" }, { status: 400 });
     const [{ data: tables, error: tableError }, { data: bookings, error: bookingError }] = await Promise.all([
       sb.from("mesas").select("id").eq("activa", true).in("id", ids),
@@ -64,8 +76,9 @@ export async function POST(req: NextRequest) {
     assigned = ids;
   }
 
-  const seatedAtUpdate =
-    nuevoEstado === "Sentado" || nuevoEstado === "WalkIn"
+  const seatedAtUpdate = reabrir
+    ? { finished_at: null }
+    : nuevoEstado === "Sentado" || nuevoEstado === "WalkIn"
       ? { seated_at: new Date().toISOString() }
       : nuevoEstado === "Confirmada" || nuevoEstado === "EnEspera"
         ? { seated_at: null }
@@ -88,7 +101,7 @@ export async function POST(req: NextRequest) {
     await registrarEvento(sb, {
       reservaId: id,
       accion: nuevoEstado === "Cancelada" ? "cancelada" : "estado",
-      detalle: `${estadoLegible(actual?.estado)} → ${estadoLegible(nuevoEstado)}${assigned ? ` · mesa ${assigned.join("+")}` : ""}${confirmarConflicto === true ? " · conflicto confirmado" : ""}`,
+      detalle: `${estadoLegible(actual?.estado)} → ${estadoLegible(nuevoEstado)}${assigned ? ` · mesa ${assigned.join("+")}` : ""}${reabrir ? " · deshecho" : ""}${confirmarConflicto === true ? " · conflicto confirmado" : ""}`,
       actor: await actorPersonal(req),
     });
   }
