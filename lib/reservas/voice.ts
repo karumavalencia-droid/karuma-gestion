@@ -229,7 +229,9 @@ export function parseVoice(raw: string, board: FrenteBoard, lang: Lang): Heard {
       const later = coming.filter((r) => from.every((x) => r.ids.includes(x)));
       // En una mesa ocupada con otra reserva detrás, «la reserva de la 1» es la que viene.
       const booked = /\breserva\b|预订|预约|订位/.test(t) && later.length;
-      const list = here.length && !booked ? here : later;
+      // El nombre o la hora mandan sobre eso: con dos grupos en la mesa, es el que se ha nombrado.
+      const said = here.length && later.length ? find([...here, ...later]) : null;
+      const list = said?.length ? said : here.length && !booked ? here : later;
       return list.length ? choose(list, make) : none(T.empty[lang](label(from)));
     }
     const list = find([...seated, ...coming]);
