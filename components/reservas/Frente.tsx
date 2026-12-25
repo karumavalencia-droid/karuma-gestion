@@ -102,6 +102,8 @@ export function Frente({ api, nav, quick, notice, turno, onExit, floating = fals
         setBoard(latest.current);
       }
       guessed.current = [];
+      // Se relee entera: con la etiqueta anterior el servidor podría contestar «sin cambios» tras deshacer.
+      if (done) tag.current = "";
       changed.current?.();
       const fresh = reload();
       // La voz no espera a releer la sala: «Deshacer» aparece en cuanto se ha guardado.
@@ -197,6 +199,7 @@ export function Frente({ api, nav, quick, notice, turno, onExit, floating = fals
       // Si el segundo paso falla, el primero queda hecho: se dice claramente y se puede deshacer.
       return void run(async () => {
         for (const x of c.list) { const r = await go(x); if (!r.ok) { if (did.length) break; return r; } did.push(x); }
+        guessed.current = guessed.current.filter((x) => did.some((d) => d.r.id === x.id));
         return { ok: true };
       }, text, undefined, () => undo(did.length === c.list.length ? text : zh ? "只做了第一步，第二步没成功，请看一下桌子" : "Solo se hizo el primer paso; revisa la mesa",
         async () => { for (const x of [...did].reverse()) { const r = await back(x); if (!r.ok) return r; } return { ok: true }; }, did.map((x) => x.r))());
