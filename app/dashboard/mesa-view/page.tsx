@@ -391,11 +391,12 @@ export default function MesaViewPage() {
     if (isTablet) return;
     const seguir = () => {
       if (!document.hidden && window.matchMedia("(max-width: 767px)").matches && fecha === hoy()) {
-        // Pasada la última franja, el valor por defecto vuelve a la apertura: nunca hacia atrás.
-        const ahora = defaultHoraPlano(fecha, servicio);
-        setHoraPlano((h) => (ahora > h ? ahora : h));
+        // Pasada la última franja se queda en la última, no vuelve a la apertura.
+        const slots = slotsPlano(servicio), hora = new Date().toTimeString().slice(0, 5);
+        setHoraPlano(slots.filter((x) => x <= hora).pop() ?? slots[0]);
       }
     };
+    seguir();
     const id = setInterval(seguir, 60_000);
     document.addEventListener("visibilitychange", seguir);
     return () => { clearInterval(id); document.removeEventListener("visibilitychange", seguir); };
@@ -1195,7 +1196,7 @@ ${tabletRules("")}
         {/* Teléfono: fecha, servicio y reservas en una sola línea; las mesas suben. */}
         <div className="mesa-tablet-hide mb-3 flex items-stretch gap-2 md:hidden">
           <label className="relative flex min-h-12 shrink-0 items-center rounded-lg border border-gray-300 bg-white px-3 text-sm font-bold text-gray-800">
-            {new Intl.DateTimeFormat("es-ES", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${fecha}T12:00:00Z`))}
+            {fecha && new Intl.DateTimeFormat("es-ES", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${fecha}T12:00:00Z`))}
             <input aria-label="Fecha del plano" type="date" value={fecha}
               onClick={(e) => { try { e.currentTarget.showPicker(); } catch { /* el navegador lo abre solo */ } }}
               onChange={(e) => { if (!e.target.value) return; setFecha(e.target.value); setSharedFecha(e.target.value); }}
