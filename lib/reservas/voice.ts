@@ -27,8 +27,8 @@ export type Command = Simple
 export type Heard = Command
   | { do: "ask"; q: string; options: { text: string; then: Command }[] }
   | { do: "answer"; text: string }
-  /** `ai`: vale la pena preguntar a la IA. "confirm": y además pedir siempre un toque antes de hacer nada. */
-  | { do: "none"; why: string; ai?: "ok" | "confirm" };
+  /** `ai`: vale la pena preguntar a la IA. "talk": es de otro día, solo puede contestar, no cambiar nada. "confirm": y además pedir siempre un toque antes de hacer nada. */
+  | { do: "none"; why: string; ai?: "ok" | "confirm" | "talk" };
 
 const D: Record<string, number> = { 零: 0, 〇: 0, 一: 1, 幺: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
 const ES: Record<string, number> = {
@@ -127,23 +127,28 @@ const saidPeople = (t: string): number | null => {
 };
 
 export function parseVoice(raw: string, board: FrenteBoard, lang: Lang): Heard {
-  const NO_AI = [T.noTable[lang], T.otherDay[lang]];
-  const none = (why: string): Heard => ({ do: "none", why, ...(NO_AI.includes(why) || !raw.trim() ? {} : { ai: why === T.negative[lang] || why === T.question[lang] ? "confirm" as const : "ok" as const }) });
+  const NO_AI = [T.noTable[lang]];
+  const none = (why: string): Heard => ({ do: "none", why, ...(NO_AI.includes(why) || !raw.trim() ? {} : { ai: why === T.negative[lang] || why === T.question[lang] ? "confirm" as const : why === T.otherDay[lang] ? "talk" as const : "ok" as const }) });
   const t = normalizeVoice(raw);
   if (!t) return none(T.unknown[lang]);
 
   if (/^(?:撤销|撤回|撤消|恢复|回退|deshac\w*|deshaz\w*)/.test(t) && t.length <= 14) return { do: "undo" };
 
+  // Una pregunta sobre reservas («明天有几组预订?») no es una reserva nueva.
+  const asks = /[?？¿]|吗|是不是|有没有|多少|几组|几个预|几桌|哪|谁|什么|怎么|为什么/.test(t) || /^(?:que|cual|cuant\w+|donde|quien\w*|como|hay)\b/.test(t);
   const phone = t.replace(/[ -]/g, "").match(/\d{9,}/);
   // «Cambia la reserva de Anas a la 3» habla de una reserva que ya existe: no es una reserva nueva.
   const existing = /换|改|挪|移到|调|搬|取消|走了|到了|来了|没来|没到|入座/.test(t) || /\b(?:cambi\w*|muev\w*|mover|pasa\w*|traslad\w*|cancel\w*|pon(?:er|le|lo|la)?|lleg\w*|sient\w*|sentar\w*|vino|venido|ido)\b|\b(?:la|esa|su|de) reserva\b/.test(t);
-  if (phone || !existing && (/(?:预订|预约|订位|订桌|订个|订一|定位|定桌)/.test(t) && !/(?:没有?|无)(?:预订|预约|订位)/.test(t) || /\b(?:reservar?|apunta)\b/.test(t) && !/sin reserva/.test(t)))
+  if (phone || !existing && !asks && (/(?:预订|预约|订位|订桌|订个|订一|定位|定桌)/.test(t) && !/(?:没有?|无)(?:预订|预约|订位)/.test(t) || /\b(?:reservar?|apunta)\b/.test(t) && !/sin reserva/.test(t)))
     return { do: "booking", text: raw.trim() };
 
-  if (/[?？¿]|吗|是不是|有没有/.test(t) || /^(?:que|cual|cuant\w+|donde|hay)\b/.test(t)) return none(T.question[lang]);
+  // «Domingo» también es un nombre: si hay un cliente que se llama así, esa palabra sola no es una fecha.
+  const named = new Set(board.bookings.filter((r) => !r.block).flatMap((r) => plainText(r.name).split(/[^a-z]+/)));
+  const weekday = (t.match(/\b(?:lunes|martes|miercoles|jueves|viernes|sabado|domingo)\b/g) ?? []).some((w) => !named.has(w));
+  if (weekday || /明天|后天|昨天|前天|周[一二三四五六日天]|星期|礼拜|\bmanana\b|\bayer\b/.test(t)) return none(T.otherDay[lang]);
+  if (asks) return none(T.question[lang]);
   const noShow = /没来|没有来|没到|不来了|\bno (?:ha venido|han venido|vino|vinieron|viene|vienen|se ha presentado)\b|no ?show/.test(t);
   const walk = /没有?(?:预订|预约|订位)|散客|\bsin reserva\b|walk ?-?in/.test(t);
-  if (/明天|后天|昨天|\bmanana\b|\bayer\b/.test(t)) return none(T.otherDay[lang]);
   // «取消Elena的预订»: solo si no se habla de otra cosa (un cambio, una mesa…); lo demás lo mira la IA.
   if (/取消|\bcancel\w*/.test(t) && !/不|别|没|未|还|先|如果|要是|换|改|坐|桌|\b(?:no|sin|ni|si|todavia|aun|nunca)\b|\bcambi|\bmesa|\bmuev|\bpas/.test(t)) {
     const at = saidTime(t);

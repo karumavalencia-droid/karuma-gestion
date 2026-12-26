@@ -5,8 +5,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Mic, Square, X } from "lucide-react";
 import { parseVoice, type Command, type Heard, type Lang } from "@/lib/reservas/voice";
-import { aiContext, fromAi, vocabulary, type AiReply } from "@/lib/reservas/voice-ai";
+import { aiContext, describe, fromAi, otherDay, vocabulary, type AiReply, type OtherDay, type Turn } from "@/lib/reservas/voice-ai";
 import { canRecord, record } from "@/lib/reservas/voice-record";
+import { fetchReservasDelDia } from "@/lib/reservas/staff-data";
 import type { FrenteBoard } from "@/lib/reservas/frente";
 
 type Rec = {
@@ -23,6 +24,8 @@ const recognizer = (): (new () => Rec) | undefined => {
 const SILENCE_MS = 900, NOTHING_MS = 7000, MAX_MS = 15000, CLOSE_MS = 2500;
 /** Tras un fallo del servicio de pago, cuánto se sigue con el gratuito antes de volver a intentarlo. */
 const FREE_MS = 5 * 60_000;
+/** La conversación se olvida tras este rato sin hablar: lo de antes ya no viene a cuento. */
+const TALK_MS = 10 * 60_000, TALK_MAX = 8;
 const LANG_KEY = "karuma.voz.idioma";
 
 const T = {
@@ -33,6 +36,7 @@ const T = {
   thinking: { zh: "正在想…", es: "Pensando…" },
   switched: { zh: "付费听写暂时用不了，已换成免费的。请再点一次，再说一遍。", es: "El dictado de pago no responde; paso al gratuito. Toca y repítelo." },
   aiDown: { zh: "（智能理解暂时用不了）", es: "(La IA no responde ahora)" },
+  today: { zh: "这里只能改现在这一餐，什么都没改。", es: "Aquí solo puedo cambiar el turno actual. No se ha cambiado nada." },
   nothing: { zh: "没有听到声音。可以再点一次，或者打字。", es: "No he oído nada. Prueba otra vez o escríbelo." },
   denied: { zh: "麦克风没有打开。请到手机或 iPad 的“设置”，找到你用的浏览器（Chrome 或 Safari），打开“麦克风”，再刷新这一页。", es: "El micrófono no tiene permiso. En Ajustes, busca tu navegador (Chrome o Safari), activa «Micrófono» y recarga la página." },
   failed: { zh: "语音识别没成功。请再试一次，或者打字。", es: "El dictado ha fallado. Prueba otra vez o escríbelo." },
@@ -65,6 +69,12 @@ export function VoiceBar({ initiallyOpen = false, compact = false, onList, onExi
   const live = useRef({ board, off, onCommand });
   live.current = { board, off, onCommand };
   const turn = useRef(0);
+  const talk = useRef<{ turns: Turn[]; at: number }>({ turns: [], at: 0 });
+  /** Apunta lo dicho y lo contestado, para que la frase siguiente pueda decir «él» o «esa mesa». */
+  const remember = (yo: string, tu: string) => {
+    const old = Date.now() - talk.current.at < TALK_MS ? talk.current.turns : [];
+    talk.current = { turns: [...old, { yo, tu }].slice(-TALK_MAX), at: Date.now() };
+  };
   const freeUntil = useRef(0);
 
   // Se llega desde el botón de voz de otra página: panel abierto, listo para tocar el micrófono.
@@ -85,24 +95,44 @@ export function VoiceBar({ initiallyOpen = false, compact = false, onList, onExi
     else if (h.do === "none") setMsg(h.why);
     else if (h.do === "answer") setAnswer(h.text);
   }, []);
-  const execute = (c: Command) => {
+  const execute = (c: Command, said = "") => {
     if (live.current.off) { show({ do: "none", why: lang === "zh" ? "系统正忙或没有网络，什么都没改。请再说一次。" : "Sin conexión u ocupado. No se ha cambiado nada; repítelo." }); return; }
-    show(live.current.onCommand(c, lang));
+    const back = live.current.onCommand(c, lang);
+    remember(said, back && back.do === "none" ? back.why : `${lang === "zh" ? "[已操作] " : "[hecho] "}${describe(c, lang === "zh")}`);
+    show(back);
   };
-  const settle = (h: Heard) => { if (h.do === "ask" || h.do === "none" || h.do === "answer") show(h); else execute(h); };
+  const settle = (h: Heard, said: string) => {
+    if (h.do !== "ask" && h.do !== "none" && h.do !== "answer") { execute(h, said); return; }
+    remember(said, h.do === "ask" ? `${h.q} ${h.options.map((o, i) => `${i + 1}. ${o.text}`).join(" / ")}` : h.do === "none" ? h.why : h.text);
+    show(h);
+  };
   const understand = async (said: string) => {
     const mine = ++turn.current;
     const h = parseVoice(said, live.current.board, lang);
-    if (h.do !== "none" || !h.ai) { settle(h); return; }
+    if (h.do !== "none" || !h.ai) { settle(h, said); return; }
     const { context, refs } = aiContext(live.current.board);
     setMsg(""); setAnswer(""); setAsk(null); setOpen(true); setWork(T.thinking[lang]);
     try {
-      const res = await fetch("/api/reservas/voz/entender", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ texto: said, contexto: context, idioma: lang }), signal: AbortSignal.timeout(12000) });
-      if (!res.ok) throw new Error(String(res.status));
-      const { propuesta } = (await res.json()) as { propuesta: AiReply };
+      const turns = Date.now() - talk.current.at < TALK_MS ? talk.current.turns : [];
+      const think = async (otroDia?: OtherDay) => {
+        const res = await fetch("/api/reservas/voz/entender", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ texto: said, contexto: context, idioma: lang, conversacion: turns, otroDia }), signal: AbortSignal.timeout(12000) });
+        if (!res.ok) throw new Error(String(res.status));
+        return ((await res.json()) as { propuesta: AiReply }).propuesta;
+      };
+      let reply = await think();
       if (mine !== turn.current) return;
+      const day = reply.pasos?.[0]?.accion === "ver_dia" ? reply.pasos[0].fecha ?? "" : "";
+      if (day) {
+        const rows = /^\d{4}-\d{2}-\d{2}$/.test(day) ? await fetchReservasDelDia(day) : null;
+        if (!rows) throw new Error("dia");
+        reply = await think(otherDay(day, rows));
+        if (mine !== turn.current) return;
+      }
       setWork("");
-      settle(fromAi(propuesta, refs, live.current.board, said, lang, h.ai === "confirm"));
+      const heard = fromAi(reply, refs, live.current.board, said, lang, h.ai !== "ok", turns.slice(-2).map((x) => `${x.yo} ${x.tu}`).join(" "));
+      // Hablando de otro día, o con los datos de otro día delante, solo se contesta: aquí se cambia únicamente el turno actual.
+      const talkOnly = (h.ai === "talk" || !!day) && !["none", "answer", "booking"].includes(heard.do);
+      settle(talkOnly ? { do: "none", why: h.ai === "talk" ? h.why : T.today[lang] } : heard, said);
     } catch {
       if (mine !== turn.current) return;
       setWork(""); show({ do: "none", why: `${h.why} ${T.aiDown[lang]}` });
@@ -216,10 +246,10 @@ export function VoiceBar({ initiallyOpen = false, compact = false, onList, onExi
         {work && <p className="text-lg font-bold">{work}</p>}
         {!listening && text && <p className="mb-1 text-sm text-stone-600">« {text} »</p>}
         {msg && <p className="font-semibold">{msg}</p>}
-        {answer && <p className="whitespace-pre-line text-lg font-bold">{answer}</p>}
+        {answer && <p className={`whitespace-pre-line ${answer.length > 40 ? "text-base font-medium leading-relaxed" : "text-lg font-bold"}`}>{answer}</p>}
         {ask && <p className="text-lg font-black">{ask.q}</p>}
       </div>
-      {ask && <div className="mt-2 grid gap-2">{ask.options.map((o) => <button key={o.text} disabled={off} className={`${btn} !whitespace-normal border border-stone-300 bg-white text-left`} onClick={() => execute(o.then)}>{o.text}</button>)}</div>}
+      {ask && <div className="mt-2 grid gap-2">{ask.options.map((o) => <button key={o.text} disabled={off} className={`${btn} !whitespace-normal border border-stone-300 bg-white text-left`} onClick={() => execute(o.then, o.text)}>{o.text}</button>)}</div>}
       {!ask && !answer && !work && !(compact && (listening || text)) && <p className="mt-2 text-sm text-stone-600">{T.examples[lang]}</p>}
       {!listening && !ask && !work && compact && !typing && <button className="mt-1 min-h-11 text-sm font-semibold underline" onClick={() => setTyping(true)}>{T.write[lang]}</button>}
       {!listening && !ask && !work && (!compact || typing) && <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); void understand(text); }}>
