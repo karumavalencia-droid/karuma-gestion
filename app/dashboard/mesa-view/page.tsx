@@ -338,6 +338,7 @@ export default function MesaViewPage() {
   const [directEdit, setDirectEdit] = useState<ReservaLocal | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
   const [editing, setEditing]           = useState(false);
+  const [guest, setGuest] = useState({ nombre: "", telefono: "", notas: "" });
   const [editPersonas, setEditPersonas] = useState(2);
   const [editHora, setEditHora]         = useState("");
   const [editMesaIds, setEditMesaIds]   = useState<string[]>([]);
@@ -738,6 +739,7 @@ export default function MesaViewPage() {
 
   // ── Editar (personas + hora + mesa) ───────────────────────────────────────────
   function openEdit(r: ReservaLocal) {
+    setGuest({ nombre: r.nombre, telefono: r.telefono || "", notas: r.notas || "" });
     setEditPersonas(r.personas);
     setEditHora((r.hora || "").slice(0, 5));
     setEditMesaIds(r.mesaIds);
@@ -754,6 +756,23 @@ export default function MesaViewPage() {
               <>
                 <div className="mb-1 text-sm font-semibold text-gray-500">{focusR.nombre} · {focusR.hora} · {focusR.personas}p</div>
                 {editError && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-600">{editError}</p>}
+                <fieldset disabled={savingEdit} className="min-w-0 space-y-2 text-sm font-semibold text-gray-600">
+                  <label className="block">Nombre
+                    <input className={inp} maxLength={120} autoComplete="off" value={guest.nombre}
+                      onChange={e => setGuest({ ...guest, nombre: e.target.value })} />
+                  </label>
+                  <label className="block">Teléfono
+                    <input className={inp} type="tel" maxLength={32} placeholder="+34…" autoComplete="off" value={guest.telefono}
+                      onChange={e => setGuest({ ...guest, telefono: e.target.value })} />
+                  </label>
+                  {guest.telefono.trim() !== focusR.telefono
+                    ? <p className="text-xs">Se usará la ficha del nuevo teléfono. El correo anterior no se copiará.</p>
+                    : <p className="break-all font-normal">Email · {focusR.email || "Sin correo"}</p>}
+                  <label className="block">Notas
+                    <textarea className={inp} rows={2} value={guest.notas}
+                      onChange={e => setGuest({ ...guest, notas: e.target.value })} />
+                  </label>
+                </fieldset>
                 <div className="space-y-4 rounded-xl bg-gray-50 p-4">
                   <div>
                     <p className="mb-1.5 text-xs font-bold text-gray-500">Personas</p>
@@ -816,9 +835,24 @@ export default function MesaViewPage() {
     const mesaCambiada = editMesaIds.length > 0 &&
       (editMesaIds.length !== r.mesaIds.length || editMesaIds.some((id) => !r.mesaIds.includes(id)));
     const snapshot = loadReservas();
+    const nombre = guest.nombre.trim();
+    const telefono = guest.telefono.trim();
+    if (!nombre) return setEditError("Indica el nombre.");
+    if (!telefono && r.telefono) return setEditError("Indica el teléfono.");
+    const changes = {
+      ...(nombre !== r.nombre || telefono !== r.telefono ? { nombre } : {}),
+      ...(telefono !== r.telefono ? { telefono } : {}),
+      ...(guest.notas !== r.notas ? { notas: guest.notas } : {}),
+      ...(editPersonas !== r.personas ? { personas: editPersonas } : {}),
+      ...(editHora !== r.hora.slice(0, 5) ? { hora: editHora } : {}),
+    };
+    if (!restore && !mesaCambiada && !Object.keys(changes).length) {
+      setEditing(false);
+      setDirectEdit(null);
+      return;
+    }
     const res = editReserva(r.id, {
-      personas: editPersonas,
-      hora: editHora,
+      ...changes,
       ...(mesaCambiada ? { mesaIds: editMesaIds } : {}),
     }, Boolean(r.origen));
     if (!res.ok) { setEditError(res.error); return; }
@@ -827,7 +861,7 @@ export default function MesaViewPage() {
       const response = await fetchStaffReservation("/api/reservas/actualizar", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          action: "editar", id: r.id, reactivar: restore, desdeCancelada: r.estado === "cancelada", personas: editPersonas, hora: editHora,
+          action: "editar", id: r.id, reactivar: restore, desdeCancelada: r.estado === "cancelada", ...changes,
           ...(mesaCambiada ? { mesaIds: editMesaIds.map((id) => Number(id.replace("T", ""))) } : {}),
         }),
       }).catch(() => null);
@@ -1611,7 +1645,7 @@ ${tabletRules("")}
                   <>
                     <button onClick={() => openEdit(focusR)}
                       className="w-full rounded-xl border border-gray-200 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50">
-                      ✏️ Editar personas / hora / mesa
+                      ✏️ Editar cliente y reserva
                     </button>
                     <button onClick={() => setCancelReservaId(focusR.id)}
                       className="w-full rounded-xl border border-red-200 bg-red-50 py-2.5 text-sm font-semibold text-red-600 hover:bg-red-100">
