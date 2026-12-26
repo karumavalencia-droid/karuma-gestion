@@ -3,9 +3,11 @@
 // Juegos sociales de KARUMA PLAY: un solo móvil para toda la mesa.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MODOS, PREGUNTAS, TEMAS_IMPOSTOR, TRIVIA, UI, type ModoProbable, type Tri } from "../content";
-import { barajar, Cabecera, CuentaAtras, Marca, Pasos, vibrar, type JuegoProps } from "../comun";
+import { Cabecera, CuentaAtras, Marca, Pasos, sacarSinRepetir, vibrar, type JuegoProps } from "../comun";
 
 const RONDAS = 10;
+/** «¿Quién es más probable?» lleva defensa hablada: 5 preguntas caben en 3 minutos. */
+const RONDAS_PROBABLE = 5;
 
 // ── 1. ¿Quién es más probable? ──────────────────────────────────────────────
 export function Probable({ t, idiomas, modo: modoProp, onInicio, onRonda, onCompletada, onFinal, onSalir }: JuegoProps) {
@@ -14,7 +16,7 @@ export function Probable({ t, idiomas, modo: modoProp, onInicio, onRonda, onComp
   const [adultos, setAdultos] = useState(false);
   // Con modo elegido desde la escena se empieza directamente (salvo el +18).
   const [eligiendo, setEligiendo] = useState(!modoInicial || modoInicial === "picante");
-  const [orden, setOrden] = useState<number[]>(() => barajar(PREGUNTAS[modoInicial ?? "amigos"].map((_, k) => k)).slice(0, RONDAS));
+  const [orden, setOrden] = useState<number[]>(() => sacarSinRepetir(`probable-${modoInicial ?? "amigos"}`, PREGUNTAS[modoInicial ?? "amigos"].length, RONDAS_PROBABLE));
   const [i, setI] = useState(0);
   const [visto, setVisto] = useState(false);
   const [contando, setContando] = useState(false);
@@ -48,8 +50,8 @@ export function Probable({ t, idiomas, modo: modoProp, onInicio, onRonda, onComp
         )}
         <div className="kp-actions">
           <button type="button" className="kp-primary" disabled={bloqueado}
-            onClick={() => { setOrden(barajar(PREGUNTAS[modo].map((_, k) => k)).slice(0, RONDAS)); setI(0); setVisto(false); setEligiendo(false); }}>
-            {t(UI.start)} · {RONDAS}
+            onClick={() => { setOrden(sacarSinRepetir(`probable-${modo}`, PREGUNTAS[modo].length, RONDAS_PROBABLE)); setI(0); setVisto(false); setEligiendo(false); }}>
+            {t(UI.start)} · {RONDAS_PROBABLE}
           </button>
         </div>
       </section>
@@ -189,7 +191,7 @@ export function Impostor({ t, idiomas, onInicio, onRonda, onCompletada, onFinal,
 
 // ── 3. ¿Verdad o mito? ──────────────────────────────────────────────────────
 export function Trivia({ t, idiomas, onInicio, onRonda, onCompletada, onFinal, onSalir }: JuegoProps) {
-  const [orden] = useState(() => barajar(TRIVIA.map((_, k) => k)).slice(0, RONDAS));
+  const [orden] = useState(() => sacarSinRepetir("trivia", TRIVIA.length, RONDAS));
   const [i, setI] = useState(0);
   const [visto, setVisto] = useState(false);
   const [contando, setContando] = useState(false);

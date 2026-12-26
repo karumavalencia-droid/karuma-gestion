@@ -62,6 +62,8 @@ const JUEGO: Record<string, string> = {
   palillos: "Duelo de palillos",
   duelo: "Duelo de sushi",
   blaster: "Sushi Blaster",
+  wasabi: "¡Wasabi!",
+  noterias: "No te rías",
 };
 const CONOCIDO: Record<string, string> = {
   tiktok: "TikTok", instagram: "Instagram", google_maps: "Google Maps", google_search: "Búsqueda en Google",

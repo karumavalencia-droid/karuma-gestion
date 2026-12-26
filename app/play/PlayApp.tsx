@@ -111,7 +111,7 @@ export default function PlayApp({ mesa, clubActivo }: { mesa: number | null; clu
           ))}
         </div>
         <button type="button" className="kp-link" style={{ alignSelf: "center", marginTop: 6 }} onClick={() => ir("home")}>{t(UI.masJuegos)}</button>
-        <Opinar t={t} />
+        <Redes t={t} />
         <p className="kp-small" style={{ margin: "14px 0 0" }}>{t(UI.endTip)} <strong style={{ color: "var(--brand)" }}>{INSTAGRAM}</strong></p>
         {clubActivo && !socio && <ClubTeaser t={t} onClick={() => abrirClub("play_result")} />}
         <Feedback t={t} lang={lang} mesa={mesa} />
@@ -192,12 +192,32 @@ export default function PlayApp({ mesa, clubActivo }: { mesa: number | null; clu
         {!clubActivo ? null : socio
           ? <p className="kp-small" style={{ textAlign: "center", marginTop: 20 }}>Club KARUMA ✓</p>
           : <ClubTeaser t={t} onClick={() => abrirClub("play_home")} />}
-        <p className="kp-small" style={{ textAlign: "center", marginTop: 18 }}>{t(UI.test)}</p>
       </section>
     );
   }
 
   return <div lang={lang} dir={esRtl(lang) ? "rtl" : "ltr"}>{vista}</div>;
+}
+
+/**
+ * Reseña y redes: solo al terminar una partida. Enlaces normales, opcionales y
+ * sin nada a cambio. La base de datos solo admite los eventos ya definidos, así
+ * que el clic se guarda como category_selected con categoria "link_…".
+ */
+function Redes({ t }: { t: T }) {
+  const clic = (k: keyof typeof ENLACES) => track("category_selected", { categoria: `link_${k}` });
+  const fuera = { target: "_blank", rel: "noopener noreferrer" } as const;
+  return (
+    <div className="kp-redes">
+      <h2>{t(UI.redT)}</h2>
+      <a className="kp-redes-g" href={ENLACES.resena} {...fuera} onClick={() => clic("resena")}>{t(UI.redResena)}</a>
+      <div className="kp-redes-s">
+        <span>{t(UI.redSigue)}</span>
+        <a href={ENLACES.instagram} {...fuera} onClick={() => clic("instagram")}>Instagram</a>
+        <a href={ENLACES.tiktok} {...fuera} onClick={() => clic("tiktok")}>TikTok</a>
+      </div>
+    </div>
+  );
 }
 
 function ClubTeaser({ t, onClick }: { t: T; onClick: () => void }) {
@@ -211,25 +231,6 @@ function ClubTeaser({ t, onClick }: { t: T; onClick: () => void }) {
   );
 }
 
-
-// ── Reseña y redes: igual para todos, sin premio ni filtro por opinión ──────
-// La base de datos solo admite los eventos ya definidos, así que el clic se
-// guarda como category_selected con categoria "link_…".
-function Opinar({ t }: { t: T }) {
-  const clic = (k: keyof typeof ENLACES) => track("category_selected", { categoria: `link_${k}` });
-  return (
-    <div className="kp-opinar">
-      <h2>{t(UI.resenaT)}</h2>
-      <p>{t(UI.resenaP)}</p>
-      <a className="g" href={ENLACES.resena} target="_blank" rel="noopener noreferrer" onClick={() => clic("resena")}>{t(UI.resenaB)}</a>
-      <div className="redes">
-        <span>{t(UI.siguenos)}</span>
-        <a href={ENLACES.instagram} target="_blank" rel="noopener noreferrer" onClick={() => clic("instagram")}>Instagram</a>
-        <a href={ENLACES.tiktok} target="_blank" rel="noopener noreferrer" onClick={() => clic("tiktok")}>TikTok</a>
-      </div>
-    </div>
-  );
-}
 
 // ── Pregunta de origen (una vez por sesión del navegador, se puede saltar) ──
 function Feedback({ t, lang, mesa }: { t: T; lang: Lang; mesa: number | null }) {
