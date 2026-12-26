@@ -112,3 +112,17 @@ test("deshacer un cambio de personas devuelve también la duración que tenía",
   const now = (await load(api)).bookings.find((x) => x.id === r.id)!;
   assert.deepEqual([now.n, now.duration], [2, 60]);
 });
+
+test("preguntar no es reservar; lo de otro día solo se comenta", async () => {
+  const b = await load();
+  const flag = (s: string, l: Lang = "zh") => { const h = parseVoice(s, b, l); return h.do === "none" ? h.ai : h.do; };
+  assert.equal(flag("明天有几组预订"), "talk");
+  assert.equal(flag("明天晚上7桌换到17桌"), "talk");
+  assert.equal(flag("¿Cuántas reservas hay el sábado?", "es"), "talk");
+  assert.equal(flag("今天有多少预订"), "confirm");
+  assert.equal(flag("帮我订位明天三个人"), "booking");
+  assert.equal(flag("你好，今天累死了"), "ok");
+  assert.equal(flag("那他换到17桌"), "ok"); // «él»: lo aclara la conversación
+  const dom = { ...b, bookings: b.bookings.map((r) => (r.name === "Marcos R." ? { ...r, name: "Domingo Ruiz" } : r)) };
+  assert.equal(short(parseVoice("Cambia a Domingo a la 17", dom, "es")), "move Domingo Ruiz 17");
+});

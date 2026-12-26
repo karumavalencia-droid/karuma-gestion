@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
 import { NextRequest } from "next/server";
 import { demoApi } from "../lib/reservas/frente-demo";
-import { aiContext, fromAi, roomFor, vocabulary, type AiReply, type AiStep } from "../lib/reservas/voice-ai";
+import { aiContext, fromAi, otherDay, roomFor, vocabulary, type AiReply, type AiStep } from "../lib/reservas/voice-ai";
 import { parseVoice, type Heard } from "../lib/reservas/voice";
 import { speechDetector } from "../lib/reservas/voice-record";
 import { isPublicReservationApiRequest, isReservationStaffPath } from "../lib/reservas/security";
@@ -177,4 +177,28 @@ test("la IA puede lo mismo que la mano: cancelar, cambiar hora y personas, bloqu
   const locked = { ...board, bookings: [...board.bookings, { ...board.bookings[0], id: "b", name: "Bloqueo mesa", n: 0, ids: [12], block: true, state: "Confirmada", seated: null }] };
   const un = fromAi(ai([step("desbloquear", { mesas: [12] })]), aiContext(locked).refs, locked, "x", "zh", false);
   assert.equal(un.do === "unblock" && un.r.id, "b");
+});
+
+test("charla: recuerda lo hablado, resume otros días sin datos personales y no manda teléfonos", async () => {
+  const { board, refs, g } = await setup();
+  // «换到5桌» → «算了，还是那桌»: la mesa se dijo en la frase anterior.
+  const move = step("cambiar", { grupos: [g("Marcos R.")], mesas: [17] });
+  assert.equal(fromAi(ai([move], false), refs, board, "还是那桌", "zh", false).do, "none");
+  assert.equal(fromAi(ai([move], false), refs, board, "还是那桌", "zh", false, "17桌可以吗").do, "move");
+  const rows = [
+    { servicio: "cena", personas: 4, estado: "Confirmada", hora_inicio: "21:00:00", mesa_ids: [7], nombre_reserva: "Ana", clientes_reservas: { nombre: "Ana", telefono: "612345678", email: "a@b.es" }, notas: "alergia" },
+    { servicio: "cena", personas: 2, estado: "Cancelada", hora_inicio: "20:00:00", mesa_ids: [1], clientes_reservas: null },
+    { servicio: "cena", personas: 0, estado: "Confirmada", hora_inicio: "20:00:00", mesa_ids: [2], notas: "[BLOQUEO_MESA]" },
+  ];
+  const day = otherDay("2027-01-17", rows);
+  assert.deepEqual(day.turnos.map((t) => [t.turno, t.reservas, t.personas, t.canceladas]), [["comida", 0, 0, 0], ["cena", 1, 4, 1]]);
+  assert.doesNotMatch(JSON.stringify(day), /612345678|a@b|alergia/);
+  got = [];
+  const r = await entender(post("/api/reservas/voz/entender", JSON.stringify({ texto: "y él?", contexto: aiContext(board).context, conversacion: [{ yo: "llama al 612 345 678", tu: "vale" }], otroDia: day })));
+  assert.equal(r.status, 200);
+  const input = JSON.parse(JSON.parse(Buffer.from(got[0].body, "latin1").toString("utf8")).input);
+  assert.deepEqual(input.conversacion, [{ yo: "llama al [teléfono]", tu: "vale" }]);
+  assert.equal(input.otro_dia.turnos[1].personas, 4);
+  assert.ok(input.dias.includes("2027-01-17 domingo"));
+  assert.equal(input.turno.totales.en_mesa, 7);
 });
