@@ -24,7 +24,7 @@ export interface JuegoProps {
   t: T;                                  // traduce un Tri al idioma actual
   lang: Lang;                            // idioma actual (por si hace falta formatear)
   idiomas: React.ReactNode;              // selector de idioma ya hecho, para la cabecera
-  modo?: string;                         // modo elegido desde la escena (si el juego tiene modos)
+  modo?: string;                         // modo ya elegido (escena, o "dos"/"cpu" desde la portada: empieza sin reglas)
   onInicio: (modo?: string) => void;     // empieza una partida real (después de la pantalla de reglas)
   onRonda: (n: number) => void;          // ronda n terminada (opcional según el juego)
   onCompletada: (r?: Resultado) => void; // la partida ha terminado de verdad (una vez por partida)

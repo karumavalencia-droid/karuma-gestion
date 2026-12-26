@@ -61,6 +61,10 @@ export const JUEGOS = {
 } satisfies Record<string, JuegoDef>;
 ```
 
+Los juegos de la portada están en `RAPIDOS`: empiezan con un toque. Reciben `modo="dos"` o
+`"cpu"` y no muestran reglas. Los clics en reseña y redes se guardan como `category_selected`
+con `categoria` = `link_resena`, `link_instagram` o `link_tiktok`: no los cuentes como escenas.
+
 Después, colócalo en `ESCENAS` (`dos`, `amigos`, `familia`): los dos primeros de `reco` son
 los recomendados; `mas` va en «Más juegos». Añade también el id a `PLAY_JUEGOS` en
 `lib/club/registro.ts` (lista blanca del servidor) y su nombre en `app/dashboard/club/page.tsx`.

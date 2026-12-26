@@ -182,3 +182,30 @@
 .kp-thumb{flex:0 0 64px;width:64px;height:64px;border-radius:14px;overflow:hidden;background:var(--soft)}
 .kp-more li button{justify-content:flex-start}
 .kp-more-txt{flex:1;min-width:0}
+
+/* Portada: juegos que empiezan con un toque */
+.kp-intro{margin-top:12px}
+.kp-intro h1{font-size:clamp(30px,8.6vw,42px)}
+.kp-intro .kp-eyebrow{margin:0 0 4px}
+.kp-intro .kp-muted{margin:6px 0 0;font-size:15px}
+.kp-rapidos{display:grid;gap:12px;margin-top:14px}
+.kp-rapido{display:grid;grid-template-columns:104px minmax(0,1fr);gap:12px 14px;align-items:center;background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:12px;box-shadow:0 8px 24px rgba(37,33,31,.07)}
+.kp-rapido-img{display:block;width:104px;height:84px;border-radius:12px;overflow:hidden;background:var(--soft)}
+.kp-rapido h2{font-size:23px}
+.kp-rapido p{margin:4px 0 0;font-size:14px;line-height:1.4;color:var(--muted)}
+.kp-rapido-btns{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.kp .kp-rapido-btns button{padding:12px 8px;min-height:52px}
+
+/* Final: otro juego, reseña y redes */
+.kp-next{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.kp .kp-next button{display:flex;flex-direction:column;background:var(--paper);border:1px solid var(--line);border-radius:14px;overflow:hidden;padding:0;font-size:14px;line-height:1.25;text-align:center}
+.kp-next-img{display:block;width:100%;aspect-ratio:16/11;overflow:hidden;background:var(--soft)}
+.kp-next button>span:last-child{padding:9px 6px 11px;width:100%;overflow-wrap:anywhere}
+.kp-opinar{margin-top:18px;border-radius:18px;padding:18px;background:var(--soft)}
+.kp-opinar h2{font-size:22px;color:var(--brand-dark)}
+.kp-opinar p{margin:6px 0 12px;font-size:15px}
+.kp-opinar a{display:flex;align-items:center;justify-content:center;min-height:48px;border-radius:100px;padding:0 18px;text-decoration:none;color:var(--brand);border:1px solid #b8a3a0;font-size:15px}
+.kp-opinar a.g{background:var(--brand);border-color:var(--brand);color:#fff}
+.kp-opinar a:focus-visible{outline:2px solid var(--brand);outline-offset:3px}
+.kp-opinar .redes{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px;font-size:14px;color:var(--muted)}
+.kp-opinar .redes a{flex:1}

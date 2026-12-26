@@ -40,14 +40,25 @@ export type JuegoId = keyof typeof JUEGOS;
 export type Eleccion = { juego: JuegoId; modo?: string };
 export type Escena = "dos" | "amigos" | "familia";
 
+// Portada: empiezan con un toque, sin escena ni pantalla de reglas.
+// El modo ("dos" o "cpu") lo elige el propio botón.
+export const RAPIDOS: { juego: "blaster" | "duelo"; desc: Tri }[] = [
+  { juego: "blaster", desc: UI.rapBlaster },
+  { juego: "duelo", desc: UI.rapDuelo },
+];
+
+// Propuestas de "Otro juego" al terminar (se quita el que se acaba de jugar).
+export const SIGUIENTES: Eleccion[] = [{ juego: "blaster" }, { juego: "duelo" }, { juego: "palillos" }, { juego: "trivia" }];
+
 const FOTO = "/images/karuma/restosuite";
 
 // Las dos primeras de cada escena son las recomendadas; el resto va en "Más juegos".
 export const ESCENAS: Record<Escena, { nombre: Tri; desc: Tri; foto: string; reco: Eleccion[]; mas: Eleccion[] }> = {
   dos: {
     nombre: UI.escDos, desc: UI.escDosD, foto: `${FOTO}/035-nigiri-salmon.jpg`,
-    reco: [{ juego: "blaster" }, { juego: "duelo" }],
-    mas: [{ juego: "probable", modo: "pareja" }, { juego: "palillos" }, { juego: "trivia" }, { juego: "probable", modo: "valencia" }, { juego: "ronda" }],
+    // Blaster y Duelo ya están en la portada (RAPIDOS).
+    reco: [{ juego: "palillos" }, { juego: "probable", modo: "pareja" }],
+    mas: [{ juego: "trivia" }, { juego: "probable", modo: "valencia" }, { juego: "ronda" }, { juego: "blaster" }, { juego: "duelo" }],
   },
   amigos: {
     nombre: UI.escAmigos, desc: UI.escAmigosD, foto: `${FOTO}/052-dragon-roll.jpg`,

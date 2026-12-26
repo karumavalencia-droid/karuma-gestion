@@ -55,9 +55,9 @@ function emoji(e: string, tam: number, px: number): HTMLCanvasElement {
   return c;
 }
 
-export function Blaster({ t, idiomas, onInicio, onCompletada, onFinal, onSalir }: JuegoProps) {
+export function Blaster({ t, idiomas, modo, onInicio, onCompletada, onFinal, onSalir }: JuegoProps) {
   const { activo, alternar, sonar } = useSonido();
-  const [cpu, setCpu] = useState<boolean | null>(null);
+  const [cpu, setCpu] = useState<boolean | null>(modo === "cpu" ? true : modo === "dos" ? false : null);
   const [partida, setPartida] = useState(0);
   const [fin, setFin] = useState<[number, number] | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);

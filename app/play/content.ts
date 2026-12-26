@@ -5,6 +5,15 @@ export type { Lang, Tri } from "./i18n";
 
 export const INSTAGRAM = "@karuma.valencia";
 
+// Enlaces del final de partida. La reseña es el mismo enlace que se usa en
+// Configuración → Reservas. Se pide a todos por igual, sin filtrar por opinión
+// y sin premio a cambio (normas de Google).
+export const ENLACES = {
+  resena: "https://search.google.com/local/writereview?placeid=ChIJ2_pvW_BPYA0RlvnqvlULoVo",
+  instagram: "https://www.instagram.com/karuma.valencia",
+  tiktok: "https://www.tiktok.com/@karuma.valencia",
+} as const;
+
 // ── Datos legales del formulario del club ───────────────────────────────────
 // PENDIENTE: completar con la razón social y el CIF reales de la empresa
 // titular de Karuma, y el correo donde se atienden los derechos RGPD.
@@ -25,7 +34,17 @@ export const CLUB_VENTAJAS: Tri[] = [
 export const UI: Record<string, Tri> = {
   // Portada por escenas
   heroT: ["¿Quién juega hoy?", "Who's playing today?", "今天谁来玩？"],
-  heroP: ["Elige con quién estás y te proponemos un juego. Un solo móvil para toda la mesa.", "Tell us who you're with and we'll suggest a game. One phone for the whole table.", "选择今天和谁一起，我们推荐游戏。全桌只用一部手机。"],
+  heroP: ["Un toque y a jugar. Basta con un móvil.", "One tap and you're playing. One phone is enough.", "点一下就开始，一部手机就够。"],
+  rapBlaster: ["Arrastra el dedo: tu cañón dispara solo.", "Drag your finger: your cannon fires by itself.", "拖动手指，炮台自动开火。"],
+  rapDuelo: ["Toca cuando salga el sushi. ¡Ojo con la bomba!", "Tap when the sushi appears. Watch out for the bomb!", "寿司出现就拍，小心炸弹！"],
+  j2: ["2 jugadores", "2 players", "双人"],
+  j1: ["1 jugador", "1 player", "单人"],
+  masGente: ["¿Queréis otros juegos?", "Want other games?", "想玩别的游戏？"],
+  otroJuego: ["Otro juego", "Another game", "换个游戏"],
+  resenaT: ["¿Qué tal en KARUMA?", "How was KARUMA?", "在 KARUMA 感觉怎么样？"],
+  resenaP: ["Cuéntalo en Google. Toda opinión nos ayuda.", "Tell us on Google. Every opinion helps.", "到 Google 说说吧，任何意见对我们都有帮助。"],
+  resenaB: ["Opinar en Google", "Review on Google", "去 Google 写评价"],
+  siguenos: ["Síguenos", "Follow us", "关注我们"],
   escDos: ["Somos dos", "Just the two of us", "两个人"],
   escDosD: ["En pareja o con tu mejor amigo", "As a couple or with your best friend", "情侣或好朋友"],
   escAmigos: ["Con amigos", "With friends", "朋友聚会"],

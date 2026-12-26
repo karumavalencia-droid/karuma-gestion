@@ -216,9 +216,9 @@ export function Palillos({ t, idiomas, onInicio, onCompletada, onFinal, onSalir 
 // ── Duelo de sushi (reflejos, a 5 puntos, contra otro o contra el móvil) ────
 type Estado = "off" | "listos" | "espera" | "sushi" | "bomba" | "pausa" | "fin" | "oculto";
 
-export function Duelo({ t, idiomas, onInicio, onCompletada, onFinal, onSalir }: JuegoProps) {
+export function Duelo({ t, idiomas, modo, onInicio, onCompletada, onFinal, onSalir }: JuegoProps) {
   const { activo, alternar, sonar } = useSonido();
-  const [solo, setSolo] = useState<boolean | null>(null);
+  const [solo, setSolo] = useState<boolean | null>(modo === "cpu" ? true : modo === "dos" ? false : null);
   const [puntos, setPuntos] = useState<[number, number]>([0, 0]);
   const [pieza, setPieza] = useState<{ icono: string; msg: string; n: number }>({ icono: "", msg: "", n: 0 });
   const [ganador, setGanador] = useState<0 | 1 | null>(null);
@@ -307,6 +307,12 @@ export function Duelo({ t, idiomas, onInicio, onCompletada, onFinal, onSalir }: 
     document.addEventListener("visibilitychange", vis);
     return () => { document.removeEventListener("visibilitychange", vis); clearTimeout(reloj.current); };
   }, [esperar, mostrar, t]);
+
+  // Con modo elegido en la portada, empieza sola (sin pantalla de reglas).
+  useEffect(() => {
+    if (modo === "dos" || modo === "cpu") empezar(modo === "cpu");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   if (solo === null) {
     return (

@@ -12,7 +12,7 @@ export const TXT: Record<string, Tri> = {
   plano: ["Para dos: poned el móvil en la mesa, uno en cada extremo.", "For two: lay the phone flat, one of you at each end.", "双人玩法：手机平放，两人各守一端。"],
   jugar: ["Jugar", "Play", "开始"],
   revancha: ["Revancha", "Rematch", "再来一局"],
-  terminar: ["Terminar", "Finish", "结束"],
+  terminar: ["Otro juego", "Another game", "换个游戏"],
   salir: ["Salir", "Quit", "退出"],
   tocaAqui: ["¡Toca aquí!", "Tap here", "拍这里"],
   espera: ["Espera…", "Wait…", "等一下……"],
