@@ -91,7 +91,7 @@ function Blaster() {
       <circle cx={170} cy={96} r={34} fill="#ffd23f" opacity={0.55} filter="url(#g-blaster)" />
       {[0, 40, 80, 120, 160, 200, 240, 280, 320].map((a) => {
         const r = (a * Math.PI) / 180;
-        return <circle key={a} cx={170 + Math.cos(r) * 40} cy={96 + Math.sin(r) * 30} r={3.5} fill={a % 80 ? "#19e3ff" : "#ff2e88"} />;
+        return <circle key={a} cx={170 + Number((Math.cos(r) * 40).toFixed(2))} cy={96 + Number((Math.sin(r) * 30).toFixed(2))} r={3.5} fill={a % 80 ? "#19e3ff" : "#ff2e88"} />;
       })}
       <Nigiri x={170} y={98} s={1.15} giro={-12} />
       <path d="M150 178 L150 112" stroke="#ff2e88" strokeWidth={5} strokeLinecap="round" />
@@ -122,7 +122,7 @@ function Duelo() {
       <Nigiri x={160} y={104} s={1.1} />
       {[0, 60, 120, 180, 240, 300].map((a) => {
         const r = (a * Math.PI) / 180;
-        return <path key={a} d={`M${160 + Math.cos(r) * 48} ${100 + Math.sin(r) * 48} L${160 + Math.cos(r) * 60} ${100 + Math.sin(r) * 60}`} stroke="#795655" strokeWidth={4} strokeLinecap="round" />;
+        return <path key={a} d={`M${160 + Number((Math.cos(r) * 48).toFixed(2))} ${100 + Number((Math.sin(r) * 48).toFixed(2))} L${160 + Number((Math.cos(r) * 60).toFixed(2))} ${100 + Number((Math.sin(r) * 60).toFixed(2))}`} stroke="#795655" strokeWidth={4} strokeLinecap="round" />;
       })}
     </Lienzo>
   );
@@ -237,7 +237,7 @@ function Wasabi() {
     <Lienzo id="wasabi" fondo={["#3a2a26", "#b3443a"]}>
       {[0, 45, 90, 135, 180, 225, 270, 315].map((a) => {
         const r = (a * Math.PI) / 180;
-        return <path key={a} d={`M${160 + Math.cos(r) * 70} ${102 + Math.sin(r) * 70} L${160 + Math.cos(r) * 92} ${102 + Math.sin(r) * 92}`} stroke="#ffd23f" strokeWidth={7} strokeLinecap="round" />;
+        return <path key={a} d={`M${160 + Number((Math.cos(r) * 70).toFixed(2))} ${102 + Number((Math.sin(r) * 70).toFixed(2))} L${160 + Number((Math.cos(r) * 92).toFixed(2))} ${102 + Number((Math.sin(r) * 92).toFixed(2))}`} stroke="#ffd23f" strokeWidth={7} strokeLinecap="round" />;
       })}
       <path d="M160 40 C170 52 194 52 204 72 C222 88 220 132 200 148 C184 162 136 162 120 148 C100 132 98 88 116 72 C126 52 150 52 160 40Z" fill="#8fb85a" />
       <circle cx={142} cy={102} r={9} fill="#fff" /><circle cx={178} cy={102} r={9} fill="#fff" />
