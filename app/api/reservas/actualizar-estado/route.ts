@@ -26,7 +26,7 @@ export async function POST(req: NextRequest) {
   if (!(await isReservationStaffRequest(req))) {
     return NextResponse.json({ error: "No autorizado" }, { status: 401 });
   }
-  const { id, estado, mesaIds, confirmarConflicto, deshacer } = await req.json() as { id: string; estado: string; mesaIds?: unknown; confirmarConflicto?: boolean; deshacer?: boolean };
+  const { id, estado, mesaIds, confirmarConflicto, deshacer, sentadaDesde } = await req.json() as { sentadaDesde?: unknown; id: string; estado: string; mesaIds?: unknown; confirmarConflicto?: boolean; deshacer?: boolean };
   if (!id || !estado) return NextResponse.json({ error: "id y estado requeridos" }, { status: 400 });
 
   const sb = getSupabaseAdmin();
@@ -76,10 +76,14 @@ export async function POST(req: NextRequest) {
     assigned = ids;
   }
 
+  // Al deshacer un «vuelve a por llegar», el grupo recupera su hora de entrada real (hoy y nunca futura).
+  const desde = typeof sentadaDesde === "string" ? Date.parse(sentadaDesde) : NaN;
+  const entrada = desde <= Date.now() && Date.now() - desde < 12 * 3600_000 ? new Date(desde) : new Date();
+
   const seatedAtUpdate = reabrir
     ? { finished_at: null }
     : nuevoEstado === "Sentado" || nuevoEstado === "WalkIn"
-      ? { seated_at: new Date().toISOString() }
+      ? { seated_at: entrada.toISOString() }
       : nuevoEstado === "Confirmada" || nuevoEstado === "EnEspera"
         ? { seated_at: null }
         : {};

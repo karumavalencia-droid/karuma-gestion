@@ -161,3 +161,20 @@ test("entender: quita teléfonos y campos de más, y avisa del tope de gasto", a
   assert.equal((await send()).status, 429);
   status = 200;
 });
+
+test("la IA puede lo mismo que la mano: cancelar, cambiar hora y personas, bloquear, usar una mesa ocupada", async () => {
+  const { board, refs, g } = await setup();
+  const run = (s: AiStep) => { const h = fromAi(ai([s]), refs, board, "x", "zh", false); return "r" in h ? { ...h, r: h.r.name } : h; };
+  assert.deepEqual(run(step("cancelar", { grupos: [g("Jorge H.")] })), { do: "cancel", r: "Jorge H." });
+  assert.deepEqual(run(step("editar", { grupos: [g("Jorge H.")], hora: "22:00", personas: 4 })), { do: "edit", r: "Jorge H.", hora: "22:00", personas: 4 });
+  assert.equal(run(step("editar", { grupos: [g("Jorge H.")], hora: "14:00" })).do, "none"); // otro turno
+  assert.equal(run(step("cancelar", { grupos: [g("Marcos R.")] })).do, "none"); // ya sentado
+  assert.deepEqual(run(step("levantar", { grupos: [g("Marcos R.")] })), { do: "unseat", r: "Marcos R." });
+  assert.deepEqual(run(step("bloquear", { mesas: [12] })), { do: "block", ids: [12] });
+  assert.deepEqual(run(step("sin_reserva", { mesas: [7], personas: 2 })), { do: "walkin", n: 2, ids: [7], chosen: true });
+  assert.equal("chosen" in run(step("sin_reserva", { personas: 2 })), false); // mesa elegida sola: nunca pisa a nadie
+  assert.equal(run(step("cambiar", { grupos: [g("Sofía B.")], mesas: [1, 2, 3, 4, 5] })).do, "move");
+  const locked = { ...board, bookings: [...board.bookings, { ...board.bookings[0], id: "b", name: "Bloqueo mesa", n: 0, ids: [12], block: true, state: "Confirmada", seated: null }] };
+  const un = fromAi(ai([step("desbloquear", { mesas: [12] })]), aiContext(locked).refs, locked, "x", "zh", false);
+  assert.equal(un.do === "unblock" && un.r.id, "b");
+});

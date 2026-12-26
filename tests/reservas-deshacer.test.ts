@@ -54,6 +54,8 @@ test("no se deshace si la mesa ya tiene a otro grupo", async () => {
   rows = [row({}), row({ id: "r2", estado: "WalkIn", finished_at: null })];
   assert.equal((await call({ id: "r1", estado: "sentada", deshacer: true })).status, 409);
   assert.equal(rows[0].estado, "Finalizada");
+  // La voz lo pide expresamente, como quien confirma a mano.
+  assert.equal((await call({ id: "r1", estado: "sentada", deshacer: true, confirmarConflicto: true })).status, 200);
 });
 test("no se deshace pasado el margen, ni una cancelada, ni sin pedirlo expresamente", async () => {
   rows = [row({ finished_at: new Date(Date.now() - 11 * 60_000).toISOString() })];
@@ -63,4 +65,14 @@ test("no se deshace pasado el margen, ni una cancelada, ni sin pedirlo expresame
   rows = [row({})];
   assert.equal((await call({ id: "r1", estado: "sentada" })).status, 409);
   assert.equal(rows[0].estado, "Finalizada");
+});
+
+test("volver a sentar tras un error conserva la hora de entrada; una hora imposible no se acepta", async () => {
+  const seated = new Date(Date.now() - 3600_000).toISOString();
+  rows = [row({ estado: "Confirmada", seated_at: null, finished_at: null })];
+  assert.equal((await call({ id: "r1", estado: "walkin", mesaIds: [5], confirmarConflicto: true, sentadaDesde: seated })).status, 200);
+  assert.deepEqual([rows[0].estado, rows[0].seated_at], ["WalkIn", seated]);
+  rows = [row({ estado: "Confirmada", seated_at: null, finished_at: null })];
+  await call({ id: "r1", estado: "sentada", mesaIds: [5], sentadaDesde: "2030-01-01T00:00:00Z" });
+  assert.ok(Math.abs(Date.parse(String(rows[0].seated_at)) - Date.now()) < 60_000);
 });

@@ -12,7 +12,7 @@ function readContext(raw: unknown): AiContext | null {
   const c = raw as AiContext;
   if (!c || !/^\d\d:\d\d$/.test(String(c.ahora)) || !Array.isArray(c.mesas) || c.mesas.length > 60 || !Array.isArray(c.grupos) || c.grupos.length > 200) return null;
   const mesas = c.mesas.map((m) => ({ id: m?.id, plazas: m?.plazas }));
-  const grupos: AiGroup[] = c.grupos.map((g) => ({ g: g?.g, nombre: cleanWord(String(g?.nombre ?? "")), hora: String(g?.hora ?? "").slice(0, 5), personas: g?.personas, mesas: Array.isArray(g?.mesas) ? g.mesas.slice(0, 6) : [], estado: g?.estado === "en mesa" ? "en mesa" : "por llegar" }));
+  const grupos: AiGroup[] = c.grupos.map((g) => ({ g: g?.g, nombre: cleanWord(String(g?.nombre ?? "")), hora: String(g?.hora ?? "").slice(0, 5), personas: g?.personas, mesas: Array.isArray(g?.mesas) ? g.mesas.slice(0, 21) : [], estado: g?.estado === "en mesa" ? "en mesa" : "por llegar" }));
   if (!mesas.every((m) => int(m.id, 200) && int(m.plazas, 50)) || !grupos.every((g) => int(g.g, 200) && int(g.personas, 200) && g.mesas.every((x) => int(x, 200)))) return null;
   return { ahora: c.ahora, mesas, grupos };
 }
