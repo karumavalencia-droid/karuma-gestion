@@ -22,6 +22,10 @@ app/play/
     textos-duelos.ts
     Blaster.tsx        Sushi Blaster (disparos neón, 2 jugadores o contra el móvil)
     textos-blaster.ts
+    Wasabi.tsx         ¡Wasabi! (respuestas por turnos, 3–10 jugadores)
+    textos-wasabi.ts
+    NoTeRias.tsx       No te rías (leer en serio una frase absurda)
+    textos-noterias.ts
     _plantilla/        plantilla de ejemplo (no registrada)
 ```
 
@@ -60,6 +64,10 @@ export const JUEGOS = {
   mijuego: { id: "mijuego", nombre: M.nombre, desc: M.desc, jugadores: [2, 6], moviles: 1, componente: MiJuego },
 } satisfies Record<string, JuegoDef>;
 ```
+
+Los juegos de la portada están en `RAPIDOS`: empiezan con un toque. Reciben `modo="dos"` o
+`"cpu"` y no muestran reglas. Los clics en reseña y redes se guardan como `category_selected`
+con `categoria` = `link_resena`, `link_instagram` o `link_tiktok`: no los cuentes como escenas.
 
 Después, colócalo en `ESCENAS` (`dos`, `amigos`, `familia`): los dos primeros de `reco` son
 los recomendados; `mas` va en «Más juegos». Añade también el id a `PLAY_JUEGOS` en

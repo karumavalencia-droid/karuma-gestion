@@ -161,9 +161,11 @@ export function Palillos({ t, idiomas, onInicio, onCompletada, onFinal, onSalir 
       if (sec >= proximo) {
         proximo = sec + Math.max(0.52, 1.05 - sec * 0.027);
         piezas = [];
+        // Una columna al azar siempre es sushi; cambia cada vez para que nadie juegue sobre seguro.
+        const segura = Math.floor(Math.random() * 3);
         for (let j = 0; j < 3; j++) {
           const x = 64 + j * 116, y = 69 + Math.floor(Math.random() * Math.max(40, H / 2 - 69 - 60));
-          const chile = j > 0 && Math.random() < 0.4;
+          const chile = j !== segura && Math.random() < 0.4;
           const emoji = COMIDA[Math.floor(Math.random() * COMIDA.length)];
           // Pieza espejo para que los dos tengan lo mismo.
           piezas.push({ x, y, chile, emoji }, { x: W - x, y: H - y, chile, emoji });
@@ -216,9 +218,9 @@ export function Palillos({ t, idiomas, onInicio, onCompletada, onFinal, onSalir 
 // ── Duelo de sushi (reflejos, a 5 puntos, contra otro o contra el móvil) ────
 type Estado = "off" | "listos" | "espera" | "sushi" | "bomba" | "pausa" | "fin" | "oculto";
 
-export function Duelo({ t, idiomas, onInicio, onCompletada, onFinal, onSalir }: JuegoProps) {
+export function Duelo({ t, idiomas, modo, onInicio, onCompletada, onFinal, onSalir }: JuegoProps) {
   const { activo, alternar, sonar } = useSonido();
-  const [solo, setSolo] = useState<boolean | null>(null);
+  const [solo, setSolo] = useState<boolean | null>(modo === "cpu" ? true : modo === "dos" ? false : null);
   const [puntos, setPuntos] = useState<[number, number]>([0, 0]);
   const [pieza, setPieza] = useState<{ icono: string; msg: string; n: number }>({ icono: "", msg: "", n: 0 });
   const [ganador, setGanador] = useState<0 | 1 | null>(null);
@@ -307,6 +309,12 @@ export function Duelo({ t, idiomas, onInicio, onCompletada, onFinal, onSalir }: 
     document.addEventListener("visibilitychange", vis);
     return () => { document.removeEventListener("visibilitychange", vis); clearTimeout(reloj.current); };
   }, [esperar, mostrar, t]);
+
+  // Con modo elegido en la portada, empieza sola (sin pantalla de reglas).
+  useEffect(() => {
+    if (modo === "dos" || modo === "cpu") empezar(modo === "cpu");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   if (solo === null) {
     return (

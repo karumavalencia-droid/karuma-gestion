@@ -91,7 +91,7 @@ function Blaster() {
       <circle cx={170} cy={96} r={34} fill="#ffd23f" opacity={0.55} filter="url(#g-blaster)" />
       {[0, 40, 80, 120, 160, 200, 240, 280, 320].map((a) => {
         const r = (a * Math.PI) / 180;
-        return <circle key={a} cx={170 + Math.cos(r) * 40} cy={96 + Math.sin(r) * 30} r={3.5} fill={a % 80 ? "#19e3ff" : "#ff2e88"} />;
+        return <circle key={a} cx={170 + Number((Math.cos(r) * 40).toFixed(2))} cy={96 + Number((Math.sin(r) * 30).toFixed(2))} r={3.5} fill={a % 80 ? "#19e3ff" : "#ff2e88"} />;
       })}
       <Nigiri x={170} y={98} s={1.15} giro={-12} />
       <path d="M150 178 L150 112" stroke="#ff2e88" strokeWidth={5} strokeLinecap="round" />
@@ -122,7 +122,7 @@ function Duelo() {
       <Nigiri x={160} y={104} s={1.1} />
       {[0, 60, 120, 180, 240, 300].map((a) => {
         const r = (a * Math.PI) / 180;
-        return <path key={a} d={`M${160 + Math.cos(r) * 48} ${100 + Math.sin(r) * 48} L${160 + Math.cos(r) * 60} ${100 + Math.sin(r) * 60}`} stroke="#795655" strokeWidth={4} strokeLinecap="round" />;
+        return <path key={a} d={`M${160 + Number((Math.cos(r) * 48).toFixed(2))} ${100 + Number((Math.sin(r) * 48).toFixed(2))} L${160 + Number((Math.cos(r) * 60).toFixed(2))} ${100 + Number((Math.sin(r) * 60).toFixed(2))}`} stroke="#795655" strokeWidth={4} strokeLinecap="round" />;
       })}
     </Lienzo>
   );
@@ -232,6 +232,36 @@ function Probable({ color, modo }: { color: string; modo?: string }) {
   );
 }
 
+function Wasabi() {
+  return (
+    <Lienzo id="wasabi" fondo={["#3a2a26", "#b3443a"]}>
+      {[0, 45, 90, 135, 180, 225, 270, 315].map((a) => {
+        const r = (a * Math.PI) / 180;
+        return <path key={a} d={`M${160 + Number((Math.cos(r) * 70).toFixed(2))} ${102 + Number((Math.sin(r) * 70).toFixed(2))} L${160 + Number((Math.cos(r) * 92).toFixed(2))} ${102 + Number((Math.sin(r) * 92).toFixed(2))}`} stroke="#ffd23f" strokeWidth={7} strokeLinecap="round" />;
+      })}
+      <path d="M160 40 C170 52 194 52 204 72 C222 88 220 132 200 148 C184 162 136 162 120 148 C100 132 98 88 116 72 C126 52 150 52 160 40Z" fill="#8fb85a" />
+      <circle cx={142} cy={102} r={9} fill="#fff" /><circle cx={178} cy={102} r={9} fill="#fff" />
+      <circle cx={142} cy={102} r={4} fill="#25211f" /><circle cx={178} cy={102} r={4} fill="#25211f" />
+      <path d="M130 86 L150 92 M190 86 L170 92" stroke="#25211f" strokeWidth={4} strokeLinecap="round" />
+      <ellipse cx={160} cy={128} rx={11} ry={8} fill="#25211f" />
+    </Lienzo>
+  );
+}
+
+function NoTeRias() {
+  return (
+    <Lienzo id="noterias" fondo={["#f6dfae", "#efb98a"]}>
+      <circle cx={118} cy={104} r={44} fill="#fffaf2" />
+      <circle cx={103} cy={96} r={5} fill="#25211f" /><circle cx={133} cy={96} r={5} fill="#25211f" />
+      <path d="M102 122 H134" stroke="#25211f" strokeWidth={5} strokeLinecap="round" />
+      <circle cx={210} cy={104} r={44} fill="#795655" />
+      <path d="M188 96 Q195 86 202 96 M218 96 Q225 86 232 96" stroke="#fff" strokeWidth={5} fill="none" strokeLinecap="round" />
+      <path d="M188 112 H232 Q230 136 210 136 Q190 136 188 112Z" fill="#fff" />
+      <path d="M182 100 Q174 112 182 116 M238 100 Q246 112 238 116" stroke="#9ec5f0" strokeWidth={6} fill="none" strokeLinecap="round" />
+    </Lienzo>
+  );
+}
+
 const COLOR_MODO: Record<string, string> = { valencia: "#d98a3d", amigos: "#f1b941", familia: "#8fd18f", pareja: "#ff9aa8", picante: "#e0352b" };
 
 /** Portada del juego (y modo, si lo tiene). Devuelve null si el juego no tiene. */
@@ -243,6 +273,8 @@ export function Portada({ juego, modo }: { juego: string; modo?: string }) {
     case "trivia": return <Trivia />;
     case "ronda": return <Ronda />;
     case "impostor": return <Impostor />;
+    case "wasabi": return <Wasabi />;
+    case "noterias": return <NoTeRias />;
     case "probable": return <Probable color={COLOR_MODO[modo ?? ""] ?? "#d9c6c1"} modo={modo} />;
     default: return null;
   }

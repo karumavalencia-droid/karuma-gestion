@@ -1,11 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CLUB_VENTAJAS, CONOCIDO, ERRORES, INSTAGRAM, MESES, MODOS, RESPONSABLE, UI } from "./content";
+import { CLUB_VENTAJAS, CONOCIDO, ENLACES, ERRORES, INSTAGRAM, MESES, MODOS, RESPONSABLE, UI } from "./content";
 import { esRtl, LANGS, LOCALE, NOMBRE_IDIOMA, traducir, type Lang } from "./i18n";
 import { iniciarTracking, sesionActual, setIdiomaTracking, track } from "./track";
 import { Cabecera, Marca, type JuegoProps, type T } from "./comun";
-import { ESCENAS, JUEGOS, type Eleccion, type Escena } from "./juegos";
+import { ESCENAS, JUEGOS, RAPIDOS, SIGUIENTES, type Eleccion, type Escena } from "./juegos";
 import { Portada } from "./juegos/Portadas";
 
 type Pantalla = "home" | "escena" | "juego" | "fin" | "club";
@@ -27,6 +27,8 @@ export default function PlayApp({ mesa, clubActivo }: { mesa: number | null; clu
   const [escena, setEscena] = useState<Escena>("amigos");
   const [eleccion, setEleccion] = useState<Eleccion>({ juego: "probable" });
   const [partida, setPartida] = useState(0);
+  // Desde dónde se abrió el juego: al salir se vuelve ahí.
+  const [desde, setDesde] = useState<"home" | "escena">("home");
   const [socio, setSocio] = useState(false);
   const [clubDesde, setClubDesde] = useState<"play_home" | "play_result">("play_home");
   // Partida en curso: sirve para contar abandonos solo si no se terminó.
@@ -47,7 +49,7 @@ export default function PlayApp({ mesa, clubActivo }: { mesa: number | null; clu
   const ir = (p: Pantalla) => { setPantalla(p); window.scrollTo(0, 0); };
   const cambiarLang = (l: Lang) => { setLang(l); guardar("local", LANG_KEY, l); setIdiomaTracking(l); };
   const elegirEscena = (e: Escena) => { setEscena(e); track("category_selected", { categoria: e }); ir("escena"); };
-  const jugar = (el: Eleccion) => { setEleccion(el); setPartida((n) => n + 1); ir("juego"); };
+  const jugar = (el: Eleccion, origen: "home" | "escena" = desde) => { setDesde(origen); setEleccion(el); setPartida((n) => n + 1); ir("juego"); };
   const abrirClub = (desde: "play_home" | "play_result") => { setClubDesde(desde); track("club_viewed"); ir("club"); };
 
   // Avisos del juego → estadística. Estables entre renders para no reiniciar efectos del juego.
@@ -65,9 +67,9 @@ export default function PlayApp({ mesa, clubActivo }: { mesa: number | null; clu
     onSalir: () => {
       if (activa.current) track("game_exited", { juego: juegoId, modo: activa.current.modo });
       activa.current = null;
-      ir("escena");
+      ir(desde);
     },
-  }), [juegoId]);
+  }), [juegoId, desde]);
 
   const idiomas = (
     <select className="kp-lang" aria-label="Idioma / Language" value={lang} onChange={(e) => cambiarLang(e.target.value as Lang)}>
@@ -98,8 +100,18 @@ export default function PlayApp({ mesa, clubActivo }: { mesa: number | null; clu
         <p className="kp-muted">{t(UI.endP)}</p>
         <div className="kp-row">
           <button type="button" className="kp-primary" onClick={() => jugar(eleccion)}>{t(UI.again)}</button>
-          <button type="button" className="kp-outline" onClick={() => ir("escena")}>{t(UI.masJuegos)}</button>
         </div>
+        <p className="kp-label">{t(UI.otroJuego)}</p>
+        <div className="kp-next">
+          {SIGUIENTES.filter((el) => el.juego !== eleccion.juego).slice(0, 3).map((el) => (
+            <button key={el.juego} type="button" onClick={() => jugar(el, "home")}>
+              <span className="kp-next-img"><Portada juego={el.juego} modo={el.modo} /></span>
+              <span>{etiqueta(el)}</span>
+            </button>
+          ))}
+        </div>
+        <button type="button" className="kp-link" style={{ alignSelf: "center", marginTop: 6 }} onClick={() => ir("home")}>{t(UI.masJuegos)}</button>
+        <Redes t={t} />
         <p className="kp-small" style={{ margin: "14px 0 0" }}>{t(UI.endTip)} <strong style={{ color: "var(--brand)" }}>{INSTAGRAM}</strong></p>
         {clubActivo && !socio && <ClubTeaser t={t} onClick={() => abrirClub("play_result")} />}
         <Feedback t={t} lang={lang} mesa={mesa} />
@@ -117,7 +129,7 @@ export default function PlayApp({ mesa, clubActivo }: { mesa: number | null; clu
         <h1 style={{ fontSize: "clamp(32px,9vw,44px)" }}>{t(e.nombre)}</h1>
         <div className="kp-reco">
           {e.reco.map((el, k) => (
-            <button key={k} type="button" className={`kp-card${k === 0 ? " first" : ""}`} onClick={() => jugar(el)}>
+            <button key={k} type="button" className={`kp-card${k === 0 ? " first" : ""}`} onClick={() => jugar(el, "escena")}>
               <span className="kp-card-img"><Portada juego={el.juego} modo={el.modo} /></span>
               <strong>{etiqueta(el)}</strong>
               <span className="sub">{sub(el)}</span>
@@ -130,7 +142,7 @@ export default function PlayApp({ mesa, clubActivo }: { mesa: number | null; clu
           <ul>
             {e.mas.map((el, k) => (
               <li key={k}>
-                <button type="button" onClick={() => jugar(el)}>
+                <button type="button" onClick={() => jugar(el, "escena")}>
                   <span className="kp-thumb"><Portada juego={el.juego} modo={el.modo} /></span>
                   <span className="kp-more-txt">{etiqueta(el)}<br /><small>{sub(el)}</small></span>
                   <span aria-hidden className="kp-arr">→</span>
@@ -146,14 +158,28 @@ export default function PlayApp({ mesa, clubActivo }: { mesa: number | null; clu
     vista = (
       <section className="kp-screen" style={{ paddingTop: 10 }}>
         <div className="kp-top"><Marca />{idiomas}</div>
-        <div className="kp-hero" style={{ backgroundImage: "url(/images/karuma/restosuite/046-crazy-salmon.jpg)" }}>
-          <div>
-            {mesa && <span className="kp-mesa">{t(UI.table)} {mesa}</span>}
-            <h1>{t(UI.heroT)}</h1>
-            <p>{t(UI.heroP)}</p>
-          </div>
+        <div className="kp-intro">
+          {mesa && <p className="kp-eyebrow">{t(UI.table)} {mesa}</p>}
+          <h1>{t(UI.heroT)}</h1>
+          <p className="kp-muted">{t(UI.heroP)}</p>
         </div>
-        <div className="kp-scenes" style={{ marginTop: 16 }}>
+        <div className="kp-rapidos">
+          {RAPIDOS.map(({ juego, desc }) => (
+            <div key={juego} className="kp-rapido">
+              <span className="kp-rapido-img"><Portada juego={juego} /></span>
+              <div>
+                <h2>{t(JUEGOS[juego].nombre)}</h2>
+                <p>{t(desc)}</p>
+              </div>
+              <div className="kp-rapido-btns">
+                <button type="button" className="kp-primary" onClick={() => jugar({ juego, modo: "dos" }, "home")}>{t(UI.j2)}</button>
+                <button type="button" className="kp-outline" onClick={() => jugar({ juego, modo: "cpu" }, "home")}>{t(UI.j1)}</button>
+              </div>
+            </div>
+          ))}
+        </div>
+        <p className="kp-label">{t(UI.masGente)}</p>
+        <div className="kp-scenes" style={{ marginTop: 0 }}>
           {(Object.keys(ESCENAS) as Escena[]).map((k) => (
             <button key={k} type="button" className="kp-scene" onClick={() => elegirEscena(k)}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -166,12 +192,32 @@ export default function PlayApp({ mesa, clubActivo }: { mesa: number | null; clu
         {!clubActivo ? null : socio
           ? <p className="kp-small" style={{ textAlign: "center", marginTop: 20 }}>Club KARUMA ✓</p>
           : <ClubTeaser t={t} onClick={() => abrirClub("play_home")} />}
-        <p className="kp-small" style={{ textAlign: "center", marginTop: 18 }}>{t(UI.test)}</p>
       </section>
     );
   }
 
   return <div lang={lang} dir={esRtl(lang) ? "rtl" : "ltr"}>{vista}</div>;
+}
+
+/**
+ * Reseña y redes: solo al terminar una partida. Enlaces normales, opcionales y
+ * sin nada a cambio. La base de datos solo admite los eventos ya definidos, así
+ * que el clic se guarda como category_selected con categoria "link_…".
+ */
+function Redes({ t }: { t: T }) {
+  const clic = (k: keyof typeof ENLACES) => track("category_selected", { categoria: `link_${k}` });
+  const fuera = { target: "_blank", rel: "noopener noreferrer" } as const;
+  return (
+    <div className="kp-redes">
+      <h2>{t(UI.redT)}</h2>
+      <a className="kp-redes-g" href={ENLACES.resena} {...fuera} onClick={() => clic("resena")}>{t(UI.redResena)}</a>
+      <div className="kp-redes-s">
+        <span>{t(UI.redSigue)}</span>
+        <a href={ENLACES.instagram} {...fuera} onClick={() => clic("instagram")}>Instagram</a>
+        <a href={ENLACES.tiktok} {...fuera} onClick={() => clic("tiktok")}>TikTok</a>
+      </div>
+    </div>
+  );
 }
 
 function ClubTeaser({ t, onClick }: { t: T; onClick: () => void }) {
