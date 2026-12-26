@@ -125,4 +125,5 @@ test("preguntar no es reservar; lo de otro día solo se comenta", async () => {
   assert.equal(flag("那他换到17桌"), "ok"); // «él»: lo aclara la conversación
   const dom = { ...b, bookings: b.bookings.map((r) => (r.name === "Marcos R." ? { ...r, name: "Domingo Ruiz" } : r)) };
   assert.equal(short(parseVoice("Cambia a Domingo a la 17", dom, "es")), "move Domingo Ruiz 17");
+  for (const x of ["Mañana cambia a Domingo a la 17", "Ayer Domingo se fue", "El sábado cambia a Domingo a la 17"]) assert.equal(short(parseVoice(x, dom, "es")), "none");
 });

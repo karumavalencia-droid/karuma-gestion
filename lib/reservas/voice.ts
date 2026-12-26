@@ -142,9 +142,10 @@ export function parseVoice(raw: string, board: FrenteBoard, lang: Lang): Heard {
   if (phone || !existing && !asks && (/(?:预订|预约|订位|订桌|订个|订一|定位|定桌)/.test(t) && !/(?:没有?|无)(?:预订|预约|订位)/.test(t) || /\b(?:reservar?|apunta)\b/.test(t) && !/sin reserva/.test(t)))
     return { do: "booking", text: raw.trim() };
 
-  if (/明天|后天|昨天|前天|周[一二三四五六日天]|星期|礼拜|\bmanana\b|\bayer\b|\b(?:lunes|martes|miercoles|jueves|viernes|sabado|domingo)\b/.test(t)
-    // «Domingo» también es un nombre.
-    && !board.bookings.some((r) => !r.block && plainText(r.name).split(/[^a-z]+/).some((w) => /^(?:domingo|sabado|martes)$/.test(w) && t.includes(w)))) return none(T.otherDay[lang]);
+  // «Domingo» también es un nombre: si hay un cliente que se llama así, esa palabra sola no es una fecha.
+  const named = new Set(board.bookings.filter((r) => !r.block).flatMap((r) => plainText(r.name).split(/[^a-z]+/)));
+  const weekday = (t.match(/\b(?:lunes|martes|miercoles|jueves|viernes|sabado|domingo)\b/g) ?? []).some((w) => !named.has(w));
+  if (weekday || /明天|后天|昨天|前天|周[一二三四五六日天]|星期|礼拜|\bmanana\b|\bayer\b/.test(t)) return none(T.otherDay[lang]);
   if (asks) return none(T.question[lang]);
   const noShow = /没来|没有来|没到|不来了|\bno (?:ha venido|han venido|vino|vinieron|viene|vienen|se ha presentado)\b|no ?show/.test(t);
   const walk = /没有?(?:预订|预约|订位)|散客|\bsin reserva\b|walk ?-?in/.test(t);
