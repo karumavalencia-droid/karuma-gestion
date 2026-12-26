@@ -1040,6 +1040,11 @@ ${tabletRules("")}
             </div>
             <p className="mt-3 text-sm font-semibold">{fechaLarga(fecha)} · {SERVICIO_LABEL[servicio]}</p>
             <p className="text-sm">{lista.length} reservas · {lista.reduce((sum,r) => sum + getReservationGuests(r), 0)} pax</p>
+            {/* En el teléfono no está la cabecera: con todas las mesas reservadas, este es el sitio para añadir otra. */}
+            {!isTablet && <button type="button" onClick={() => { document.getElementById("lista-turno")?.hidePopover(); openNueva(); }}
+              className="mt-2 flex min-h-11 w-full items-center justify-center gap-1 rounded-lg bg-karuma-600 text-sm font-bold text-white md:hidden">
+              <Plus size={16}/> Nueva reserva
+            </button>}
           </div>
           {!lista.length && <p className="p-4">Sin reservas activas en este turno.</p>}
           {lista.map(r => {
