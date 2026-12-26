@@ -21,6 +21,8 @@ type ActualizarReservaBody = {
   /** Solo al deshacer un cambio de personas: la duración que tenía la reserva. */
   duracionMin?: number;
   nombre?: unknown;
+  telefono?: unknown;
+  notas?: unknown;
   fecha?: string;
   hora?: string;
 };
@@ -148,6 +150,34 @@ export async function POST(req: NextRequest) {
         previousUpdatedAt = actual.updated_at;
 
         update = {};
+        if (body.nombre !== undefined) {
+          const nombre = normalizeReservationName(body.nombre);
+          if (!nombre) return NextResponse.json({ error: "Indica un nombre válido." }, { status: 400 });
+          update.nombre_reserva = nombre;
+        }
+        if (body.notas !== undefined) {
+          if (typeof body.notas !== "string" || isTableBlockReservation({ notas: body.notas.trim() })) {
+            return NextResponse.json({ error: "Notas no válidas." }, { status: 400 });
+          }
+          update.notas = body.notas.trim();
+        }
+        if (body.telefono !== undefined) {
+          const telefono = typeof body.telefono === "string" ? body.telefono.trim() : "";
+          if (!/^\+?[\d ().-]{5,31}$/.test(telefono) || telefono.replace(/\D/g, "").length < 5 || !update.nombre_reserva) {
+            return NextResponse.json({ error: "Revisa el teléfono y el nombre." }, { status: 400 });
+          }
+          // Relink this booking only. Never change another guest's contact details.
+          const clients = supabase.from("clientes_reservas");
+          const found = await clients.select("id").eq("telefono", telefono).maybeSingle();
+          if (found.error) return NextResponse.json({ error: "No se pudo verificar el teléfono." }, { status: 409 });
+          if (found.data) {
+            update.cliente_id = found.data.id;
+          } else {
+            const created = await clients.insert({ nombre: update.nombre_reserva, telefono, email: null, visitas: 0 }).select("id").single();
+            if (!created.data || created.error) return NextResponse.json({ error: "No se pudo guardar el teléfono." }, { status: 409 });
+            update.cliente_id = created.data.id;
+          }
+        }
         if (restore) update.estado = "Confirmada";
         if (typeof body.personas === "number" && body.personas > 0) {
           update.personas = body.personas;
@@ -177,6 +207,8 @@ export async function POST(req: NextRequest) {
 
   const partes: string[] = [];
   if (body.confirmarConflicto === true) partes.push("conflicto confirmado por el personal");
+  if (update.cliente_id) partes.push("teléfono actualizado");
+  if (update.notas !== undefined) partes.push("notas actualizadas");
   if (update.nombre_reserva) partes.push("nombre de la reserva actualizado");
   if (update.fecha) partes.push(`día ${update.fecha}`);
   if (update.hora_inicio) partes.push(`hora ${String(update.hora_inicio).slice(0, 5)}`);

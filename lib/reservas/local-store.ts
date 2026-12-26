@@ -920,12 +920,15 @@ export function desplazarReserva(
 
 // Edita datos básicos de una reserva (personas, hora y/o mesa) sin cambiar su estado.
 export function editReserva(
-  id: string, cambios: { personas?: number; hora?: string; mesaIds?: string[] }, allowServerConflictPrompt = false,
+  id: string, cambios: Partial<Pick<ReservaLocal, "nombre" | "telefono" | "notas" | "personas" | "hora" | "mesaIds">>, allowServerConflictPrompt = false,
 ): { ok: true } | { ok: false; error: string } {
   const list = loadReservas();
   const idx = list.findIndex((r) => r.id === id);
   if (idx < 0) return { ok: false, error: "Reserva no encontrada." };
   const limpio: Partial<ReservaLocal> = {};
+  if (cambios.nombre !== undefined) limpio.nombre = cambios.nombre;
+  if (cambios.telefono !== undefined) { limpio.telefono = cambios.telefono; limpio.email = null; }
+  if (cambios.notas !== undefined) limpio.notas = cambios.notas;
   if (typeof cambios.personas === "number" && cambios.personas > 0) limpio.personas = cambios.personas;
   if (cambios.hora && cambios.hora.length >= 4) limpio.hora = cambios.hora;
   const nuevasMesas = cambios.mesaIds ? uniqueMesaIds(cambios.mesaIds) : [];
