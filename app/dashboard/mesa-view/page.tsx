@@ -1302,8 +1302,16 @@ ${tabletRules("")}
           </div>
         </div>
 
+        {/* Teléfono: los mismos números en una línea; «bloqueadas» solo si hay alguna. */}
+        <p className="mesa-tablet-hide mb-2 flex items-center justify-between gap-1 whitespace-nowrap text-[11px] font-semibold text-gray-600 min-[380px]:text-xs md:hidden">
+          {[["mesas", total, "bg-gray-800"], ["libres", libres, "bg-gray-300"], ["reserv.", reservadas, "bg-emerald-300"], ["ocup.", ocupadas, "bg-emerald-700"],
+            ...(bloqueadas ? [["bloq.", bloqueadas, "bg-rose-400"] as const] : [])].map(([label, val, dot]) => (
+            <span key={label} className="flex items-center gap-1"><span className={`h-2 w-2 rounded-full ${dot}`} /><b className="text-gray-900">{val}</b> {label}</span>
+          ))}
+        </p>
+
         {/* ── Tarjetas de estado (mismos colores que el plano = leyenda) ─────── */}
-        <div className="mesa-tablet-hide mb-3 grid grid-cols-2 gap-2 sm:grid-cols-5 sm:gap-3">
+        <div className="mesa-tablet-hide mb-3 max-md:hidden grid grid-cols-2 gap-2 sm:grid-cols-5 sm:gap-3">
           {[
             { label: "Total",      val: total,      bar: "bg-gray-800",    num: "text-gray-900"    },
             { label: "Libres",     val: libres,     bar: "bg-gray-300",    num: "text-gray-700"    },
@@ -1320,19 +1328,19 @@ ${tabletRules("")}
             </div>
           ))}
         </div>
-        <p className="mesa-tablet-hide mb-4 text-xs text-gray-500">
+        <p className="mesa-tablet-hide mb-4 max-md:hidden text-xs text-gray-500">
           Toca una mesa libre para {fecha === hoy() ? "reservar, registrar un walk-in o bloquearla" : "reservar o bloquear la mesa"} · una mesa reservada u ocupada para abrir su detalle.
         </p>
 
         {reservasDia > 0 && (
-          <div className="mesa-tablet-hide mb-4 rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm shadow-sm">
+          <div className="mesa-tablet-hide mb-4 max-md:hidden rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm shadow-sm">
             <span className="font-bold text-gray-900">{reservasDia}</span> turnos en agenda para esta franja · revisa las mesas con más de un turno para evitar cruces.
           </div>
         )}
 
         {/* Estado vacío: sin reservas en el servicio */}
         {reservasDia === 0 && (
-          <div className="mesa-tablet-hide mb-4 flex flex-col items-center gap-3 rounded-2xl border border-dashed border-gray-300 bg-gray-50/70 px-5 py-6 text-center sm:flex-row sm:justify-between sm:text-left">
+          <div className="mesa-tablet-hide mb-4 max-md:hidden flex flex-col items-center gap-3 rounded-2xl border border-dashed border-gray-300 bg-gray-50/70 px-5 py-6 text-center sm:flex-row sm:justify-between sm:text-left">
             <div>
               <p className="text-base font-bold text-gray-900">Aún no hay reservas para {servicio === "comida" ? "la comida" : "la cena"}</p>
               <p className="mt-0.5 text-sm text-gray-500">Las {total} mesas están libres. Crea la primera reserva o registra un walk-in para empezar.</p>
