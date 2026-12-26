@@ -752,9 +752,16 @@ export default function MesaViewPage() {
   }
 
   function renderEdit(focusR: ReservaLocal) {
+    const saveButton = (
+      <button type="button" disabled={savingEdit} onClick={() => submitEdit(focusR)}
+      className="w-full rounded-xl bg-karuma-600 py-3 font-bold text-white hover:bg-karuma-700">
+      {focusR.estado === "cancelada" ? "Guardar sin reactivar" : "Guardar cambios"}
+    </button>
+    );
     return (
               <>
                 <div className="mb-1 text-sm font-semibold text-gray-500">{focusR.nombre} · {focusR.hora} · {focusR.personas}p</div>
+                {saveButton}
                 {editError && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-600">{editError}</p>}
                 <fieldset disabled={savingEdit} className="min-w-0 space-y-2 text-sm font-semibold text-gray-600">
                   <label className="block">Nombre
@@ -808,10 +815,7 @@ export default function MesaViewPage() {
                     </button>
                   </div>
                 )}
-                <button disabled={savingEdit} onClick={() => submitEdit(focusR)}
-                  className="w-full rounded-xl bg-karuma-600 py-3 font-bold text-white hover:bg-karuma-700">
-                  {focusR.estado === "cancelada" ? "Guardar sin reactivar" : "Guardar cambios"}
-                </button>
+                {saveButton}
                 <button disabled={savingEdit} onClick={() => { setDirectEdit(null); setEditing(false); setEditError(""); }}
                   className="w-full rounded-xl border border-gray-200 py-2.5 text-sm text-gray-600 hover:bg-gray-50">
                   Volver
