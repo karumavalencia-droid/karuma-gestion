@@ -386,6 +386,21 @@ export default function MesaViewPage() {
   // Al cambiar fecha o servicio, recolocar el visor del plano en su hora por defecto
   useEffect(() => { setHoraPlano(defaultHoraPlano(fecha, servicio)); }, [fecha, servicio]);
 
+  // En el teléfono no hay selector de franja: el plano sigue solo a la hora actual.
+  useEffect(() => {
+    if (isTablet) return;
+    const seguir = () => {
+      if (!document.hidden && window.matchMedia("(max-width: 767px)").matches && fecha === hoy()) {
+        // Pasada la última franja, el valor por defecto vuelve a la apertura: nunca hacia atrás.
+        const ahora = defaultHoraPlano(fecha, servicio);
+        setHoraPlano((h) => (ahora > h ? ahora : h));
+      }
+    };
+    const id = setInterval(seguir, 60_000);
+    document.addEventListener("visibilitychange", seguir);
+    return () => { clearInterval(id); document.removeEventListener("visibilitychange", seguir); };
+  }, [fecha, servicio, isTablet]);
+
   // Realtime
   useEffect(() => {
     const sb = getSupabaseClient();
@@ -1147,7 +1162,7 @@ ${tabletRules("")}
         </div>
 
         {/* ── Encabezado: tarea principal + acciones ─────────────────────────── */}
-        <div className="mesa-tablet-hide mb-5 rounded-[1.5rem] border border-white/70 bg-white px-5 py-5 shadow-[0_20px_60px_rgba(15,23,42,0.08)]">
+        <div className="mesa-tablet-hide mb-5 max-md:hidden rounded-[1.5rem] border border-white/70 bg-white px-5 py-5 shadow-[0_20px_60px_rgba(15,23,42,0.08)]">
           <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <div className="w-44 sm:w-52">
@@ -1177,8 +1192,29 @@ ${tabletRules("")}
         </div>
         </div>
 
+        {/* Teléfono: fecha, servicio y reservas en una sola línea; las mesas suben. */}
+        <div className="mesa-tablet-hide mb-3 flex items-stretch gap-2 md:hidden">
+          <label className="relative flex min-h-12 shrink-0 items-center rounded-lg border border-gray-300 bg-white px-3 text-sm font-bold text-gray-800">
+            {new Intl.DateTimeFormat("es-ES", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${fecha}T12:00:00Z`))}
+            <input aria-label="Fecha del plano" type="date" value={fecha}
+              onClick={(e) => { try { e.currentTarget.showPicker(); } catch { /* el navegador lo abre solo */ } }}
+              onChange={(e) => { if (!e.target.value) return; setFecha(e.target.value); setSharedFecha(e.target.value); }}
+              className="absolute inset-0 h-full w-full cursor-pointer text-base opacity-0" />
+          </label>
+          {fecha !== hoy() && <button onClick={() => { setFecha(hoy()); setSharedFecha(hoy()); }} className="shrink-0 rounded-lg border border-gray-300 bg-white px-2 text-xs font-bold">Hoy</button>}
+          <div className="flex min-w-0 flex-1 overflow-hidden rounded-lg border border-gray-300">
+            {([["comida", "Comida", statsComida], ["cena", "Cena", statsCena]] as const).map(([s, label, stats]) => (
+              <button key={s} onClick={() => selectServicio(s)} aria-pressed={servicio === s}
+                className={`min-w-0 flex-1 px-1 py-1 leading-tight ${servicio === s ? "bg-karuma-600 text-white" : "bg-white text-gray-700"}`}>
+                <span className="block text-sm font-bold">{label}</span>
+                <span className="block text-[11px] font-semibold">{stats.mesas} mesas · {stats.pax} pax</span>
+              </button>
+            ))}
+          </div>
+        </div>
+
         {/* ── Controles: fecha + servicio ────────────────────────────────────── */}
-        <div className="mesa-tablet-hide mb-4 flex flex-wrap items-center gap-2">
+        <div className="mesa-tablet-hide mb-4 max-md:hidden flex flex-wrap items-center gap-2">
           <button onClick={() => { setFecha(hoy()); setSharedFecha(hoy()); }} className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs font-semibold">Hoy</button>
           <input aria-label="Fecha del plano" type="date" value={fecha} onChange={(e) => { setFecha(e.target.value); setSharedFecha(e.target.value); }}
             className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 focus:border-karuma-500 focus:outline-none" />
@@ -1195,7 +1231,7 @@ ${tabletRules("")}
         </div>
 
         {/* ── Estadística por servicio ──────────────────────────────────────── */}
-        <div className="mesa-tablet-hide mb-4 grid grid-cols-2 gap-3">
+        <div className="mesa-tablet-hide mb-4 max-md:hidden grid grid-cols-2 gap-3">
           {[
             { label: "Comida", icon: "🍱", stats: statsComida, tone: "amber" },
             { label: "Cena", icon: "🍣", stats: statsCena, tone: "indigo" },
@@ -1231,7 +1267,7 @@ ${tabletRules("")}
         </div>
 
         {/* Eje de tiempo: estado del plano por franja */}
-        <div className="mesa-tablet-hide mb-4 rounded-[1.25rem] border border-gray-200 bg-white p-4 shadow-sm">
+        <div className="mesa-tablet-hide mb-4 max-md:hidden rounded-[1.25rem] border border-gray-200 bg-white p-4 shadow-sm">
           <div className="mb-2 flex items-center justify-between gap-2">
             <p className="text-xs font-semibold uppercase tracking-wide text-gray-400">
               Estado del plano a las <span className="text-base font-black text-karuma-600">{horaPlano}</span>
