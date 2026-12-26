@@ -5,6 +5,14 @@ export type { Lang, Tri } from "./i18n";
 
 export const INSTAGRAM = "@karuma.valencia";
 
+// Enlaces externos. Reseñas: se piden a todos por igual, sin filtrar por
+// satisfacción y sin ofrecer nada a cambio (normas de Google).
+export const ENLACES = {
+  resena: "https://search.google.com/local/writereview?placeid=ChIJ2_pvW_BPYA0RlvnqvlULoVo",
+  instagram: "https://www.instagram.com/karuma.valencia",
+  tiktok: "https://www.tiktok.com/@karuma.valencia",
+};
+
 // ── Datos legales del formulario del club ───────────────────────────────────
 // PENDIENTE: completar con la razón social y el CIF reales de la empresa
 // titular de Karuma, y el correo donde se atienden los derechos RGPD.
@@ -36,6 +44,10 @@ export const UI: Record<string, Tri> = {
   masJuegos: ["Más juegos", "More games", "更多游戏"],
   cambiar: ["Cambiar", "Change", "更换"],
   modo: ["Modo", "Mode", "模式"],
+  // Reseña y redes
+  redT: ["¿Qué tal en KARUMA?", "How was KARUMA?", "今天在 KARUMA 吃得怎么样？"],
+  redResena: ["Dejar una reseña en Google", "Leave a Google review", "在谷歌写评论"],
+  redSigue: ["Síguenos", "Follow us", "关注我们"],
   // Pregunta de origen
   fbT: ["Una pregunta rápida", "One quick question", "一个小问题"],
   fbQ: ["¿Cómo nos has conocido?", "How did you hear about us?", "你是怎么知道我们的？"],
@@ -49,7 +61,6 @@ export const UI: Record<string, Tri> = {
   pick: ["Elige un juego", "Pick a game", "选一个游戏"],
   heroSub: ["Cuatro juegos para la mesa con un solo móvil.", "Four table games, one phone.", "四个桌游，一部手机就能玩。"],
   table: ["Mesa", "Table", "桌号"],
-  test: ["Versión de prueba", "Test version", "试玩版"],
   home: ["Juegos", "Games", "游戏"],
   quit: ["Salir", "Quit", "退出"],
   again: ["Otra partida", "Play again", "再来一局"],
@@ -66,7 +77,7 @@ export const UI: Record<string, Tri> = {
   leadPareja: ["¿Quién de los dos es más probable que…", "Which of you two is more likely to…", "你们俩谁更有可能……"],
   point: ["3, 2, 1… ¡Señalad!", "3, 2, 1… Point!", "3、2、1… 指！"],
   go: ["¡SEÑALAD!", "POINT!", "指！"],
-  after: ["El más señalado tiene 30 segundos para defenderse.", "Whoever got the most fingers has 30 seconds to defend themselves.", "被指最多的人有30秒为自己辩护。"],
+  after: ["El más señalado tiene 10 segundos para defenderse.", "Whoever got the most fingers has 10 seconds to defend themselves.", "被指最多的人有10秒为自己辩护。"],
   ageQ: ["El modo picante es solo para mayores de 18 años. ¿Todos en la mesa sois adultos?", "Spicy mode is for adults only. Is everyone at the table 18 or over?", "刺激模式仅限成年人。桌上所有人都满18岁了吗？"],
   ageYes: ["Sí, todos +18", "Yes, all 18+", "是，都满18岁"],
   ageNo: ["No", "No", "不是"],

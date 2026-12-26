@@ -22,6 +22,10 @@ app/play/
     textos-duelos.ts
     Blaster.tsx        Sushi Blaster (disparos neón, 2 jugadores o contra el móvil)
     textos-blaster.ts
+    Wasabi.tsx         ¡Wasabi! (respuestas por turnos, 3–10 jugadores)
+    textos-wasabi.ts
+    NoTeRias.tsx       No te rías (leer en serio una frase absurda)
+    textos-noterias.ts
     _plantilla/        plantilla de ejemplo (no registrada)
 ```
 

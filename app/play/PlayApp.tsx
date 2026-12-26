@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CLUB_VENTAJAS, CONOCIDO, ERRORES, INSTAGRAM, MESES, MODOS, RESPONSABLE, UI } from "./content";
+import { CLUB_VENTAJAS, CONOCIDO, ENLACES, ERRORES, INSTAGRAM, MESES, MODOS, RESPONSABLE, UI } from "./content";
 import { esRtl, LANGS, LOCALE, NOMBRE_IDIOMA, traducir, type Lang } from "./i18n";
 import { iniciarTracking, sesionActual, setIdiomaTracking, track } from "./track";
 import { Cabecera, Marca, type JuegoProps, type T } from "./comun";
@@ -101,6 +101,7 @@ export default function PlayApp({ mesa, clubActivo }: { mesa: number | null; clu
           <button type="button" className="kp-outline" onClick={() => ir("escena")}>{t(UI.masJuegos)}</button>
         </div>
         <p className="kp-small" style={{ margin: "14px 0 0" }}>{t(UI.endTip)} <strong style={{ color: "var(--brand)" }}>{INSTAGRAM}</strong></p>
+        <Redes t={t} />
         {clubActivo && !socio && <ClubTeaser t={t} onClick={() => abrirClub("play_result")} />}
         <Feedback t={t} lang={lang} mesa={mesa} />
       </section>
@@ -166,12 +167,28 @@ export default function PlayApp({ mesa, clubActivo }: { mesa: number | null; clu
         {!clubActivo ? null : socio
           ? <p className="kp-small" style={{ textAlign: "center", marginTop: 20 }}>Club KARUMA ✓</p>
           : <ClubTeaser t={t} onClick={() => abrirClub("play_home")} />}
-        <p className="kp-small" style={{ textAlign: "center", marginTop: 18 }}>{t(UI.test)}</p>
+        <Redes t={t} />
       </section>
     );
   }
 
   return <div lang={lang} dir={esRtl(lang) ? "rtl" : "ltr"}>{vista}</div>;
+}
+
+/** Reseña y redes: enlaces normales, opcionales y sin nada a cambio. */
+function Redes({ t }: { t: T }) {
+  const fuera = { target: "_blank", rel: "noopener noreferrer" } as const;
+  return (
+    <div className="kp-redes">
+      <h2>{t(UI.redT)}</h2>
+      <a className="kp-redes-g" href={ENLACES.resena} {...fuera}>{t(UI.redResena)}</a>
+      <div className="kp-redes-s">
+        <span>{t(UI.redSigue)}</span>
+        <a href={ENLACES.instagram} {...fuera}>Instagram</a>
+        <a href={ENLACES.tiktok} {...fuera}>TikTok</a>
+      </div>
+    </div>
+  );
 }
 
 function ClubTeaser({ t, onClick }: { t: T; onClick: () => void }) {

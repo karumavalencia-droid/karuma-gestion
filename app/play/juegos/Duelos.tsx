@@ -161,9 +161,11 @@ export function Palillos({ t, idiomas, onInicio, onCompletada, onFinal, onSalir 
       if (sec >= proximo) {
         proximo = sec + Math.max(0.52, 1.05 - sec * 0.027);
         piezas = [];
+        // Una columna al azar siempre es sushi; cambia cada vez para que nadie juegue sobre seguro.
+        const segura = Math.floor(Math.random() * 3);
         for (let j = 0; j < 3; j++) {
           const x = 64 + j * 116, y = 69 + Math.floor(Math.random() * Math.max(40, H / 2 - 69 - 60));
-          const chile = j > 0 && Math.random() < 0.4;
+          const chile = j !== segura && Math.random() < 0.4;
           const emoji = COMIDA[Math.floor(Math.random() * COMIDA.length)];
           // Pieza espejo para que los dos tengan lo mismo.
           piezas.push({ x, y, chile, emoji }, { x: W - x, y: H - y, chile, emoji });

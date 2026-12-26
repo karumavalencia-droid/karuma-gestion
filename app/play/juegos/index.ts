@@ -11,6 +11,10 @@ import { Duelo, Palillos } from "./Duelos";
 import { TXT as D } from "./textos-duelos";
 import { Blaster } from "./Blaster";
 import { TXT_BLASTER as SB } from "./textos-blaster";
+import { Wasabi } from "./Wasabi";
+import { TXT_WASABI as WA } from "./textos-wasabi";
+import { NoTeRias } from "./NoTeRias";
+import { TXT_NOTERIAS as NR } from "./textos-noterias";
 
 export interface JuegoDef {
   id: string;                         // a-z y _; se guarda en la estadística (máx. 24)
@@ -34,6 +38,8 @@ export const JUEGOS = {
   palillos: { id: "palillos", nombre: D.palillos, desc: D.palillosD, jugadores: [2, 2], moviles: 1, componente: Palillos },
   duelo: { id: "duelo", nombre: D.duelo, desc: D.dueloD, jugadores: [1, 2], moviles: 1, componente: Duelo },
   blaster: { id: "blaster", nombre: SB.nombre, desc: SB.desc, jugadores: [1, 2], moviles: 1, componente: Blaster },
+  wasabi: { id: "wasabi", nombre: WA.nombre, desc: WA.desc, jugadores: [3, 10], moviles: 1, componente: Wasabi },
+  noterias: { id: "noterias", nombre: NR.nombre, desc: NR.desc, jugadores: [2, 10], moviles: 1, componente: NoTeRias },
 } satisfies Record<string, JuegoDef>;
 
 export type JuegoId = keyof typeof JUEGOS;
@@ -47,16 +53,16 @@ export const ESCENAS: Record<Escena, { nombre: Tri; desc: Tri; foto: string; rec
   dos: {
     nombre: UI.escDos, desc: UI.escDosD, foto: `${FOTO}/035-nigiri-salmon.jpg`,
     reco: [{ juego: "blaster" }, { juego: "duelo" }],
-    mas: [{ juego: "probable", modo: "pareja" }, { juego: "palillos" }, { juego: "trivia" }, { juego: "probable", modo: "valencia" }, { juego: "ronda" }],
+    mas: [{ juego: "noterias" }, { juego: "probable", modo: "pareja" }, { juego: "palillos" }, { juego: "trivia" }, { juego: "probable", modo: "valencia" }, { juego: "ronda" }],
   },
   amigos: {
     nombre: UI.escAmigos, desc: UI.escAmigosD, foto: `${FOTO}/052-dragon-roll.jpg`,
-    reco: [{ juego: "impostor" }, { juego: "probable", modo: "valencia" }],
-    mas: [{ juego: "probable", modo: "amigos" }, { juego: "probable", modo: "picante" }, { juego: "trivia" }, { juego: "ronda" }, { juego: "duelo" }, { juego: "palillos" }, { juego: "blaster" }],
+    reco: [{ juego: "wasabi" }, { juego: "noterias" }],
+    mas: [{ juego: "impostor" }, { juego: "probable", modo: "valencia" }, { juego: "probable", modo: "amigos" }, { juego: "probable", modo: "picante" }, { juego: "trivia" }, { juego: "ronda" }, { juego: "duelo" }, { juego: "palillos" }, { juego: "blaster" }],
   },
   familia: {
     nombre: UI.escFamilia, desc: UI.escFamiliaD, foto: `${FOTO}/079-takoyaki.jpeg`,
-    reco: [{ juego: "palillos" }, { juego: "trivia" }],
-    mas: [{ juego: "blaster" }, { juego: "probable", modo: "familia" }, { juego: "duelo" }, { juego: "impostor" }, { juego: "ronda" }],
+    reco: [{ juego: "noterias" }, { juego: "palillos" }],
+    mas: [{ juego: "wasabi" }, { juego: "trivia" }, { juego: "blaster" }, { juego: "probable", modo: "familia" }, { juego: "duelo" }, { juego: "impostor" }, { juego: "ronda" }],
   },
 };

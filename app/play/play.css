@@ -182,3 +182,42 @@
 .kp-thumb{flex:0 0 64px;width:64px;height:64px;border-radius:14px;overflow:hidden;background:var(--soft)}
 .kp-more li button{justify-content:flex-start}
 .kp-more-txt{flex:1;min-width:0}
+
+/* ¡Wasabi!: pantalla completa, tema legible desde los dos lados */
+.kp-wasabi{position:fixed;inset:0;z-index:40;background:#25211f;color:#fff;touch-action:none;user-select:none;-webkit-user-select:none;overscroll-behavior:none}
+.kp .kp-wasabi-zona{position:absolute;inset:0;width:100%;border-radius:0!important;display:grid;grid-template-rows:1fr auto 1fr;justify-items:center;align-items:center;color:#fff;touch-action:none;padding:calc(20px + env(safe-area-inset-top)) 20px calc(72px + env(safe-area-inset-bottom))}
+.kp-wasabi-tema{font-family:Georgia,"Songti SC",serif;font-size:clamp(26px,7.6vw,40px);line-height:1.12;text-align:center;max-width:15ch}
+.kp-wasabi-tema small{display:block;font:14px/1.4 Arial,"PingFang SC",sans-serif;color:#e6d8d3;margin-top:10px}
+.kp-wasabi-tema.girado{transform:rotate(180deg)}
+.kp-wasabi-centro{width:min(56vw,34dvh);display:block}
+.kp-wasabi-bola{display:block;width:100%;height:auto}
+.kp-wasabi-golpe{display:block;animation:kp-golpe .18s ease-out}
+.kp-wasabi-tiembla{display:block;animation:kp-tiembla .5s ease-in-out infinite}
+@keyframes kp-golpe{from{transform:scale(1.14)}to{transform:none}}
+@keyframes kp-tiembla{0%,100%{transform:rotate(-2.5deg)}50%{transform:rotate(2.5deg) scale(1.03)}}
+.kp-wasabi-barra{position:absolute;left:0;right:0;bottom:calc(10px + env(safe-area-inset-bottom));display:flex;justify-content:space-between;align-items:center;padding:0 16px;font-size:15px}
+.kp .kp-wasabi-barra button{background:rgba(0,0,0,.35)!important;color:#fff;padding:0 18px;font-size:15px}
+.kp .kp-sound-wasabi{top:50%;right:14px;transform:translateY(-50%)}
+.kp-wasabi.boom{background:radial-gradient(circle at 50% 34%,#ffb43d,#b3261a 46%,#7c1710);display:grid;place-items:center;overflow:auto}
+.kp-wasabi-boom{text-align:center;padding:24px;max-width:420px;animation:kp-pop .35s ease-out}
+.kp-wasabi-boom .kp-wasabi-bola{width:min(56vw,32dvh);margin:0 auto}
+.kp-wasabi-boom h2{font-size:clamp(46px,15vw,76px);color:#fff}
+.kp-wasabi-boom p{font-size:19px;margin:12px 0}
+.kp-wasabi-boom .kp-wasabi-n{font-size:15px;color:#ffe1da;margin-bottom:20px}
+.kp-wasabi-intro{width:min(46vw,190px);margin:auto}
+[dir=rtl] .kp-wasabi{direction:ltr}
+
+/* No te rías */
+.kp-nr-top{display:flex;justify-content:space-between;align-items:center;margin-top:12px}
+.kp-nr-reloj{font-family:Georgia,serif;font-size:40px;line-height:1;color:var(--brand);font-variant-numeric:tabular-nums}
+.kp-nr-voz{display:inline-block;align-self:flex-start;background:var(--brand);color:#fff;border-radius:14px;padding:10px 16px;font-size:18px;line-height:1.3;margin-bottom:20px}
+.kp-nr-intro{border-radius:18px;overflow:hidden;margin:26px 0 14px;aspect-ratio:16/10}
+
+/* Reseña y redes */
+.kp-redes{margin-top:22px;border-top:1px solid var(--line);padding-top:18px;display:grid;gap:12px}
+.kp-redes h2{font-size:22px}
+.kp-redes a{display:flex;align-items:center;justify-content:center;min-height:48px;border-radius:100px;color:var(--brand);text-decoration:none;font-size:15px;padding:0 18px;border:1px solid #b8a3a0;background:var(--paper)}
+.kp-redes a:focus-visible{outline:2px solid var(--brand);outline-offset:3px}
+.kp-redes-s{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.kp-redes-s span{font-size:15px;color:var(--muted);margin-inline-end:4px}
+.kp-redes-s a{flex:1}

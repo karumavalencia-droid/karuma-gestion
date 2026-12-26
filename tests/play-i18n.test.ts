@@ -4,6 +4,8 @@ import assert from "node:assert/strict";
 import * as content from "../app/play/content";
 import { TXT } from "../app/play/juegos/textos-duelos";
 import { TXT_BLASTER } from "../app/play/juegos/textos-blaster";
+import * as wasabi from "../app/play/juegos/textos-wasabi";
+import * as noterias from "../app/play/juegos/textos-noterias";
 import { EXT } from "../app/play/i18n-ext";
 import { traducir, type Tri } from "../app/play/i18n";
 
@@ -13,7 +15,7 @@ function tris(v: unknown, out: Tri[] = []): Tri[] {
   else if (v && typeof v === "object") Object.values(v).forEach((x) => tris(x, out));
   return out;
 }
-const todos = [...tris(content), ...tris(TXT), ...tris(TXT_BLASTER)];
+const todos = [...tris(content), ...tris(TXT), ...tris(TXT_BLASTER), ...tris(wasabi), ...tris(noterias)];
 
 test("los tres idiomas requeridos tienen texto en todos los Tri", () => {
   for (const t of todos) for (const s of t) assert.ok(s.trim().length > 0, `texto vacío en ${JSON.stringify(t)}`);
@@ -36,4 +38,11 @@ test("Sushi Blaster tiene sus textos en los 5 idiomas extendidos", () => {
   for (const lang of ["fr", "it", "de", "ru", "ar"] as const) {
     for (const t of tris(TXT_BLASTER)) assert.ok(EXT[lang][t[0]], `${lang}: falta «${t[0]}»`);
   }
+});
+
+test("¡Wasabi! y No te rías: interfaz en los 5 idiomas extendidos y contenido sin repetir", () => {
+  for (const lang of ["fr", "it", "de", "ru", "ar"] as const) {
+    for (const t of [...tris(wasabi.TXT_WASABI), ...tris(noterias.TXT_NOTERIAS)]) assert.ok(EXT[lang][t[0]], `${lang}: falta «${t[0]}»`);
+  }
+  for (const lista of [wasabi.TEMAS_WASABI, noterias.FRASES, noterias.VOCES]) assert.equal(new Set(lista.map((t) => t[0])).size, lista.length);
 });

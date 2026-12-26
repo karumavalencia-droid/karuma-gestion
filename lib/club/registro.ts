@@ -15,7 +15,7 @@ export type ClubOrigen = (typeof CLUB_ORIGENES)[number];
 /** Orígenes que puede enviar la página pública /play. */
 const ORIGENES_PLAY: ClubOrigen[] = ["play_home", "play_result"];
 
-export const PLAY_JUEGOS = ["probable", "impostor", "trivia", "ronda", "palillos", "duelo", "blaster"] as const;
+export const PLAY_JUEGOS = ["probable", "impostor", "trivia", "ronda", "palillos", "duelo", "blaster", "wasabi", "noterias"] as const;
 
 export interface ClubRegistroInput {
   nombre: string;

@@ -41,6 +41,42 @@ export function barajar<X>(a: X[]): X[] {
   return b;
 }
 
+// Contenido ya mostrado en esta visita (solo en memoria: no se guarda nada).
+const vistos = new Map<string, Set<number>>();
+
+/** Elige n índices al azar de 0..total-1 sin repetir los ya vistos; al agotarse la lista, vuelve a empezar. */
+export function sacarSinRepetir(clave: string, total: number, n: number): number[] {
+  const ya = vistos.get(clave) ?? new Set<number>();
+  vistos.set(clave, ya);
+  const todos = barajar(Array.from({ length: total }, (_, k) => k));
+  const elegidos = todos.filter((k) => !ya.has(k)).slice(0, n);
+  if (elegidos.length < n) {
+    ya.clear();
+    elegidos.push(...todos.filter((k) => !elegidos.includes(k)).slice(0, n - elegidos.length));
+  }
+  elegidos.forEach((k) => ya.add(k));
+  return elegidos;
+}
+
+/** Evita que la pantalla se apague mientras se juega (si el móvil lo permite). */
+export function usePantallaEncendida(activa: boolean) {
+  useEffect(() => {
+    if (!activa || !("wakeLock" in navigator)) return;
+    let bloqueo: WakeLockSentinel | null = null;
+    let cancelado = false;
+    const pedir = async () => {
+      if (document.hidden) return;
+      try {
+        const b = await navigator.wakeLock.request("screen");
+        if (cancelado) void b.release(); else bloqueo = b;
+      } catch { /* batería baja o no permitido */ }
+    };
+    void pedir();
+    document.addEventListener("visibilitychange", pedir);
+    return () => { cancelado = true; document.removeEventListener("visibilitychange", pedir); void bloqueo?.release(); };
+  }, [activa]);
+}
+
 export function vibrar(p: number | number[]) {
   try { navigator.vibrate?.(p); } catch { /* sin vibración */ }
 }
