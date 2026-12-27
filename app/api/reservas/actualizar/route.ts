@@ -53,6 +53,7 @@ export async function POST(req: NextRequest) {
   let update: ReservaUpdate;
   let previousUpdatedAt: string | null = null;
 
+  let manualOverlap = false;
   async function checkTables(reserva: Reserva, ids: number[], fecha: string, servicio: Reserva["servicio"], hora: string, duracion: number, live = false) {
     const [{ data: tables, error: tablesError }, { data: bookings, error: bookingsError }] = await Promise.all([
       supabase!.from("mesas").select("id").eq("activa", true).in("id", ids),
@@ -61,6 +62,10 @@ export async function POST(req: NextRequest) {
     if (tablesError || bookingsError) return NextResponse.json({ error: "No se pudieron validar las mesas" }, { status: 500 });
     if (tables?.length !== ids.length) return NextResponse.json({ error: "Una de las mesas seleccionadas no está activa" }, { status: 400 });
     if (staffTableConflicts((bookings ?? []) as Reserva[], fecha, servicio, hora, duracion, ids, reserva.id, live) && body.confirmarConflicto !== true) {
+      if (action === "cambiar-mesa" || (action === "editar" && !body.reactivar)) {
+        manualOverlap = true;
+        return null;
+      }
       return NextResponse.json({ error: "La mesa solapa con una reserva o una ocupación.", requiereConfirmacion: true }, { status: 409 });
     }
     return null;
@@ -206,7 +211,8 @@ export async function POST(req: NextRequest) {
   if (!changed) return NextResponse.json({ error: "La reserva cambió. Actualiza la lista e inténtalo otra vez." }, { status: 409 });
 
   const partes: string[] = [];
-  if (body.confirmarConflicto === true) partes.push("conflicto confirmado por el personal");
+  if (manualOverlap) partes.push("solapamiento por edición manual");
+  else if (body.confirmarConflicto === true) partes.push("conflicto confirmado por el personal");
   if (update.cliente_id) partes.push("teléfono actualizado");
   if (update.notas !== undefined) partes.push("notas actualizadas");
   if (update.nombre_reserva) partes.push("nombre de la reserva actualizado");
