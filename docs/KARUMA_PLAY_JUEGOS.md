@@ -47,7 +47,7 @@ Un juego nuevo = `juegos/MiJuego.tsx` (+ `juegos/textos-mijuego.ts` si tiene muc
 
 `Resultado = { puntos?: number[]; ganador?: "abajo" | "arriba" | "cpu" | "empate" }`
 
-**El juego nunca llama a la API ni guarda datos.** El anfitrión convierte estos avisos en
+**El juego nunca llama a la API ni guarda datos** (única excepción: Mesa contra mesa, abajo). El anfitrión convierte estos avisos en
 eventos anónimos (`game_started`, `round_completed`, `game_completed`, `game_exited`) con
 juego, modo, mesa, idioma y sesión. Mesa e idioma ya los conoce el anfitrión.
 
@@ -75,6 +75,13 @@ Coloca el juego nuevo en `MAS_JUEGOS` (o en `DESTACADOS`). Añade también el id
 `lib/club/registro.ts` (lista blanca del servidor) y su nombre en `app/dashboard/club/page.tsx`.
 
 El `id`: minúsculas y `_`, máx. 24 caracteres.
+
+### Mesa contra mesa (`mesas`)
+
+`Mesas.tsx` empareja dos móviles por `/api/play/reto` (tabla `play_retos`, migración
+`20261229010000_play_retos.sql`). Los dos juegan la misma partida (`lib/club/retos.ts`, misma
+semilla) y cada segundo envían sus puntos. Sin rival, se juega contra el récord del día.
+`RetoPortada.tsx` es el aviso de la portada: si la tabla no existe o la API falla, no aparece.
 
 ## 4. Textos e idiomas
 

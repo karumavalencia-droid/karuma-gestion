@@ -15,6 +15,8 @@ import { Wasabi } from "./Wasabi";
 import { TXT_WASABI as WA } from "./textos-wasabi";
 import { NoTeRias } from "./NoTeRias";
 import { TXT_NOTERIAS as NR } from "./textos-noterias";
+import { Mesas } from "./Mesas";
+import { TXT_MESAS as MM } from "./textos-mesas";
 
 export interface JuegoDef {
   id: string;                         // a-z y _; se guarda en la estadística (máx. 24)
@@ -40,6 +42,8 @@ export const JUEGOS = {
   blaster: { id: "blaster", nombre: SB.nombre, desc: SB.desc, jugadores: [1, 2], moviles: 1, componente: Blaster },
   wasabi: { id: "wasabi", nombre: WA.nombre, desc: WA.desc, jugadores: [3, 10], moviles: 1, componente: Wasabi },
   noterias: { id: "noterias", nombre: NR.nombre, desc: NR.desc, jugadores: [2, 10], moviles: 1, componente: NoTeRias },
+  // Entre mesas: dos móviles. Se abre desde el aviso de la portada (RetoPortada).
+  mesas: { id: "mesas", nombre: MM.nombre, desc: MM.desc, jugadores: [1, 10], moviles: 1, componente: Mesas },
 } satisfies Record<string, JuegoDef>;
 
 export type JuegoId = keyof typeof JUEGOS;

@@ -7,6 +7,7 @@ import { iniciarTracking, sesionActual, setIdiomaTracking, track } from "./track
 import { Cabecera, Marca, type JuegoProps, type T } from "./comun";
 import { DESTACADOS, JUEGOS, MAS_JUEGOS, SIGUIENTES, SOLO, type Eleccion, type JuegoId } from "./juegos";
 import { Portada } from "./juegos/Portadas";
+import { RetoPortada } from "./juegos/RetoPortada";
 
 type Pantalla = "home" | "juego" | "fin" | "club";
 
@@ -125,6 +126,7 @@ export default function PlayApp({ mesa, clubActivo }: { mesa: number | null; clu
           {mesa && <p className="kp-eyebrow">{t(UI.table)} {mesa}</p>}
           <h1>{t(UI.heroT)}</h1>
         </div>
+        <RetoPortada t={t} onClick={() => jugar({ juego: "mesas" })} />
         {/* Toda la tarjeta es el botón: un toque y empieza la partida. */}
         <div className="kp-juegos">
           {DESTACADOS.map(({ juego, modo, desc }, k) => (

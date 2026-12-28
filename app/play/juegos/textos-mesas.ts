@@ -1,0 +1,30 @@
+// Textos de Mesa contra mesa (es, en, zh). Los demás idiomas, en ../i18n-ext.ts.
+import type { Tri } from "../i18n";
+
+export const TXT_MESAS: Record<string, Tri> = {
+  nombre: ["Mesa contra mesa", "Table vs table", "桌对桌大战"],
+  desc: ["30 segundos. Tocad el sushi, dejad las bombas. Podéis tocar todos.", "30 seconds. Tap the sushi, leave the bombs. Everyone can tap.", "30秒，拍寿司，别碰炸弹。全桌可以一起拍。"],
+  reta: ["Reta a otra mesa", "Challenge another table", "挑战别的桌"],
+  busca: ["¡La mesa {n} busca rival!", "Table {n} wants a rival!", "{n}号桌正在找对手！"],
+  buscaOtra: ["¡Otra mesa busca rival!", "Another table wants a rival!", "有一桌正在找对手！"],
+  record: ["Récord de hoy: mesa {n}, {p} puntos", "Today's best: table {n}, {p} points", "今日最高：{n}号桌，{p}分"],
+  buscando: ["Buscando otra mesa…", "Looking for another table…", "正在寻找对手……"],
+  buscandoSub: ["Avisamos a las mesas que tienen los juegos abiertos.", "We're telling tables that have the games open.", "正在通知打开了游戏的桌子。"],
+  nadie: ["Ahora no hay ninguna mesa libre. Seguimos buscando.", "No table is free right now. Still looking.", "现在没有空闲的桌子，还在继续找。"],
+  contraRecord: ["Jugar contra el récord", "Play against the record", "挑战今日最高分"],
+  primero: ["Marcar el primer récord de hoy", "Set today's first record", "创下今天第一个纪录"],
+  vosotros: ["Vosotros", "You", "你们"],
+  mesa: ["Mesa {n}", "Table {n}", "{n}号桌"],
+  otra: ["Otra mesa", "Another table", "另一桌"],
+  esperando: ["Esperando el resultado de la otra mesa…", "Waiting for the other table's score…", "等待对方的成绩……"],
+  ganas: ["¡Habéis ganado!", "You win!", "你们赢了！"],
+  pierdes: ["Gana la otra mesa", "The other table wins", "对方赢了"],
+  empate: ["¡Empate!", "It's a draw!", "平局！"],
+  seFue: ["La otra mesa se ha ido. ¡Ganáis vosotros!", "The other table left. You win!", "对方离开了，你们赢了！"],
+  nuevoRecord: ["¡Nuevo récord de hoy!", "New record today!", "刷新今日纪录！"],
+  puntos: ["{p} puntos", "{p} points", "{p}分"],
+  ranking: ["Mejores mesas de hoy", "Today's top tables", "今日最强桌"],
+  otraVez: ["Buscar otra mesa", "Find another table", "再找一桌"],
+  terminar: ["Terminar", "Finish", "结束"],
+  error: ["No hay conexión. Prueba otra vez.", "No connection. Try again.", "网络不通，请再试一次。"],
+};

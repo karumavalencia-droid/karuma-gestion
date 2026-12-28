@@ -31,6 +31,7 @@ export function iniciarTracking(m: number | null) {
   mesa = m;
 }
 export function sesionActual() { return sesion; }
+export function mesaActual() { return mesa; }
 export function setIdiomaTracking(l: string) { idioma = l; }
 
 export function track(evento: EventoPlay, extra: Extra = {}) {
