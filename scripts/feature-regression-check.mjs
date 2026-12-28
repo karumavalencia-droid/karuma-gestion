@@ -97,6 +97,7 @@ const INTENTIONALLY_UNLINKED = {
   "/dashboard/clientes": "subnav Reservas",
   "/dashboard/club": "subnav Reservas (Club KARUMA y estadística de KARUMA PLAY)",
   "/dashboard/config": "subnav Reservas",
+  "/cocina/prevision": "subpágina de Cocina (enlace desde /cocina y portal del empleado)",
   "/dashboard/stock/upload-invoices": "subflujo de Stock",
   "/coach/reports": "subnav Coach",
   "/coach/knowledge": "subnav Coach",
