@@ -190,7 +190,7 @@ function tabletRules(p: string): string {
             height: 100%;
             min-height: 0;
             overflow: hidden;
-            padding: 0.75rem;
+            padding: 0.5rem;
           }
           ${p} .mesa-page-inner {
             display: flex;
@@ -203,20 +203,24 @@ function tabletRules(p: string): string {
           }
           ${p} .mesa-tablet-toolbar {
             display: flex !important;
+            gap: 0.3rem;
+            padding: 0.35rem;
           }
           ${p} .mesa-grid {
             min-height: 0;
             flex: 1 1 0%;
-            overflow-y: auto;
+            overflow: hidden;
             grid-template-columns: repeat(5, minmax(0, 1fr));
-            grid-template-rows: repeat(5, minmax(min-content, 1fr));
+            grid-template-rows: repeat(5, minmax(0, 1fr));
             gap: 0.5rem;
           }
           ${p} .mesa-card {
             min-width: 0;
-            min-height: min-content;
+            min-height: 0;
+            overflow: auto;
+            scrollbar-width: thin;
             border-radius: 0.9rem;
-            padding: 0.65rem;
+            padding: 0.4rem;
           }
           ${p} .mesa-card-status {
             right: 0.4rem;
@@ -225,11 +229,11 @@ function tabletRules(p: string): string {
             font-size: 0.625rem;
           }
           ${p} .mesa-card-number {
-            font-size: 1.35rem;
+            font-size: 1.15rem;
             line-height: 1.3;
           }
           ${p} .mesa-card-detail {
-            margin-top: 0.3rem;
+            margin-top: 0.15rem;
           }
           ${p} .mesa-card-detail-name {
             font-size: 0.82rem;
@@ -240,10 +244,10 @@ function tabletRules(p: string): string {
             line-height: 1rem;
           }
           ${p} .mesa-card-next {
-            margin-top: 0.3rem;
+            margin-top: 0.15rem;
             padding: 0.2rem 0.35rem;
-            font-size: 0.875rem;
-            line-height: 1.1rem;
+            font-size: 0.75rem;
+            line-height: 0.9rem;
           }
           ${p} .mesa-status-full {
             display: none;
@@ -1043,11 +1047,14 @@ export default function MesaViewPage() {
       <style>{`
         @media (min-width: 768px) and (max-width: 1535px) {
 ${tabletRules("")}
+          .mesa-shell-header { display: none; }
+          .mesa-shell-menu { display: flex; }
+          .mesa-tablet-toolbar { padding-left: 2.75rem; }
         }
         @media (min-width: 768px) and (max-width: 1535px) and (orientation: landscape) {
           .mesa-grid {
             grid-template-columns: repeat(7, minmax(0, 1fr));
-            grid-template-rows: repeat(3, minmax(min-content, 1fr));
+            grid-template-rows: repeat(3, minmax(0, 1fr));
           }
         }
         ${isTablet ? `${tabletRules(".mesa-force-tablet")}
@@ -1126,7 +1133,7 @@ ${tabletRules("")}
         </aside>
 
         {sinMesa > 0 && (
-          <div className="mb-2 max-h-[32vh] shrink-0 divide-y divide-amber-300 overflow-auto rounded-xl bg-amber-100 px-3 text-sm font-bold text-amber-900">
+          <div className="mb-2 max-h-[15vh] shrink-0 divide-y divide-amber-300 overflow-auto rounded-xl bg-amber-100 px-3 text-sm font-bold text-amber-900">
             {pendientes.map(r => {
               const phone = (r.telefono || "").trim();
               const digits = phone.replace(/\D/g, "");

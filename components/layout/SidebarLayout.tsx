@@ -1,5 +1,6 @@
 "use client";
 
+import { Menu } from "lucide-react";
 import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Sidebar } from "./Sidebar";
@@ -74,6 +75,12 @@ export function SidebarLayout({ children }: { children: React.ReactNode }) {
         }}
       />
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        {isMesaView && <button type="button" onClick={() => setSidebarOpen(true)}
+          aria-label={t("header.openMenu")}
+          className="mesa-shell-menu fixed left-3 top-3 z-30 hidden h-8 w-8 items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-600">
+          <Menu className="h-4 w-4" />
+        </button>}
+        <div className={isMesaView ? "mesa-shell-header shrink-0" : "shrink-0"}>
         <Header
           sidebarCollapsed={sidebarCollapsed}
           onMenuClick={() => {
@@ -88,7 +95,8 @@ export function SidebarLayout({ children }: { children: React.ReactNode }) {
           }}
           title={title}
         />
-        <main className={`flex-1 overflow-y-auto overflow-x-hidden bg-gray-50 ${
+        </div>
+        <main className={`min-h-0 flex-1 overflow-y-auto overflow-x-hidden bg-gray-50 ${
           isMesaView ? "p-0" : "p-3 sm:p-4 md:p-6"
         }`}>
           {children}
