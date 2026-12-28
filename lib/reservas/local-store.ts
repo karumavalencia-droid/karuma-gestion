@@ -73,6 +73,7 @@ export interface ReservaLocal {
   origen?: "online" | "telefono" | "walkin" | "manual";
   canal?: CanalLocal;    // captación: google, instagram, etc.
   confirmationEmailSentAt?: string | null;
+  attendanceReminderSent?: boolean;
   attendanceConfirmedAt?: string | null;
   reviewEmailSentAt?: string | null;
   seatedAt?: string;
