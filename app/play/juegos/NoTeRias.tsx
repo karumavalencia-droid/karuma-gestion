@@ -12,7 +12,7 @@ import { TXT_WASABI as W } from "./textos-wasabi";
 const RONDAS = 3;
 const SEGUNDOS = 30;
 
-export function NoTeRias({ t, idiomas, onInicio, onRonda, onCompletada, onFinal, onSalir }: JuegoProps) {
+export function NoTeRias({ t, idiomas, modo, onInicio, onRonda, onCompletada, onFinal, onSalir }: JuegoProps) {
   const [fase, setFase] = useState<"reglas" | "turno" | "frase" | "quien" | "fin">("reglas");
   const [ronda, setRonda] = useState(1);
   const [frase, setFrase] = useState(0);
@@ -29,6 +29,15 @@ export function NoTeRias({ t, idiomas, onInicio, onRonda, onCompletada, onFinal,
     setVoz(sacarSinRepetir("noterias-voz", VOCES.length, 1)[0]);
   };
   const empezar = () => { setRonda(1); setPuntos([0, 0]); nuevaFrase(); setFase("turno"); onInicio(); };
+
+  // Desde la portada (modo "directo") empieza sola: las reglas salen en la primera ronda.
+  const auto = useRef(false);
+  useEffect(() => {
+    if (modo !== "directo" || auto.current) return;
+    auto.current = true;
+    empezar();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (fase !== "frase" || pausa) return;
@@ -58,6 +67,7 @@ export function NoTeRias({ t, idiomas, onInicio, onRonda, onCompletada, onFinal,
     else { setRonda(ronda + 1); nuevaFrase(); setFase("turno"); }
   };
 
+  if (fase === "reglas" && modo === "directo") return null; // un instante, hasta que arranca
   if (fase === "reglas") {
     return (
       <section className="kp-screen">
@@ -94,7 +104,7 @@ export function NoTeRias({ t, idiomas, onInicio, onRonda, onCompletada, onFinal,
       <Pasos i={ronda - 1} total={RONDAS} />
       {fase === "turno" && (
         <>
-          <div className="kp-q"><div className="big">{t(N.coge)}</div><p className="kp-hint">{t(N.cogeSub)}</p></div>
+          <div className="kp-q">{ronda === 1 && modo === "directo" && <div className="lead">{t(N.desc)}</div>}<div className="big">{t(N.coge)}</div><p className="kp-hint">{t(N.cogeSub)}</p></div>
           <button type="button" className="kp-primary" onClick={() => {
             resto.current = SEGUNDOS; setQueda(SEGUNDOS); setPausa(false); setAgotado(false); setFase("frase");
           }}>{t(N.ver)}</button>

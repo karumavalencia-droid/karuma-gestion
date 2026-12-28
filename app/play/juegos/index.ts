@@ -1,6 +1,6 @@
 // Registro único de juegos de KARUMA PLAY.
 // Para añadir un juego: crea su componente en esta carpeta, añádelo aquí y
-// colócalo en una escena (ESCENAS más abajo). Ver docs/KARUMA_PLAY_JUEGOS.md.
+// colócalo en la portada (DESTACADOS o MAS_JUEGOS más abajo). Ver docs/KARUMA_PLAY_JUEGOS.md.
 
 import type { ComponentType } from "react";
 import type { JuegoProps } from "../comun";
@@ -44,36 +44,23 @@ export const JUEGOS = {
 
 export type JuegoId = keyof typeof JUEGOS;
 export type Eleccion = { juego: JuegoId; modo?: string };
-export type Escena = "dos" | "amigos" | "familia";
 
-// Portada: empiezan con un toque, sin escena ni pantalla de reglas.
-// El modo ("dos" o "cpu") lo elige el propio botón.
-export const RAPIDOS: { juego: "blaster" | "duelo"; desc: Tri }[] = [
-  { juego: "blaster", desc: UI.rapBlaster },
-  { juego: "duelo", desc: UI.rapDuelo },
+// Portada: tres juegos que empiezan con un toque en la tarjeta, sin pantalla de
+// reglas ni elección previa. El primero sale en grande.
+export const DESTACADOS: { juego: "blaster" | "duelo" | "noterias"; modo: string; desc: Tri }[] = [
+  { juego: "blaster", modo: "dos", desc: UI.rapBlaster },
+  { juego: "duelo", modo: "dos", desc: UI.rapDuelo },
+  { juego: "noterias", modo: "directo", desc: NR.desc },
 ];
+
+// Los que también se pueden jugar a solas, contra el móvil (modo "cpu").
+export const SOLO: ("blaster" | "duelo")[] = ["blaster", "duelo"];
 
 // Propuestas de "Otro juego" al terminar (se quita el que se acaba de jugar).
 export const SIGUIENTES: Eleccion[] = [{ juego: "blaster" }, { juego: "duelo" }, { juego: "noterias" }, { juego: "palillos" }];
 
-const FOTO = "/images/karuma/restosuite";
-
-// Las dos primeras de cada escena son las recomendadas; el resto va en "Más juegos".
-export const ESCENAS: Record<Escena, { nombre: Tri; desc: Tri; foto: string; reco: Eleccion[]; mas: Eleccion[] }> = {
-  dos: {
-    nombre: UI.escDos, desc: UI.escDosD, foto: `${FOTO}/035-nigiri-salmon.jpg`,
-    // Blaster y Duelo ya están en la portada (RAPIDOS).
-    reco: [{ juego: "noterias" }, { juego: "palillos" }],
-    mas: [{ juego: "probable", modo: "pareja" }, { juego: "trivia" }, { juego: "probable", modo: "valencia" }, { juego: "ronda" }, { juego: "blaster" }, { juego: "duelo" }],
-  },
-  amigos: {
-    nombre: UI.escAmigos, desc: UI.escAmigosD, foto: `${FOTO}/052-dragon-roll.jpg`,
-    reco: [{ juego: "wasabi" }, { juego: "noterias" }],
-    mas: [{ juego: "impostor" }, { juego: "probable", modo: "valencia" }, { juego: "probable", modo: "amigos" }, { juego: "probable", modo: "picante" }, { juego: "trivia" }, { juego: "ronda" }, { juego: "duelo" }, { juego: "palillos" }, { juego: "blaster" }],
-  },
-  familia: {
-    nombre: UI.escFamilia, desc: UI.escFamiliaD, foto: `${FOTO}/079-takoyaki.jpeg`,
-    reco: [{ juego: "noterias" }, { juego: "palillos" }],
-    mas: [{ juego: "wasabi" }, { juego: "trivia" }, { juego: "blaster" }, { juego: "probable", modo: "familia" }, { juego: "duelo" }, { juego: "impostor" }, { juego: "ronda" }],
-  },
-};
+// Resto de juegos, en una sola lista en la portada.
+export const MAS_JUEGOS: Eleccion[] = [
+  { juego: "palillos" }, { juego: "wasabi" }, { juego: "probable", modo: "amigos" },
+  { juego: "impostor" }, { juego: "trivia" }, { juego: "ronda" },
+];

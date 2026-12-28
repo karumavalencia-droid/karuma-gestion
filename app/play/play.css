@@ -23,38 +23,6 @@
 .kp-small{font-size:13px;color:var(--muted)}
 .kp-eyebrow{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--brand);margin:0 0 8px}
 
-/* Portada */
-.kp-hero{position:relative;margin:10px -20px 0;min-height:300px;display:flex;align-items:flex-end;padding:26px 20px;color:#fff;background:#3b2c29 center/cover;overflow:hidden}
-.kp-hero::after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,rgba(18,13,11,.82),rgba(18,13,11,.1) 70%)}
-.kp-hero>div{position:relative;z-index:1}
-.kp-hero h1{font-size:clamp(36px,10vw,50px);color:#fff}
-.kp-hero p{margin:10px 0 0;color:#f0e6e1;max-width:34ch;font-size:15px}
-.kp-mesa{display:inline-block;font-size:12px;letter-spacing:.12em;text-transform:uppercase;border:1px solid rgba(255,255,255,.6);border-radius:100px;padding:5px 12px;margin-bottom:14px}
-.kp-scenes{display:grid;gap:12px;margin-top:-26px;position:relative;z-index:2}
-.kp-scene{display:flex;align-items:center;gap:14px;text-align:start;background:var(--paper)!important;border:1px solid var(--line)!important;border-radius:18px!important;padding:10px 16px 10px 10px;box-shadow:0 8px 24px rgba(37,33,31,.07)}
-.kp-scene img{flex:none;width:72px;height:72px;border-radius:12px;object-fit:cover}
-.kp-scene strong{display:block;font-family:Georgia,serif;font-weight:400;font-size:23px;color:var(--ink);line-height:1.15}
-.kp-scene small{display:block;color:var(--muted);font-size:14px}
-.kp-scene .arr{margin-left:auto;color:var(--brand);font-size:20px}
-
-/* Escena: recomendaciones */
-.kp-reco{display:grid;gap:12px;margin-top:14px}
-.kp-card{display:block;width:100%;text-align:start;background:var(--paper)!important;border:1px solid var(--line)!important;border-radius:18px!important;padding:18px}
-.kp-card strong{display:block;font-family:Georgia,serif;font-weight:400;font-size:24px;line-height:1.15}
-.kp-card .sub{display:block;color:var(--muted);font-size:14px;margin-top:4px}
-.kp-card .go{display:inline-block;margin-top:14px;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#fff;background:var(--brand);border-radius:100px;padding:9px 16px}
-.kp-card.first{background:var(--brand)!important;border-color:var(--brand)!important;color:#fff}
-.kp-card.first .sub{color:#f0e6e1}
-.kp-card.first .go{background:#fff;color:var(--brand)}
-.kp-more{margin-top:18px;border-top:1px solid var(--line);padding-top:6px}
-.kp-more summary{list-style:none;cursor:pointer;min-height:48px;display:flex;align-items:center;justify-content:space-between;font-size:13px;letter-spacing:.1em;text-transform:uppercase;color:var(--brand)}
-.kp-more summary::-webkit-details-marker{display:none}
-.kp-more summary::after{content:"+";font-size:22px}
-.kp-more[open] summary::after{content:"−"}
-.kp-more ul{list-style:none;margin:0;padding:0}
-.kp-more li button{width:100%;display:flex;justify-content:space-between;align-items:center;text-align:start;border-radius:0!important;border-bottom:1px solid var(--line)!important;padding:12px 0;gap:12px}
-.kp-more li small{color:var(--muted);font-size:13px}
-
 /* Club */
 .kp-club{margin-top:22px;border-radius:18px;padding:20px;background:var(--soft);display:grid;gap:10px}
 .kp-club h2{font-size:25px;color:var(--brand-dark)}
@@ -176,25 +144,34 @@
 
 /* Portadas ilustradas de los juegos */
 .kp-portada{display:block;width:100%;height:100%}
-.kp-card{overflow:hidden}
-.kp-card-img{display:block;margin:-18px -18px 14px;aspect-ratio:16/9;overflow:hidden;background:var(--soft)}
-.kp-card.first .kp-card-img{border-bottom:1px solid rgba(255,255,255,.25)}
 .kp-thumb{flex:0 0 64px;width:64px;height:64px;border-radius:14px;overflow:hidden;background:var(--soft)}
-.kp-more li button{justify-content:flex-start}
 .kp-more-txt{flex:1;min-width:0}
 
 /* Portada: juegos que empiezan con un toque */
 .kp-intro{margin-top:12px}
 .kp-intro h1{font-size:clamp(30px,8.6vw,42px)}
 .kp-intro .kp-eyebrow{margin:0 0 4px}
-.kp-intro .kp-muted{margin:6px 0 0;font-size:15px}
-.kp-rapidos{display:grid;gap:12px;margin-top:14px}
-.kp-rapido{display:grid;grid-template-columns:104px minmax(0,1fr);gap:12px 14px;align-items:center;background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:12px;box-shadow:0 8px 24px rgba(37,33,31,.07)}
-.kp-rapido-img{display:block;width:104px;height:84px;border-radius:12px;overflow:hidden;background:var(--soft)}
-.kp-rapido h2{font-size:23px}
-.kp-rapido p{margin:4px 0 0;font-size:14px;line-height:1.4;color:var(--muted)}
-.kp-rapido-btns{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.kp .kp-rapido-btns button{padding:12px 8px;min-height:52px}
+
+/* Tarjetas de juego: toda la tarjeta es el botón */
+.kp-juegos{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+.kp .kp-juego{display:flex;flex-direction:column;text-align:start;background:var(--paper);border:1px solid var(--line);border-radius:18px;overflow:hidden;padding:0;box-shadow:0 8px 24px rgba(37,33,31,.07)}
+.kp .kp-juego:active{transform:scale(.98)}
+.kp-juego.grande{grid-column:1/-1}
+.kp-juego-img{display:block;width:100%;aspect-ratio:16/10;overflow:hidden;background:var(--soft)}
+.grande .kp-juego-img{aspect-ratio:2/1}
+.kp-juego-txt{display:block;flex:1;width:100%;padding:10px 12px 0}
+.kp-juego strong{display:block;font-family:Georgia,"Songti SC",serif;font-weight:400;font-size:19px;line-height:1.15}
+.grande strong{font-size:25px}
+.kp-juego small{display:block;color:var(--muted);font-size:13px;margin-top:2px}
+.kp-juego-desc{display:block;font-size:14px;line-height:1.4;margin-top:4px}
+.kp-juego-go{align-self:stretch;margin:10px 12px 12px;padding:11px 8px;border-radius:100px;background:var(--brand);color:#fff;text-align:center;font-size:14px;letter-spacing:.06em;text-transform:uppercase}
+.grande .kp-juego-go{padding:14px 8px}
+.kp-solo{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:14px;font-size:14px;color:var(--muted)}
+.kp .kp-solo button{min-height:44px;padding:0 14px;border:1px solid #b8a3a0;color:var(--brand);font-size:14px}
+.kp-lista{list-style:none!important;margin:0;padding:0;border-top:1px solid var(--line)}
+.kp .kp-lista button{width:100%;display:flex;align-items:center;gap:12px;text-align:start;border-radius:0;border-bottom:1px solid var(--line);padding:10px 0}
+.kp-lista small{color:var(--muted);font-size:13px}
+.kp-lista .kp-arr{color:var(--brand);font-size:20px}
 
 /* Final: otro juego */
 .kp-next{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}

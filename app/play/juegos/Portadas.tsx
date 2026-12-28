@@ -52,8 +52,8 @@ function Persona({ x, y, s = 1, c = "#25211f" }: { x: number; y: number; s?: num
 
 function Flecha({ x1, y1, x2, y2, c }: { x1: number; y1: number; x2: number; y2: number; c: string }) {
   const a = Math.atan2(y2 - y1, x2 - x1), p = 10;
-  const h1 = `${x2 - p * Math.cos(a - 0.5)},${y2 - p * Math.sin(a - 0.5)}`;
-  const h2 = `${x2 - p * Math.cos(a + 0.5)},${y2 - p * Math.sin(a + 0.5)}`;
+  const h1 = `${(x2 - p * Math.cos(a - 0.5)).toFixed(2)},${(y2 - p * Math.sin(a - 0.5)).toFixed(2)}`;
+  const h2 = `${(x2 - p * Math.cos(a + 0.5)).toFixed(2)},${(y2 - p * Math.sin(a + 0.5)).toFixed(2)}`;
   return (
     <g stroke={c} strokeWidth={5} strokeLinecap="round" strokeLinejoin="round" fill="none">
       <path d={`M${x1} ${y1} L${x2} ${y2}`} />

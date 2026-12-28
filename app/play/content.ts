@@ -31,22 +31,15 @@ export const CLUB_VENTAJAS: Tri[] = [
 ];
 
 export const UI: Record<string, Tri> = {
-  // Portada por escenas
+  // Portada
   heroT: ["¿Quién juega hoy?", "Who's playing today?", "今天谁来玩？"],
-  heroP: ["Un toque y a jugar. Basta con un móvil.", "One tap and you're playing. One phone is enough.", "点一下就开始，一部手机就够。"],
   rapBlaster: ["Arrastra el dedo: tu cañón dispara solo.", "Drag your finger: your cannon fires by itself.", "拖动手指，炮台自动开火。"],
   rapDuelo: ["Toca cuando salga el sushi. ¡Ojo con la bomba!", "Tap when the sushi appears. Watch out for the bomb!", "寿司出现就拍，小心炸弹！"],
+  jugar: ["Jugar", "Play", "开始玩"],
+  solo: ["¿Juegas solo?", "Playing alone?", "一个人玩？"],
+  jN: ["{n} jugadores", "{n} players", "{n}人"],
   j2: ["2 jugadores", "2 players", "双人"],
-  j1: ["1 jugador", "1 player", "单人"],
-  masGente: ["¿Queréis otros juegos?", "Want other games?", "想玩别的游戏？"],
   otroJuego: ["Otro juego", "Another game", "换个游戏"],
-  escDos: ["Somos dos", "Just the two of us", "两个人"],
-  escDosD: ["En pareja o con tu mejor amigo", "As a couple or with your best friend", "情侣或好朋友"],
-  escAmigos: ["Con amigos", "With friends", "朋友聚会"],
-  escAmigosD: ["De 3 a 10 personas", "3 to 10 people", "3到10人"],
-  escFamilia: ["En familia", "With family", "家庭聚餐"],
-  escFamiliaD: ["Para todas las edades", "For all ages", "适合所有年龄"],
-  recomendado: ["Os recomendamos", "We recommend", "为你们推荐"],
   masJuegos: ["Más juegos", "More games", "更多游戏"],
   cambiar: ["Cambiar", "Change", "更换"],
   modo: ["Modo", "Mode", "模式"],

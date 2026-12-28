@@ -9,14 +9,14 @@ Ejemplo completo y ejecutable: `app/play/juegos/_plantilla/Plantilla.tsx`.
 
 ```
 app/play/
-  PlayApp.tsx          anfitrión: portada, escenas, fin de partida, club, estadística
+  PlayApp.tsx          anfitrión: portada, fin de partida, club, estadística
   comun.tsx            contrato (JuegoProps, Resultado) y piezas comunes
   i18n.ts              idiomas requeridos (es, en, zh) y traducción
   i18n-ext.ts          idiomas extendidos (fr, it, de, ru, ar)
   content.ts           textos compartidos y contenido de los juegos sociales
   play.css             estilos (todo bajo .kp)
   juegos/
-    index.ts           REGISTRO de juegos y ESCENAS (qué se recomienda)
+    index.ts           REGISTRO de juegos y qué sale en la portada
     Sociales.tsx       Quién es más probable, Impostor, Verdad o mito, Quién paga
     Duelos.tsx         Duelo de palillos, Duelo de sushi
     textos-duelos.ts
@@ -38,12 +38,12 @@ Un juego nuevo = `juegos/MiJuego.tsx` (+ `juegos/textos-mijuego.ts` si tiene muc
 | `t` | `(v: Tri) => string` | Traduce un texto al idioma actual |
 | `lang` | `Lang` | Idioma actual (para fechas o números) |
 | `idiomas` | `ReactNode` | Selector de idioma ya hecho, para la cabecera |
-| `modo?` | `string` | Modo elegido desde la escena, si el juego tiene modos |
+| `modo?` | `string` | Modo elegido en la portada, si el juego tiene modos |
 | `onInicio(modo?)` | | Empieza una partida **real** (no al ver las reglas) |
 | `onRonda(n)` | | Ronda n terminada (opcional) |
 | `onCompletada(resultado?)` | | La partida terminó de verdad. Una vez por partida |
 | `onFinal()` | | Ir a la pantalla de fin (encuesta y club) |
-| `onSalir()` | | Volver a la escena. Si no hubo `onCompletada`, cuenta como abandono |
+| `onSalir()` | | Volver a la portada. Si no hubo `onCompletada`, cuenta como abandono |
 
 `Resultado = { puntos?: number[]; ganador?: "abajo" | "arriba" | "cpu" | "empate" }`
 
@@ -65,12 +65,13 @@ export const JUEGOS = {
 } satisfies Record<string, JuegoDef>;
 ```
 
-Los juegos de la portada están en `RAPIDOS`: empiezan con un toque. Reciben `modo="dos"` o
-`"cpu"` y no muestran reglas. Los clics en reseña y redes se guardan como `category_selected`
-con `categoria` = `link_resena`, `link_instagram` o `link_tiktok`: no los cuentes como escenas.
+La portada no pide elegir antes de jugar. `DESTACADOS` son las tres tarjetas que empiezan con
+un toque: el juego recibe `modo` (`"dos"`, `"cpu"` o `"directo"`) y se salta sus reglas. `SOLO`
+son los que se pueden jugar contra el móvil. Los clics en reseña y redes se guardan como
+`category_selected` con `categoria` = `link_resena`, `link_instagram` o `link_tiktok`.
+(Hasta dic. 2026 `category_selected` también guardaba las escenas `dos`, `amigos` y `familia`.)
 
-Después, colócalo en `ESCENAS` (`dos`, `amigos`, `familia`): los dos primeros de `reco` son
-los recomendados; `mas` va en «Más juegos». Añade también el id a `PLAY_JUEGOS` en
+Coloca el juego nuevo en `MAS_JUEGOS` (o en `DESTACADOS`). Añade también el id a `PLAY_JUEGOS` en
 `lib/club/registro.ts` (lista blanca del servidor) y su nombre en `app/dashboard/club/page.tsx`.
 
 El `id`: minúsculas y `_`, máx. 24 caracteres.

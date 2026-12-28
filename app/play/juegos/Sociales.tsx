@@ -14,7 +14,7 @@ export function Probable({ t, idiomas, modo: modoProp, onInicio, onRonda, onComp
   const modoInicial = modoProp as ModoProbable | undefined;
   const [modo, setModo] = useState<ModoProbable>(modoInicial ?? "amigos");
   const [adultos, setAdultos] = useState(false);
-  // Con modo elegido desde la escena se empieza directamente (salvo el +18).
+  // Con modo elegido desde la portada se empieza directamente (salvo el +18).
   const [eligiendo, setEligiendo] = useState(!modoInicial || modoInicial === "picante");
   const [orden, setOrden] = useState<number[]>(() => sacarSinRepetir(`probable-${modoInicial ?? "amigos"}`, PREGUNTAS[modoInicial ?? "amigos"].length, RONDAS_PROBABLE));
   const [i, setI] = useState(0);

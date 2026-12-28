@@ -48,8 +48,8 @@ test("¡Wasabi! y No te rías: interfaz en los 5 idiomas extendidos y contenido 
 });
 
 test("portada rápida y final: textos en los 5 idiomas extendidos", () => {
-  const { heroP, rapBlaster, rapDuelo, j1, j2, masGente, otroJuego, redT, redResena, redSigue } = content.UI;
+  const { heroT, jugar, solo, jN, masJuegos, rapBlaster, rapDuelo, j2, otroJuego, redT, redResena, redSigue } = content.UI;
   for (const lang of ["fr", "it", "de", "ru", "ar"] as const) {
-    for (const t of [heroP, rapBlaster, rapDuelo, j1, j2, masGente, otroJuego, redT, redResena, redSigue]) assert.ok(EXT[lang][t[0]], `${lang}: falta «${t[0]}»`);
+    for (const t of [heroT, jugar, solo, jN, masJuegos, rapBlaster, rapDuelo, j2, otroJuego, redT, redResena, redSigue]) assert.ok(EXT[lang][t[0]], `${lang}: falta «${t[0]}»`);
   }
 });

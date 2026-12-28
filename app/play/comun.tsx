@@ -24,12 +24,12 @@ export interface JuegoProps {
   t: T;                                  // traduce un Tri al idioma actual
   lang: Lang;                            // idioma actual (por si hace falta formatear)
   idiomas: React.ReactNode;              // selector de idioma ya hecho, para la cabecera
-  modo?: string;                         // modo ya elegido (escena, o "dos"/"cpu" desde la portada: empieza sin reglas)
+  modo?: string;                         // modo ya elegido en la portada ("dos", "cpu" o "directo": empieza sin reglas)
   onInicio: (modo?: string) => void;     // empieza una partida real (después de la pantalla de reglas)
   onRonda: (n: number) => void;          // ronda n terminada (opcional según el juego)
   onCompletada: (r?: Resultado) => void; // la partida ha terminado de verdad (una vez por partida)
   onFinal: () => void;                   // ir a la pantalla de fin (encuesta y club)
-  onSalir: () => void;                   // volver a la escena; si la partida no terminó, cuenta como abandono
+  onSalir: () => void;                   // volver a la portada; si la partida no terminó, cuenta como abandono
 }
 
 export function barajar<X>(a: X[]): X[] {
