@@ -29,19 +29,30 @@ export async function GET(request: Request) {
   const reviewLink = config?.google_review_link?.trim();
   if (configError || !reviewLink) return NextResponse.json({ success: false, configured: false }, { status: 503 });
 
+  // La sala no siempre pulsa "Finalizar": una mesa que sigue en "Sentado"
+  // recibe la reseña 5 h después de sentarse (≈2 h de comida + 3 h de espera).
   const now = Date.now();
-  let query = sb.from("reservas")
-    .select("id, nombre_reserva, clientes_reservas!inner(nombre, email)")
-    .lte("finished_at", new Date(now - 3 * 3600000).toISOString())
-    .eq("estado", "Finalizada").gt("personas", 0)
-    .is("review_email_sent_at", null).is("review_email_claimed_at", null)
-    .not("clientes_reservas.email", "is", null);
-  query = targetDate ? query.eq("fecha", targetDate)
-    : query.gte("finished_at", new Date(now - 24 * 3600000).toISOString());
-  const { data, error } = await query.order("finished_at").limit(250);
-  if (error) return NextResponse.json({ success: false, error: "No se pudieron leer reservas" }, { status: 500 });
+  const pendientes = (estado: "Finalizada" | "Sentado", campo: "finished_at" | "seated_at", horas: number) => {
+    const query = sb.from("reservas")
+      .select("id, nombre_reserva, clientes_reservas!inner(nombre, email)")
+      .lte(campo, new Date(now - horas * 3600000).toISOString())
+      .eq("estado", estado).gt("personas", 0)
+      .is("review_email_sent_at", null).is("review_email_claimed_at", null)
+      .not("clientes_reservas.email", "is", null);
+    return (targetDate ? query.eq("fecha", targetDate)
+      : query.gte(campo, new Date(now - (horas + 21) * 3600000).toISOString()))
+      .order(campo).limit(250);
+  };
+  const [finalizadas, sentadas] = await Promise.all([
+    pendientes("Finalizada", "finished_at", 3),
+    pendientes("Sentado", "seated_at", 5),
+  ]);
+  if (finalizadas.error || sentadas.error) {
+    return NextResponse.json({ success: false, error: "No se pudieron leer reservas" }, { status: 500 });
+  }
+  const data = [...(finalizadas.data ?? []), ...(sentadas.data ?? [])];
 
-  const rows = ((data ?? []) as Reserva[]).flatMap((r) => {
+  const rows = (data as Reserva[]).flatMap((r) => {
     const cliente = Array.isArray(r.clientes_reservas) ? r.clientes_reservas[0] : r.clientes_reservas;
     const to = cliente?.email?.trim() ?? "";
     return isValidEmail(to) ? [{ to, nombre: r.nombre_reserva?.trim() || cliente?.nombre || "",
@@ -50,6 +61,8 @@ export async function GET(request: Request) {
   const summary = { success: true, date: targetDate, delayMinutes: 180, candidates: rows.length, sent: 0, failed: 0, unrecorded: 0 };
   if (dryRun) return NextResponse.json({ ...summary, dryRun: true });
   for (let i = 0; i < rows.length; i += 5) {
+    // Resend limita las peticiones por segundo y un envío fallido no se repite.
+    if (i > 0) await new Promise((resolve) => setTimeout(resolve, 1500));
     for (const result of await Promise.all(rows.slice(i, i + 5).map((r) => deliverReservationReview(sb, r)))) {
       if (result.status === "accepted") summary.sent++;
       if (result.status === "accepted_unrecorded") { summary.sent++; summary.unrecorded++; }

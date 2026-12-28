@@ -20,7 +20,7 @@ export async function deliverReservationReview(db: Db, input: ReviewInput): Prom
   }
   const claimedAt = new Date().toISOString();
   const claim = await db.from("reservas").update({ review_email_claimed_at: claimedAt })
-    .eq("id", input.reservaId).eq("estado", "Finalizada").gt("personas", 0)
+    .eq("id", input.reservaId).in("estado", ["Finalizada", "Sentado"]).gt("personas", 0)
     .is("review_email_sent_at", null).is("review_email_claimed_at", null)
     .select("id").maybeSingle();
   if (claim.error) return { status: "failed" };
