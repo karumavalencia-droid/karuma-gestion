@@ -246,7 +246,11 @@ test("una reseña manda el texto aprobado y no duplica el envío concurrente", a
   const db = { from(table: string) {
     assert.equal(table, "reservas");
     return { update(data: Record<string, unknown>) {
-      const q = { eq: () => q, gt: () => q, is: () => q, select: () => q, async maybeSingle() {
+      const q = { eq: () => q, in: (campo: string, valores: string[]) => {
+        assert.equal(campo, "estado");
+        assert.deepEqual(valores, ["Finalizada", "Sentado"]);
+        return q;
+      }, gt: () => q, is: () => q, select: () => q, async maybeSingle() {
         if (data.review_email_claimed_at) {
           if (claimed) return { data: null, error: null };
           claimed = true;
@@ -284,4 +288,11 @@ test("la confirmación de las comidas del 24 y 31 de diciembre de 2026 indica 24
     assert.match(message!.html, /24,90 €/);
     assert.doesNotMatch(message!.text, /19,90 €/);
   }
+});
+
+test("el cron de reseñas incluye mesas que la sala no ha finalizado", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const source = await readFile(new URL("../app/api/cron/reservas-review-emails/route.ts", import.meta.url), "utf8");
+  assert.match(source, /pendientes\("Finalizada", "finished_at", 3\)/);
+  assert.match(source, /pendientes\("Sentado", "seated_at", 5\)/);
 });
