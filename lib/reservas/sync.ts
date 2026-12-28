@@ -57,6 +57,7 @@ function mapSbRow(r: SbRow): ReservaLocal {
     estado: mapEstadoSb(r.estado as EstadoReserva),
     creadoEn: r.created_at as string,
     origen,
+    attendanceReminderSent: r.attendance_reminder_sent === true,
     attendanceConfirmedAt: (r.attendance_confirmed_at as string | null) ?? null,
     confirmationEmailSentAt: (r.confirmation_email_sent_at as string | null) ?? null,
     reviewEmailSentAt: (r.review_email_sent_at as string | null) ?? null,

@@ -1,4 +1,5 @@
 "use client";
+import { attendanceLabel } from "@/lib/reservas/attendance-label";
 import { VoiceMove, type MoveHint, hintKey, readHints } from "@/components/reservas/VoiceMove";
 
 import { PosStrip } from "@/components/reservas/PosStrip";
@@ -70,7 +71,7 @@ const BLOCKED_STYLE = {
 };
 
 const ESTADO_CORTO: Record<string, string> = {
-  pendiente: "Pendiente", confirmada: "Confirmada", llegada: "En espera",
+  pendiente: "Pendiente", confirmada: "Reservada", llegada: "En espera",
   sentada: "En mesa", walkin: "Walk-In", finished: "Finalizada",
   "no-show": "No Show", cancelada: "Cancelada",
 };
@@ -1100,7 +1101,7 @@ ${tabletRules("")}
                   <span>{r.hora} · {getReservationGuests(r)} pax</span>
                   <span>{r.mesaIds.length ? mesaLabel(r.mesaIds) : "Sin mesa"}</span>
                 </span>
-                <span className="block break-words">{r.nombre} · {r.estado}</span>
+                <span className="block break-words">{r.nombre} · <span className={`rounded px-1 text-sm font-semibold ${attendanceLabel(r)?.color ?? (r.estado === "cancelada" ? "bg-red-100 text-red-800" : "")}`}>{attendanceLabel(r)?.label ?? ESTADO_CORTO[r.estado] ?? r.estado}</span></span>
                 {guestBadge(r)}
                 {guestBadge(r, "details")}
               </button>
@@ -1569,7 +1570,7 @@ ${tabletRules("")}
                           <span className="truncate text-gray-600">{a.nombre}</span>
                         </div>
                         <span className="shrink-0 text-xs text-gray-400">
-                          {isTableBlockReservation(a) ? "Bloqueo" : `${a.personas}p`} · {ESTADO_CORTO[a.estado] ?? a.estado}
+                          {isTableBlockReservation(a) ? "Bloqueo" : `${a.personas}p`} · {attendanceLabel(a)?.label ?? ESTADO_CORTO[a.estado] ?? a.estado}
                         </span>
                       </button>
                     );

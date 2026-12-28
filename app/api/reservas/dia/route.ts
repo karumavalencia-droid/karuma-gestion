@@ -19,5 +19,21 @@ export async function GET(req: NextRequest) {
     .select("*, clientes_reservas(nombre, telefono, email)")
     .eq("fecha", fecha);
   if (error) return reply({ error: "No se pudieron leer las reservas" }, 503);
-  return reply({ reservas: data ?? [] });
+  if (!data?.length) return reply({ reservas: [] });
+  const sent = new Set<string>();
+  // A reminder lookup failure must never hide the day's bookings.
+  for (let i = 0; i < data.length; i += 80) {
+    const { data: deliveries, error: deliveryError } = await sb
+      .from("reservas_asistencia_envios")
+      .select("reserva_id, slot_version, sent_at")
+      .in("reserva_id", data.slice(i, i + 80).map(r => r.id))
+      .not("sent_at", "is", null);
+    if (deliveryError) console.warn("No se pudieron leer los recordatorios", deliveryError.code);
+    for (const row of deliveries ?? []) {
+      if (row.sent_at) sent.add(row.reserva_id + ":" + row.slot_version);
+    }
+  }
+  return reply({ reservas: data.map(r => ({
+    ...r, attendance_reminder_sent: sent.has(r.id + ":" + r.attendance_slot_version),
+  })) });
 }

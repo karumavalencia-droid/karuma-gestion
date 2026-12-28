@@ -1,4 +1,5 @@
 "use client";
+import { attendanceLabel } from "@/lib/reservas/attendance-label";
 import { VoiceMove, type MoveHint, hintKey, readHints } from "@/components/reservas/VoiceMove";
 
 import { CancelledBookings, useGuestHistory } from "@/components/reservas/GuestHistory";
@@ -59,7 +60,7 @@ import { MesCalendar } from "./MesCalendar";
 
 const ESTADO_STYLE: Record<EstadoLocal, { bg: string; text: string; label: string }> = {
   pendiente:  { bg: "bg-yellow-100",  text: "text-yellow-700",  label: "Pendiente"  },
-  confirmada: { bg: "bg-emerald-100", text: "text-emerald-700", label: "Confirmada" },
+  confirmada: { bg: "bg-emerald-100", text: "text-emerald-700", label: "Reservada" },
   llegada:    { bg: "bg-pink-100",    text: "text-pink-800",    label: "En espera"  },
   sentada:    { bg: "bg-emerald-700", text: "text-white",       label: "En mesa"    },
   walkin:     { bg: "bg-emerald-700", text: "text-white",       label: "Walk-In"    },
@@ -1023,7 +1024,7 @@ export default function ReservasPage() {
         <div className="mb-4 flex flex-wrap gap-2 no-print">
           {([
             { val: "" as const,   label: "Todas"      },
-            { val: "confirmada",  label: "Confirmadas" },
+            { val: "confirmada",  label: "Reservadas" },
             { val: "pendiente",   label: "Pendientes"  },
             { val: "llegada",     label: "En espera"   },
             { val: "sentada",     label: "En mesa"     },
@@ -1090,10 +1091,7 @@ export default function ReservasPage() {
                         <span className="min-w-24 flex-1 truncate font-semibold text-gray-900">{isBlock ? "Bloqueo mesa" : r.nombre || "Sin nombre"}</span>
                         <span className="text-sm font-semibold">{isBlock ? duracionBloqueoLabel(r.duracionMin) : `${r.personas} pax`}</span>
                         <span className="text-sm font-bold text-karuma-600">{mesa}</span>
-                        <span className={`rounded-full px-2 py-1 text-xs font-bold ${st.bg} ${st.text}`}>{st.label}</span>
-                        {isAct && !isBlock && r.attendanceConfirmedAt && (
-                          <span className="rounded-full bg-emerald-100 px-2 py-1 text-xs font-bold text-emerald-800">Asistencia confirmada</span>
-                        )}
+                        <span className={`rounded-full px-2 py-1 text-xs font-bold ${attendanceLabel(r)?.color ?? `${st.bg} ${st.text}`}`}>{attendanceLabel(r)?.label ?? st.label}</span>
                         {vistaServicio === "dia" && <span className="text-xs text-gray-500">{r.servicio}</span>}
                         {guestBadge(r)}
                       </div>
