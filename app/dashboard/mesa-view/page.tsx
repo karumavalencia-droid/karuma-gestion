@@ -4,7 +4,7 @@ import { VoiceMove, type MoveHint, hintKey, readHints } from "@/components/reser
 
 import { PosStrip } from "@/components/reservas/PosStrip";
 import { CancelledBookings, useGuestHistory } from "@/components/reservas/GuestHistory";
-import { fetchStaffReservation } from "@/lib/reservas/client-mutations";
+import { fetchStaffReservation, postReservaMutation } from "@/lib/reservas/client-mutations";
 import { restaurantDate } from "@/lib/reservas/view-time";
 import Link from "next/link";
 import dynamicImport from "next/dynamic";
@@ -350,7 +350,10 @@ export default function MesaViewPage() {
   const guestBadge = useGuestHistory(fecha, reservas);
   const loadVersion = useRef(0);
   // ── Load ─────────────────────────────────────────────────────────────────────
+  // Mientras se guarda un cambio de mesa ya pintado, releer enseñaría la mesa vieja.
+  const savingTables = useRef(0);
   const reload = useCallback(() => {
+    if (savingTables.current) return;
     const version = ++loadVersion.current;
     syncAndLoadReservas(fecha).then((all) => {
       if (version !== loadVersion.current) return;
@@ -379,6 +382,10 @@ export default function MesaViewPage() {
     const all = loadReservas().filter((r) => r.fecha === fecha);
     setReservas(all);
   }, [fecha]);
+
+  // El guardado en segundo plano puede acabar con otro día ya en pantalla: usa siempre las funciones del día visible.
+  const live = useRef({ reload, refreshLocal });
+  live.current = { reload, refreshLocal };
 
   const mesas = useMemo(() => getMesasConEstado(fecha, servicio, horaPlano, [], reservas), [fecha, servicio, horaPlano, reservas]);
   useEffect(() => {
@@ -952,37 +959,40 @@ export default function MesaViewPage() {
     setMoveMesaIds([]);
     setMoveError("");
   }
+  /** Guarda en segundo plano un cambio de mesas ya pintado; si falla, devuelve cada reserva a su mesa. */
+  async function saveTables(before: ReservaLocal[], body: Record<string, unknown> | null): Promise<string | null> {
+    if (!body) return null;
+    loadVersion.current++;
+    savingTables.current++;
+    const result = await postReservaMutation("/api/reservas/actualizar", body, "No se pudo guardar el cambio.");
+    savingTables.current--;
+    if (!result.ok) {
+      const old = new Map(before.map((r) => [r.id, r.mesaIds]));
+      saveReservas(loadReservas().map((r) => old.has(r.id) ? { ...r, mesaIds: old.get(r.id)! } : r));
+      live.current.refreshLocal();
+    }
+    live.current.reload();
+    return result.ok ? null : result.error;
+  }
+  const tableNumbers = (ids: string[]) => ids.map((id) => Number(id.replace("T", "")));
+
   async function submitMove() {
     if (!moveReserva) return;
-    const snapshot = loadReservas();
-    const res = cambiarMesas(moveReserva.id, moveMesaIds);
+    const r = moveReserva, ids = moveMesaIds, memory = moveMemory;
+    const res = cambiarMesas(r.id, ids);
     if (!res.ok) { setMoveError(res.error); return; }
     refreshLocal();
-    if (moveReserva.origen) {
-      const response = await fetchStaffReservation("/api/reservas/actualizar", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "cambiar-mesa",
-          id: moveReserva.id,
-          mesaIds: moveMesaIds.map((id) => Number(id.replace("T", ""))),
-        }),
-      }).catch(() => null);
-      const data = await response?.json().catch(() => null) as { ok?: boolean; error?: string } | null | undefined;
-      if (!response?.ok || !data?.ok) {
-        saveReservas(snapshot); refreshLocal(); void reload();
-        setMoveError(data?.error ?? "No se pudo guardar el cambio.");
-        return;
-      }
-      void reload();
+    setMoveMemory(null); setMoveReserva(null); setSel(null);
+    showToast(`Cliente trasladado a ${mesaLabel(ids)}`);
+    const error = await saveTables([r], r.origen ? { action: "cambiar-mesa", id: r.id, mesaIds: tableNumbers(ids) } : null);
+    if (error) {
+      setToast(""); setMoveReserva(r); setMoveMesaIds(ids); setMoveMemory(memory); setMoveError(error);
+      return;
     }
-    if(moveMemory && moveMesaIds.length===1 && moveMesaIds[0]==="T"+moveMemory.to){
-      try { localStorage.setItem(hintKey,JSON.stringify([moveMemory,...readHints()].slice(0,8))); }
+    if (memory && ids.length === 1 && ids[0] === "T" + memory.to) {
+      try { localStorage.setItem(hintKey, JSON.stringify([memory, ...readHints()].slice(0, 8))); }
       catch { window.alert("换桌成功，但无法保存偏好 · Mesa cambiada sin guardar preferencia"); }
     }
-    setMoveMemory(null);
-    const destino = mesaLabel(moveMesaIds);
-    setMoveReserva(null); setSel(null); showToast(`Cliente trasladado a ${destino}`);
   }
 
   // ── Intercambiar mesa entre dos reservas ─────────────────────────────────────
@@ -990,42 +1000,19 @@ export default function MesaViewPage() {
     setSwapReserva(r);
     setSwapError("");
   }
-  async function submitSwap(objetivo: ReservaLocal) {
+  async function submitSwap(b: ReservaLocal) {
     if (!swapReserva) return;
-    const mesasA = swapReserva.mesaIds;
-    const mesasB = objetivo.mesaIds;
-    const res = intercambiarReservas(swapReserva.id, objetivo.id);
+    const a = swapReserva;
+    const res = intercambiarReservas(a.id, b.id);
     if (!res.ok) { setSwapError(res.error); return; }
-    // Sincroniza con Supabase ANTES de dar el cambio por bueno: si el servidor
-    // rechaza alguna de las dos (p. ej. la reserva cambió en otro dispositivo),
-    // se revierte el intercambio local para no quedar desincronizados.
-    for (const [r, nuevas] of [[swapReserva, mesasB], [objetivo, mesasA]] as const) {
-      if (!r.origen) continue;
-      let error = "";
-      try {
-        const response = await fetchStaffReservation("/api/reservas/actualizar", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            action: "cambiar-mesa",
-            id: r.id,
-            mesaIds: nuevas.map((id) => Number(id.replace("T", ""))),
-          }),
-        });
-        const json = await response.json() as { ok?: boolean; error?: string };
-        if (!response.ok || !json.ok) error = json.error ?? "No se pudo sincronizar el intercambio.";
-      } catch {
-        error = "No se pudo sincronizar el intercambio.";
-      }
-      if (error) {
-        intercambiarReservas(swapReserva.id, objetivo.id); // revierte el swap local
-        setSwapError(`${error} (${r.nombre})`);
-        reload();
-        return;
-      }
-    }
-    setSwapReserva(null); setSel(null); reload();
-    showToast(`Mesas intercambiadas: ${mesaLabel(mesasA)} ↔ ${mesaLabel(mesasB)}`);
+    refreshLocal();
+    setSwapReserva(null); setSel(null);
+    showToast(`Mesas intercambiadas: ${mesaLabel(a.mesaIds)} ↔ ${mesaLabel(b.mesaIds)}`);
+    const error = await saveTables([a, b],
+      a.origen && b.origen ? { action: "intercambiar", id: a.id, otraId: b.id }
+        : a.origen ? { action: "cambiar-mesa", id: a.id, mesaIds: tableNumbers(b.mesaIds) }
+        : b.origen ? { action: "cambiar-mesa", id: b.id, mesaIds: tableNumbers(a.mesaIds) } : null);
+    if (error) { setToast(""); setSwapReserva(a); setSwapError(error); }
   }
 
   function handleMesaClick(m: MesaConEstado) {
