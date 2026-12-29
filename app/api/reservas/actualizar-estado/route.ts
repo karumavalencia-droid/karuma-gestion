@@ -42,6 +42,9 @@ export async function POST(req: NextRequest) {
     .single();
 
   if (!actual) return NextResponse.json({ ok: false, error: "Reserva no encontrada" }, { status: 404 });
+  if (nuevoEstado === "Cancelada" && ["Sentado", "WalkIn", "Finalizada"].includes(actual.estado)) {
+    return NextResponse.json({ ok: false, error: "El grupo ya se ha sentado o ha terminado. Actualiza el plano." }, { status: 409 });
+  }
   if (nuevoEstado === "EnEspera" && (isTableBlockReservation(actual) || !["Confirmada", "EnEspera"].includes(actual.estado))) {
     return NextResponse.json({ ok: false, error: "Esta reserva no puede pasar a En espera" }, { status: 409 });
   }

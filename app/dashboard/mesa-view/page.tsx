@@ -333,7 +333,9 @@ export default function MesaViewPage() {
   const [swapError, setSwapError]     = useState("");
 
   // Cancel confirm
-  const [cancelReservaId, setCancelReservaId] = useState<string | null>(null);
+  const [cancelR, setCancelR] = useState<ReservaLocal | null>(null);
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState("");
 
   // Edit (personas + hora + mesa) inline en el modal de detalle
   const [directEdit, setDirectEdit] = useState<ReservaLocal | null>(null);
@@ -726,16 +728,41 @@ export default function MesaViewPage() {
   }
 
   // ── Cancelar ─────────────────────────────────────────────────────────────────
-  function handleCancelar(r: ReservaLocal) {
-    updateEstado(r.id, "cancelada");
-    refreshLocal();
-    if (r.origen) {
-      void fetchStaffReservation("/api/reservas/actualizar-estado", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: r.id, estado: "cancelada" }),
-      }).then(() => reload());
+  function closeCancel() {
+    if (cancelling) return;
+    setCancelR(null);
+    setCancelError("");
+  }
+
+  async function handleCancelar(r: ReservaLocal) {
+    if (cancelling) return;
+    setCancelling(true);
+    setCancelError("");
+    try {
+      if (r.origen) {
+        const response = await fetchStaffReservation("/api/reservas/actualizar-estado", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: r.id, estado: "cancelada" }),
+        });
+        const result = await response.json();
+        if (!response.ok || result?.ok !== true) {
+          setCancelError(result?.error || "No se pudo cancelar. Actualiza el plano.");
+          return;
+        }
+      }
+      updateEstado(r.id, "cancelada");
+      refreshLocal();
+      setCancelR(null);
+      setDirectEdit(null);
+      setEditing(false);
+      setSel(null);
+      showToast(isTableBlockReservation(r) ? "Mesa desbloqueada" : "Reserva cancelada");
+      if (r.origen) void reload();
+    } catch {
+      setCancelError("No se pudo confirmar la cancelación. Actualiza el plano.");
+    } finally {
+      setCancelling(false);
     }
-    setCancelReservaId(null); setSel(null); showToast(isTableBlockReservation(r) ? "Mesa desbloqueada" : "Reserva cancelada");
   }
 
   // ── Editar (personas + hora + mesa) ───────────────────────────────────────────
@@ -763,6 +790,12 @@ export default function MesaViewPage() {
               <>
                 <div className="mb-1 text-sm font-semibold text-gray-500">{focusR.nombre} · {focusR.hora} · {focusR.personas}p</div>
                 {saveButton}
+                {["pendiente", "confirmada", "llegada"].includes(focusR.estado) && !isTableBlockReservation(focusR) && (
+                  <button type="button" disabled={savingEdit} onClick={() => setCancelR(focusR)}
+                    className="w-full rounded-xl border border-red-300 bg-red-50 py-3 font-bold text-red-700 hover:bg-red-100">
+                    Cancelar reserva
+                  </button>
+                )}
                 {editError && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-600">{editError}</p>}
                 <fieldset disabled={savingEdit} className="min-w-0 space-y-2 text-sm font-semibold text-gray-600">
                   <label className="block">Nombre
@@ -1526,7 +1559,7 @@ ${tabletRules("")}
       {/* ── Detail modal ──────────────────────────────────────────────────────── */}
       {voiceOpen && !turnoOpen && fecha === hoy() && <VoiceFloat key={servicio} turno={servicio} onExit={() => setVoiceOpen(false)} onList={() => setTurnoOpen(true)} onChanged={reload} onPredict={predict} />}
       {turnoOpen && fecha === hoy() && <VoiceDrawer key={servicio} turno={servicio} onExit={() => { setTurnoOpen(false); reload(); }} />}
-      <Modal open={!!directEdit} onClose={() => {
+      <Modal open={!!directEdit && !cancelR} onClose={() => {
         if (!savingEdit) { setDirectEdit(null); setEditing(false); }
       }}>
         {directEdit && <div className="space-y-3">
@@ -1534,7 +1567,7 @@ ${tabletRules("")}
           {renderEdit(directEdit)}
         </div>}
       </Modal>
-      <Modal open={!!sel && !cancelReservaId} onClose={() => { setSel(null); setEditing(false); setEditError(""); }}>
+      <Modal open={!!sel && !cancelR} onClose={() => { setSel(null); setEditing(false); setEditError(""); }}>
         {sel && (() => {
           const agenda = sel.agenda ?? [];
           const focusR = agenda.find((a) => a.id === focusReservaId) ?? sel.reserva ?? agenda[0] ?? null;
@@ -1609,7 +1642,7 @@ ${tabletRules("")}
                   )}
                 </div>
                 {focusBlock ? (
-                  <button onClick={() => setCancelReservaId(focusR.id)}
+                  <button onClick={() => setCancelR(focusR)}
                     className="w-full rounded-xl bg-rose-700 py-3 font-bold text-white hover:bg-rose-600">
                     Desbloquear mesa
                   </button>
@@ -1652,7 +1685,7 @@ ${tabletRules("")}
                       className="w-full rounded-xl border border-gray-200 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50">
                       ✏️ Editar cliente y reserva
                     </button>
-                    <button onClick={() => setCancelReservaId(focusR.id)}
+                    <button onClick={() => setCancelR(focusR)}
                       className="w-full rounded-xl border border-red-200 bg-red-50 py-2.5 text-sm font-semibold text-red-600 hover:bg-red-100">
                       Cancelar reserva
                     </button>
@@ -1701,22 +1734,22 @@ ${tabletRules("")}
       </Modal>
 
       {/* ── Cancel confirm modal ─────────────────────────────────────────────── */}
-      <Modal open={!!cancelReservaId} onClose={() => setCancelReservaId(null)}>
+      <Modal open={!!cancelR} onClose={closeCancel}>
         {(() => {
-          const cancelR = (sel?.agenda ?? []).find((a) => a.id === cancelReservaId) ?? sel?.reserva ?? null;
           const cancelBlock = !!cancelR && isTableBlockReservation(cancelR);
-          return cancelReservaId && cancelR && (
+          return cancelR && (
           <div className="space-y-4">
             <h2 className="text-lg font-black text-gray-900">{cancelBlock ? "¿Desbloquear mesa?" : "¿Cancelar reserva?"}</h2>
             <p className="text-sm text-gray-600">
-              <span className="font-semibold">{cancelBlock ? "Bloqueo mesa" : cancelR.nombre}</span> · {cancelR.hora} · {cancelBlock ? duracionBloqueoLabel(cancelR.duracionMin) : `${cancelR.personas} pax`}
+              <span className="font-semibold">{cancelBlock ? "Bloqueo mesa" : cancelR.nombre}</span> · {cancelR.fecha} · {cancelR.hora} · {cancelBlock ? duracionBloqueoLabel(cancelR.duracionMin) : `${cancelR.personas} pax`}
             </p>
             <p className="text-sm text-gray-500">Esta acción no se puede deshacer.</p>
-            <button onClick={() => handleCancelar(cancelR)}
+            {cancelError && <p role="alert" className="text-sm text-red-700">{cancelError}</p>}
+            <button disabled={cancelling} onClick={() => handleCancelar(cancelR)}
               className={`w-full rounded-xl py-3 font-bold text-white ${cancelBlock ? "bg-rose-700 hover:bg-rose-600" : "bg-red-600 hover:bg-red-500"}`}>
-              {cancelBlock ? "Sí, desbloquear" : "Sí, cancelar"}
+              {cancelling ? "Procesando…" : cancelBlock ? "Sí, desbloquear" : "Sí, cancelar"}
             </button>
-            <button onClick={() => setCancelReservaId(null)}
+            <button disabled={cancelling} onClick={closeCancel}
               className="w-full rounded-xl border border-gray-200 py-2.5 text-sm text-gray-600 hover:bg-gray-50">
               Volver
             </button>

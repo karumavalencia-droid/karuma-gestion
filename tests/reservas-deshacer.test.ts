@@ -76,3 +76,10 @@ test("volver a sentar tras un error conserva la hora de entrada; una hora imposi
   await call({ id: "r1", estado: "sentada", mesaIds: [5], sentadaDesde: "2030-01-01T00:00:00Z" });
   assert.ok(Math.abs(Date.parse(String(rows[0].seated_at)) - Date.now()) < 60_000);
 });
+
+test("cancelar una reserva sin mesa no cambia otra ni cancela un grupo ya sentado", async () => {
+  rows = [row({ estado: "Confirmada", mesa_ids: [], finished_at: null, seated_at: null }), row({ id: "r2", estado: "Sentado", finished_at: null })];
+  assert.equal((await call({ id: "r1", estado: "cancelada" })).status, 200);
+  assert.equal((await call({ id: "r2", estado: "cancelada" })).status, 409);
+  assert.deepEqual(rows.map(r => r.estado), ["Cancelada", "Sentado"]);
+});
