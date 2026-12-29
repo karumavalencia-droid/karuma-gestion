@@ -22,6 +22,7 @@ import {
   getReservationService,
   isActiveReservation,
   isTableBlockReservation,
+  nombreDePila,
   tableCardFollowUps,
 } from "@/lib/reservas/helpers";
 import { syncAndLoadReservas, mapEstadoSb } from "@/lib/reservas/sync";
@@ -216,7 +217,7 @@ function tabletRules(p: string): string {
             min-width: 0;
             min-height: min-content;
             border-radius: 0.9rem;
-            padding: 0.65rem;
+            padding: 0.5rem 0.4rem;
           }
           ${p} .mesa-card-status {
             right: 0.4rem;
@@ -241,8 +242,9 @@ function tabletRules(p: string): string {
           }
           ${p} .mesa-card-next {
             margin-top: 0.3rem;
-            padding: 0.2rem 0.35rem;
-            font-size: 0.875rem;
+            padding: 0.15rem 0.25rem;
+            font-size: 0.8125rem;
+            letter-spacing: -0.02em;
             line-height: 1.1rem;
           }
           ${p} .mesa-status-full {
@@ -1436,10 +1438,10 @@ ${tabletRules("")}
                 <p className={`mesa-card-number text-2xl font-black ${occupied ? "text-white" : "text-gray-900"}`}>T{m.numero}</p>
                 {turns.length >= 3 ? (
                   <span className="block space-y-1">
-                    {turns.map((turn, index) => (
-                      <span key={turn.id} className={`mesa-card-next block rounded-lg px-1.5 py-1 text-sm font-bold tabular-nums [overflow-wrap:anywhere] ${isTableBlockReservation(turn) ? "bg-rose-50 text-rose-950" : "bg-white text-emerald-950"}`}>
-                        <span className="block">{index + 1}º · {turn.hora}</span>
-                        <span className="block">{isTableBlockReservation(turn) ? "Bloqueada" : <>{turn.nombre?.trim() || "Sin nombre"} · {turn.personas}p</>}</span>
+                    {turns.map((turn) => (
+                      <span key={turn.id} className={`mesa-card-next block rounded-lg px-1.5 py-0.5 text-sm font-bold tabular-nums [overflow-wrap:anywhere] ${isTableBlockReservation(turn) ? "bg-rose-50 text-rose-950" : "bg-white text-emerald-950"}`}>
+                        {/* Una sola línea: hora, nombre de pila y personas (nombre completo al tocar la mesa). */}
+                        {turn.hora} {isTableBlockReservation(turn) ? "Bloqueada" : <>{nombreDePila(turn.nombre)}{" "}<span className="whitespace-nowrap">{turn.personas}p</span></>}
                         {occupied && r?.id === turn.id && <span className="block text-xs">En mesa · {duracion(r.seatedAt, fecha, horaPlano)}</span>}
                       </span>
                     ))}
@@ -1456,7 +1458,7 @@ ${tabletRules("")}
                 </div>
                 {m.status === "occupied" && r && (
                   <div className="mesa-card-detail mt-2 space-y-1">
-                    <p className="mesa-card-detail-name truncate text-base font-bold text-white">{r.nombre}</p>
+                    <p className="mesa-card-detail-name truncate text-base font-bold text-white">{nombreDePila(r.nombre)}</p>
                     <div className="mesa-card-detail-meta flex items-center gap-1.5 text-sm font-semibold text-emerald-100">
                       <Users className="h-4 w-4" />{r.personas}
                       <Clock className="ml-1.5 h-4 w-4" />{r.estado === "walkin" ? `${r.hora} · ${duracion(r.seatedAt, fecha, horaPlano)}` : duracion(r.seatedAt, fecha, horaPlano)}
@@ -1471,7 +1473,7 @@ ${tabletRules("")}
                 )}
                 {m.status === "reserved" && r && !isTableBlockReservation(r) && (
                   <div className="mesa-card-detail mt-2 space-y-0.5">
-                    <p className="mesa-card-detail-name truncate text-base font-bold text-emerald-700">{r.nombre}</p>
+                    <p className="mesa-card-detail-name truncate text-base font-bold text-emerald-700">{nombreDePila(r.nombre)}</p>
                     <p className="mesa-card-detail-meta text-sm font-semibold text-emerald-600">{r.hora} {r.personas && `· ${r.personas}p`}</p>
                   </div>
                 )}
@@ -1479,7 +1481,7 @@ ${tabletRules("")}
                   proxima
                     ? <div className="mesa-card-detail mt-2 space-y-0.5">
                         <p className={`mesa-card-detail-name truncate text-base font-bold ${isTableBlockReservation(proxima) ? "text-rose-800" : "text-emerald-900"}`}>
-                          {isTableBlockReservation(proxima) ? "Bloqueo mesa" : proxima.nombre}
+                          {isTableBlockReservation(proxima) ? "Bloqueo mesa" : nombreDePila(proxima.nombre)}
                         </p>
                         <p className={`mesa-card-detail-meta truncate text-sm font-semibold ${isTableBlockReservation(proxima) ? "text-rose-700" : "text-emerald-700"}`} title={agenda.map((a) => `${a.hora} ${a.nombre}`).join(" · ")}>
                           {isTableBlockReservation(proxima) ? "Bloqueada · " : ""}{proxima.hora}{!isTableBlockReservation(proxima) && proxima.personas ? ` · ${proxima.personas}p` : ""}
@@ -1496,8 +1498,7 @@ ${tabletRules("")}
                 {nextGuest && (
                   <span className={`mesa-card-next mt-2 block w-full max-w-full rounded-lg px-1.5 py-0.5 text-sm font-bold tabular-nums ${occupied ? "bg-white text-emerald-950" : "bg-emerald-50 text-emerald-950 ring-1 ring-emerald-300"}`}
                     title={followUps.filter((a) => !isTableBlockReservation(a)).map((a) => `${a.nombre} · ${a.hora} · ${a.personas} pers.`).join(" / ")}>
-                    <span className="block whitespace-normal [overflow-wrap:anywhere]">{nextGuest.nombre?.trim() || "Sin nombre"}</span>
-                    <span className="block whitespace-nowrap">{nextGuest.hora} · <strong>{nextGuest.personas}p</strong></span>
+                    <span className="block [overflow-wrap:anywhere]">{nextGuest.hora} {nombreDePila(nextGuest.nombre)}{" "}<span className="whitespace-nowrap">{nextGuest.personas}p</span></span>
                   </span>
                 )}
                   </>

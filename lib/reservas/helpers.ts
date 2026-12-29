@@ -34,6 +34,13 @@ const INACTIVE_STATUSES = new Set([
   "finalizado",
 ]);
 
+/** Nombre de pila para las tarjetas del plano; conserva la palabra siguiente a un tratamiento (Sr., Dña.…). */
+export function nombreDePila(nombre: string | null | undefined): string {
+  const partes = String(nombre ?? "").trim().split(/\s+/);
+  const n = /^(sr|sra|srta|don|doña|dña|d|dr|dra|mr|mrs|ms|m[ªa])\.?$/i.test(partes[0]) ? 2 : 1;
+  return partes.slice(0, n).join(" ") || "Sin nombre";
+}
+
 /**
  * Additional active turns after the main booking on the floor-plan card.
  * The selected plan time can point into an earlier or later part of the service.
