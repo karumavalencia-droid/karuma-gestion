@@ -293,6 +293,19 @@ test("la confirmación de las comidas del 24 y 31 de diciembre de 2026 indica 24
 test("el cron de reseñas incluye mesas que la sala no ha finalizado", async () => {
   const { readFile } = await import("node:fs/promises");
   const source = await readFile(new URL("../app/api/cron/reservas-review-emails/route.ts", import.meta.url), "utf8");
-  assert.match(source, /pendientes\("Finalizada", "finished_at", 3\)/);
-  assert.match(source, /pendientes\("Sentado", "seated_at", 5\)/);
+  assert.match(source, /pendientes\("Finalizada", "finished_at", espera\.finalizada\)/);
+  assert.match(source, /pendientes\("Sentado", "seated_at", espera\.sentada\)/);
+});
+
+test("las reseñas de la noche salen a las 23 h y nunca de madrugada", async () => {
+  const { esperaResena } = await import("../lib/reservas/review-schedule");
+  const normal = { finalizada: 3, sentada: 5 };
+  const noche = { finalizada: 0, sentada: 1.5 };
+  assert.deepEqual(esperaResena(new Date("2026-12-29T21:59:00Z")), normal);
+  assert.deepEqual(esperaResena(new Date("2026-12-29T22:00:00Z")), noche);
+  assert.deepEqual(esperaResena(new Date("2026-12-29T22:59:00Z")), noche);
+  assert.equal(esperaResena(new Date("2026-12-29T23:00:00Z")), null);
+  assert.equal(esperaResena(new Date("2026-12-30T09:59:00Z")), null);
+  assert.deepEqual(esperaResena(new Date("2026-12-30T10:00:00Z")), normal);
+  assert.deepEqual(esperaResena(new Date("2027-07-01T21:00:00Z")), noche);
 });

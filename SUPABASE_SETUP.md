@@ -157,4 +157,4 @@ WHERE id = 1;
 
 These values are also hardcoded in `app/reservas/page.tsx` constants — future improvement is to fetch them from the DB.
 
-`google_review_link` is required by `/api/cron/reservas-review-emails`, which sends the post-visit review request to reservations that have an email and no `review_email_sent_at`: 3 h after `finished_at`, or 5 h after `seated_at` when staff left them as `Sentado`.
+`google_review_link` is required by `/api/cron/reservas-review-emails`, which sends the post-visit review request to reservations that have an email and no `review_email_sent_at`: 3 h after `finished_at`, or 5 h after `seated_at` when staff left them as `Sentado`. Between 23:00 and 24:00 (Madrid) pending ones go out early (finished, or seated 1.5 h ago); nothing is sent from 00:00 to 11:00.

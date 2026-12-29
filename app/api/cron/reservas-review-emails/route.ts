@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { isValidEmail } from "@/lib/email/send";
 import { deliverReservationReview, reviewProviderConfigured } from "@/lib/reservas/review-delivery";
+import { esperaResena } from "@/lib/reservas/review-schedule";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -30,8 +31,11 @@ export async function GET(request: Request) {
   if (configError || !reviewLink) return NextResponse.json({ success: false, configured: false }, { status: 503 });
 
   // La sala no siempre pulsa "Finalizar": una mesa que sigue en "Sentado"
-  // recibe la reseña 5 h después de sentarse (≈2 h de comida + 3 h de espera).
+  // la recibe igualmente, contando desde que se sentó. Con ?date= (reenvío
+  // manual) no se aplica el horario de envío.
   const now = Date.now();
+  const espera = esperaResena(new Date(now)) ?? (targetDate ? { finalizada: 3, sentada: 5 } : null);
+  if (!espera) return NextResponse.json({ success: true, quietHours: true, sent: 0 });
   const pendientes = (estado: "Finalizada" | "Sentado", campo: "finished_at" | "seated_at", horas: number) => {
     const query = sb.from("reservas")
       .select("id, nombre_reserva, clientes_reservas!inner(nombre, email)")
@@ -44,8 +48,8 @@ export async function GET(request: Request) {
       .order(campo).limit(250);
   };
   const [finalizadas, sentadas] = await Promise.all([
-    pendientes("Finalizada", "finished_at", 3),
-    pendientes("Sentado", "seated_at", 5),
+    pendientes("Finalizada", "finished_at", espera.finalizada),
+    pendientes("Sentado", "seated_at", espera.sentada),
   ]);
   if (finalizadas.error || sentadas.error) {
     return NextResponse.json({ success: false, error: "No se pudieron leer reservas" }, { status: 500 });
@@ -58,7 +62,7 @@ export async function GET(request: Request) {
     return isValidEmail(to) ? [{ to, nombre: r.nombre_reserva?.trim() || cliente?.nombre || "",
       reservaId: r.id, reviewLink }] : [];
   });
-  const summary = { success: true, date: targetDate, delayMinutes: 180, candidates: rows.length, sent: 0, failed: 0, unrecorded: 0 };
+  const summary = { success: true, date: targetDate, delayMinutes: espera.finalizada * 60, candidates: rows.length, sent: 0, failed: 0, unrecorded: 0 };
   if (dryRun) return NextResponse.json({ ...summary, dryRun: true });
   for (let i = 0; i < rows.length; i += 5) {
     // Resend limita las peticiones por segundo y un envío fallido no se repite.
