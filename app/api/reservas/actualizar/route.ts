@@ -9,8 +9,10 @@ import { isReservationStaffRequest } from "@/lib/reservas/security";
 import { actorPersonal, estadoLegible, registrarEvento } from "@/lib/reservas/historial";
 
 type ActualizarReservaBody = {
-  action: "seat" | "liberar" | "estado" | "cambiar-mesa" | "editar" | "renombrar";
+  action: "seat" | "liberar" | "estado" | "cambiar-mesa" | "intercambiar" | "editar" | "renombrar";
   id: string;
+  /** Solo en "intercambiar": la otra reserva. */
+  otraId?: string;
   estado?: EstadoReserva;
   mesaIds?: number[];
   reactivar?: boolean;
@@ -33,6 +35,56 @@ function duracionPorPersonas(personas: number, config: ReservasConfig): number {
   return Math.min(MAX_RESERVATION_HOLD_MIN, personas <= 2 ? config.duracion_1_2_min : (personas <= 4 ? config.duracion_3_4_min : config.duracion_5_6_min));
 }
 
+/** Dos reservas se cambian las mesas en una sola petición: o cambian las dos, o ninguna. */
+async function intercambiar(req: NextRequest, supabase: NonNullable<ReturnType<typeof getSupabaseAdmin>>, id: string, otraId?: string) {
+  const fail = (error: string, status: number) => NextResponse.json({ error }, { status });
+  if (!otraId || otraId === id) return fail("Faltan las dos reservas del intercambio", 400);
+  const { data: pair, error: pairError } = await supabase.from("reservas").select("*").in("id", [id, otraId]);
+  if (pairError) return fail("No se pudieron cargar las reservas", 500);
+  const a = pair?.find((r) => r.id === id), b = pair?.find((r) => r.id === otraId);
+  if (!a || !b) return fail("Reserva no encontrada", 404);
+  if ([a, b].some((r) => isTableBlockReservation(r as Reserva) || !canMoveReservation((r as Reserva).estado))) return fail("Una de las reservas no permite cambiar de mesa", 409);
+  if (a.fecha !== b.fecha || a.servicio !== b.servicio) return fail("Las reservas no son del mismo servicio", 409);
+  const idsA = staffTableIds(a.mesa_ids), idsB = staffTableIds(b.mesa_ids);
+  if (!idsA || !idsB || idsA.some((x) => idsB.includes(x))) return fail("Las mesas han cambiado. Actualiza el plano.", 409);
+
+  const [tables, bookings] = await Promise.all([
+    supabase.from("mesas").select("id").eq("activa", true).in("id", [...idsA, ...idsB]),
+    supabase.from("reservas").select("*").eq("fecha", a.fecha).eq("servicio", a.servicio),
+  ]);
+  if (tables.error || bookings.error) return fail("No se pudieron validar las mesas", 500);
+  if (tables.data?.length !== idsA.length + idsB.length) return fail("Una de las mesas seleccionadas no está activa", 400);
+
+  const others = ((bookings.data ?? []) as Reserva[]).filter((r) => r.id !== a.id && r.id !== b.id);
+  const moves = [{ row: a, from: idsA, to: idsB }, { row: b, from: idsB, to: idsA }];
+  const saved = await Promise.all(moves.map(({ row, to }) => supabase.from("reservas")
+    .update({ mesa_ids: to }).eq("id", row.id).eq("updated_at", row.updated_at).select("id, updated_at").maybeSingle()));
+  if (saved.some((x) => x.error || !x.data)) {
+    // Una no entró: la que sí entró vuelve a su mesa.
+    const undone = await Promise.all(moves.map(async ({ row, from }, i) => {
+      const done = saved[i].data;
+      if (!done) return true;
+      const back = await supabase.from("reservas").update({ mesa_ids: from }).eq("id", row.id).eq("updated_at", done.updated_at).select("id").maybeSingle();
+      return !back.error && Boolean(back.data);
+    }));
+    return undone.every(Boolean)
+      ? fail("Una reserva cambió en otro dispositivo. No se ha intercambiado nada; inténtalo otra vez.", 409)
+      : fail("El intercambio quedó a medias. Revisa las mesas de las dos reservas.", 500);
+  }
+
+  const actor = await actorPersonal(req);
+  await Promise.all(moves.map(({ row, to }) => registrarEvento(supabase, {
+    reservaId: row.id,
+    accion: "mesa",
+    detalle: [
+      ...(staffTableConflicts(others, row.fecha, row.servicio as Reserva["servicio"], row.hora_inicio, row.duracion_min, to, row.id, ["Sentado", "WalkIn"].includes(row.estado)) ? ["solapamiento por edición manual"] : []),
+      `mesa ${to.join("+")}`,
+    ].join(" · "),
+    actor,
+  })));
+  return NextResponse.json({ ok: true });
+}
+
 export async function POST(req: NextRequest) {
   if (!(await isReservationStaffRequest(req))) {
     return NextResponse.json({ error: "No autorizado" }, { status: 401 });
@@ -49,6 +101,8 @@ export async function POST(req: NextRequest) {
   if (!supabase) {
     return NextResponse.json({ error: "Supabase no configurado" }, { status: 503 });
   }
+
+  if (action === "intercambiar") return intercambiar(req, supabase, id, body.otraId);
 
   let update: ReservaUpdate;
   let previousUpdatedAt: string | null = null;
