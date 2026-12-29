@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
-import { compareReservationListOrder, tableCardFollowUps } from "../lib/reservas/helpers";
+import { compareReservationListOrder, nombreDePila, tableCardFollowUps } from "../lib/reservas/helpers";
 import {
   getMesasConEstado,
   loadMesas,
@@ -261,4 +261,12 @@ test("floor-plan cards show the next turn time and party size without repeating 
     [["15:15", 2], ["16:00", 4]]);
   assert.deepEqual(tableCardFollowUps(agenda, future, "14:00"), [later]);
   assert.deepEqual(tableCardFollowUps(agenda, later, "16:00"), []);
+});
+
+test("las tarjetas del plano muestran solo el nombre de pila", () => {
+  assert.equal(nombreDePila("  Pablo Esteban Barco "), "Pablo");
+  assert.equal(nombreDePila("Walk-In"), "Walk-In");
+  assert.equal(nombreDePila("Sr. López Gil"), "Sr. López");
+  assert.equal(nombreDePila(""), "Sin nombre");
+  assert.equal(nombreDePila(null), "Sin nombre");
 });
