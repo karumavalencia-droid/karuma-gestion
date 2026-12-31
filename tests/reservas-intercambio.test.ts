@@ -89,3 +89,9 @@ test("asistencia: rechaza canceladas y peticiones sin respuesta", async () => {
   assert.equal((await call({ action: "asistencia", id: "a", confirmada: true })).status, 409);
   assert.equal(events.length, 0);
 });
+test("cambiar mesa: el servidor deja mover a una mesa con gente y no toca a los sentados", async () => {
+  rows[1].estado = "Sentado";
+  assert.equal((await call({ action: "cambiar-mesa", id: "a", mesaIds: [6] })).status, 200);
+  assert.deepEqual(tables(), ["6", "6+7"]);
+  assert.deepEqual(events.map((e) => e.detalle), ["solapamiento por edición manual · mesa 6"]);
+});

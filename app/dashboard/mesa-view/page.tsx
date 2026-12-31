@@ -338,7 +338,7 @@ export default function MesaViewPage() {
   // Mover con pulsación larga
   const press = useRef<{ timer?: ReturnType<typeof setTimeout>; fired: boolean; x: number; y: number }>({ fired: false, x: 0, y: 0 });
   const [drag, setDrag] = useState<ReservaLocal | null>(null);
-  const [clash, setClash] = useState<{ r: ReservaLocal; mesaId: string; choques: ReservaLocal[] } | null>(null);
+  const [clash, setClash] = useState<{ r: ReservaLocal; mesaId: string; choques: ReservaLocal[]; ids: string[]; canUndo: boolean } | null>(null);
   const [undoMove, setUndoMove] = useState<{ r: ReservaLocal; volver: string[]; antes: string[] } | null>(null);
   useEffect(() => { setDrag(null); setClash(null); setUndoMove(null); }, [fecha, servicio]);
   useEffect(() => {
@@ -1094,7 +1094,7 @@ export default function MesaViewPage() {
     if (!r || !canMoveLocalReservation(r)) { showToast("Esta reserva ya no se puede mover"); return; }
     if (r.mesaIds.includes(mesa.id)) return;
     const choques = choquesAlMover(r.id, mesa.id);
-    if (choques.length) { setClash({ r, mesaId: mesa.id, choques }); return; }
+    if (choques.length) { setClash({ r, mesaId: mesa.id, choques, ids: [mesa.id], canUndo: true }); return; }
     const capacidad = MESAS_SEED.find((m) => m.id === mesa.id)?.capacidad ?? 0;
     if (capacidad < r.personas) { openMove(r); setMoveMesaIds([mesa.id]); return; }
     void quickMove(r, [mesa.id], true);
@@ -1120,7 +1120,7 @@ export default function MesaViewPage() {
     setUndoMove(null);
     for (const mesaId of volver) {
       const nuevos = choquesAlMover(r.id, mesaId).filter((x) => !antes.includes(x.id));
-      if (nuevos.length) { setClash({ r, mesaId, choques: nuevos }); return; }
+      if (nuevos.length) { setClash({ r, mesaId, choques: nuevos, ids: volver, canUndo: false }); return; }
     }
     void quickMove(r, volver, false);
   }
@@ -1679,7 +1679,7 @@ ${tabletRules("")}
       )}
       <Modal open={!!clash} onClose={() => setClash(null)}>
         {clash && (() => {
-          const { r, mesaId, choques } = clash;
+          const { r, mesaId, choques, ids, canUndo } = clash;
           const otra = choques.length === 1 && esReservaIntercambiable(r) && esReservaIntercambiable(choques[0]) &&
             !choques[0].mesaIds.some((id) => r.mesaIds.includes(id)) &&
             cabeSinChocar(r, choques[0].mesaIds, choques[0].id) && cabeSinChocar(choques[0], r.mesaIds, r.id) ? choques[0] : null;
@@ -1690,6 +1690,10 @@ ${tabletRules("")}
               {choques.map((c) => <p key={c.id} className="rounded-xl bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">
                 {isTableBlockReservation(c) ? "Bloqueo mesa" : `${c.nombre} · ${c.personas}p`} · {c.hora} · {mesaLabel(c.mesaIds)}
               </p>)}
+              {/* La decisión del personal manda: se puede mover aunque la mesa esté ocupada o reservada. */}
+              <button type="button" onClick={() => { setClash(null); void quickMove(r, ids, canUndo); }} className="w-full rounded-xl bg-karuma-600 px-3 py-3 font-bold text-white">
+                Mover a {mesaLabel(ids)} igualmente
+              </button>
               {otra && <button type="button" onClick={() => { setClash(null); void submitSwap(otra, r); }} className="w-full rounded-xl bg-emerald-700 px-3 py-3 font-bold text-white">
                 Intercambiar: {nombreDePila(r.nombre)} a {mesaLabel(otra.mesaIds)}, {nombreDePila(otra.nombre)} a {mesaLabel(r.mesaIds)}
               </button>}
