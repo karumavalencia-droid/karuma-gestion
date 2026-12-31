@@ -1127,15 +1127,8 @@ export default function MesaViewPage() {
   const wiPlazas = wiMesaIds.reduce((t, id) => t + (mesasList.find((m) => m.id === id)?.capacidad ?? 0), 0);
   const wiShowPicker = wiGeneral || wiPersonas > wiPlazas || wiMesaIds.length > 1;
 
-  const currentTime = fecha === hoy()
-    ? new Intl.DateTimeFormat("es-ES", {
-        timeZone: "Europe/Madrid", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
-      }).format(new Date())
-    : "";
-  const arrivalGroup = (r: ReservaLocal) => {
-    if (r.estado === "sentada" || r.estado === "walkin") return 2;
-    return r.hora.slice(0, 5) < currentTime ? 1 : 0;
-  };
+  // Primero quien aún no se ha sentado, por hora (los que llegan tarde quedan arriba); los sentados, al final.
+  const arrivalGroup = (r: ReservaLocal) => (r.estado === "sentada" || r.estado === "walkin" ? 1 : 0);
   const lista = reservas.filter(r => r.fecha === fecha && getReservationService(r) === servicio &&
     isActiveReservation(r.estado) && !isTableBlockReservation(r))
     .sort((a, b) => arrivalGroup(a) - arrivalGroup(b) || a.hora.localeCompare(b.hora));
