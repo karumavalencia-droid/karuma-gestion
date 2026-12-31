@@ -9,7 +9,7 @@ import { restaurantDate } from "@/lib/reservas/view-time";
 import Link from "next/link";
 import dynamicImport from "next/dynamic";
 import { Mic as VoiceIcon } from "lucide-react";
-import { useMemo, useState, useEffect, useCallback, useRef, type MouseEvent } from "react";
+import { useMemo, useState, useEffect, useCallback, useRef, type MouseEvent, type PointerEvent } from "react";
 import { usePathname } from "next/navigation";
 import { X, Users, Clock, Plus, ArrowRightLeft, Lock } from "lucide-react";
 import { ReservasNav } from "@/components/reservas/ReservasNav";
@@ -34,6 +34,7 @@ import {
   desSentarReserva,
   liberarMesa,
   cambiarMesas,
+  choquesAlMover,
   updateEstado,
   editReserva,
   mesaLabel,
@@ -333,6 +334,19 @@ export default function MesaViewPage() {
   // Intercambiar mesa entre dos reservas
   const [swapReserva, setSwapReserva] = useState<ReservaLocal | null>(null);
   const [swapError, setSwapError]     = useState("");
+
+  // Mover con pulsación larga
+  const press = useRef<{ timer?: ReturnType<typeof setTimeout>; fired: boolean; x: number; y: number }>({ fired: false, x: 0, y: 0 });
+  const [drag, setDrag] = useState<ReservaLocal | null>(null);
+  const [clash, setClash] = useState<{ r: ReservaLocal; mesaId: string; choques: ReservaLocal[] } | null>(null);
+  const [undoMove, setUndoMove] = useState<{ r: ReservaLocal; volver: string[]; antes: string[] } | null>(null);
+  useEffect(() => { setDrag(null); setClash(null); setUndoMove(null); }, [fecha, servicio]);
+  useEffect(() => {
+    if (!undoMove) return;
+    const id = setTimeout(() => setUndoMove(null), 10_000);
+    return () => clearTimeout(id);
+  }, [undoMove]);
+  useEffect(() => { const p = press.current; return () => clearTimeout(p.timer); }, []);
 
   // Cancel confirm
   const [cancelR, setCancelR] = useState<ReservaLocal | null>(null);
@@ -1002,11 +1016,10 @@ export default function MesaViewPage() {
     setSwapReserva(r);
     setSwapError("");
   }
-  async function submitSwap(b: ReservaLocal) {
-    if (!swapReserva) return;
-    const a = swapReserva;
+  async function submitSwap(b: ReservaLocal, a = swapReserva) {
+    if (!a) return;
     const res = intercambiarReservas(a.id, b.id);
-    if (!res.ok) { setSwapError(res.error); return; }
+    if (!res.ok) { setSwapReserva(a); setSwapError(res.error); return; }
     refreshLocal();
     setSwapReserva(null); setSel(null);
     showToast(`Mesas intercambiadas: ${mesaLabel(a.mesaIds)} ↔ ${mesaLabel(b.mesaIds)}`);
@@ -1015,6 +1028,78 @@ export default function MesaViewPage() {
         : a.origen ? { action: "cambiar-mesa", id: a.id, mesaIds: tableNumbers(b.mesaIds) }
         : b.origen ? { action: "cambiar-mesa", id: b.id, mesaIds: tableNumbers(a.mesaIds) } : null);
     if (error) { setToast(""); setSwapReserva(a); setSwapError(error); }
+  }
+
+  // ── Mover con pulsación larga: mantener pulsada una mesa y tocar la nueva ────
+  function soltarPulsacion() {
+    clearTimeout(press.current.timer);
+  }
+  function handlePressStart(e: PointerEvent) {
+    soltarPulsacion();
+    press.current.fired = false;
+    if (drag || !e.isPrimary || e.button !== 0) return;
+    const id = (e.target as Element).closest<HTMLElement>("[data-turno]")?.dataset.turno;
+    if (!(e.target as Element).closest(".mesa-card")) return;
+    press.current.x = e.clientX;
+    press.current.y = e.clientY;
+    press.current.timer = setTimeout(() => {
+      press.current.fired = true;
+      const r = loadReservas().find((x) => x.id === id);
+      if (!r || !canMoveLocalReservation(r)) { showToast("Esta mesa no tiene una reserva que mover"); return; }
+      navigator.vibrate?.(40);
+      setUndoMove(null);
+      setDrag(r);
+    }, 500);
+  }
+  function handlePressMove(e: PointerEvent) {
+    if (Math.hypot(e.clientX - press.current.x, e.clientY - press.current.y) > 10) soltarPulsacion();
+  }
+  /** Antes que los clics de las tarjetas: anula el de la pulsación larga y, en modo mover, elige la mesa. */
+  function handleGridClick(e: MouseEvent) {
+    soltarPulsacion();
+    const fired = press.current.fired;
+    press.current.fired = false;
+    if (!fired && !drag) return;
+    e.stopPropagation();
+    if (fired || !drag) return;
+    const mesa = mesas.find((m) => m.id === (e.target as Element).closest<HTMLElement>(".mesa-card")?.dataset.mesa);
+    if (mesa) pickTarget(drag.id, mesa);
+  }
+  function pickTarget(id: string, mesa: MesaConEstado) {
+    const r = loadReservas().find((x) => x.id === id);
+    setDrag(null);
+    if (!r || !canMoveLocalReservation(r)) { showToast("Esta reserva ya no se puede mover"); return; }
+    if (r.mesaIds.includes(mesa.id)) return;
+    const choques = choquesAlMover(r.id, mesa.id);
+    if (choques.length) { setClash({ r, mesaId: mesa.id, choques }); return; }
+    const capacidad = MESAS_SEED.find((m) => m.id === mesa.id)?.capacidad ?? 0;
+    if (capacidad < r.personas) { openMove(r); setMoveMesaIds([mesa.id]); return; }
+    void quickMove(r, [mesa.id], true);
+  }
+  /** ¿Cabe el grupo en esas mesas sin pisar a nadie más que a la reserva con la que se intercambia? */
+  function cabeSinChocar(r: ReservaLocal, ids: string[], salvo: string) {
+    const plazas = MESAS_SEED.reduce((n, m) => n + (ids.includes(m.id) ? m.capacidad : 0), 0);
+    return plazas >= r.personas && ids.every((id) => choquesAlMover(r.id, id).every((x) => x.id === salvo));
+  }
+  async function quickMove(r: ReservaLocal, ids: string[], canUndo: boolean) {
+    setUndoMove(null);
+    // Quien ya compartía hora en la mesa de origen antes de mover no impide deshacer.
+    const antes = r.mesaIds.flatMap((id) => choquesAlMover(r.id, id).map((x) => x.id));
+    const res = cambiarMesas(r.id, ids);
+    if (!res.ok) { showToast(res.error); return; }
+    refreshLocal();
+    showToast(`${nombreDePila(r.nombre)}: ${mesaLabel(r.mesaIds)} → ${mesaLabel(ids)}`);
+    const error = await saveTables([r], r.origen ? { action: "cambiar-mesa", id: r.id, mesaIds: tableNumbers(ids) } : null);
+    if (error) { setToast(""); openMove(r); setMoveMesaIds(ids); setMoveError(error); return; }
+    if (canUndo) setUndoMove({ r: { ...r, mesaIds: ids }, volver: r.mesaIds, antes });
+  }
+  function deshacerMover({ r, volver, antes }: NonNullable<typeof undoMove>) {
+    setUndoMove(null);
+    for (const mesaId of volver) {
+      const nuevos = choquesAlMover(r.id, mesaId).filter((x) => !antes.includes(x.id));
+      if (nuevos.length) { setClash({ r, mesaId, choques: nuevos }); return; }
+    }
+    void quickMove(r, volver, false);
   }
 
   function handleMesaClick(m: MesaConEstado) {
@@ -1432,7 +1517,9 @@ ${tabletRules("")}
 
         {fecha === hoy() && <PosStrip service={servicio} />}
         {/* Plano: cuadrícula de mesas */}
-        <div ref={gridRef} className="mesa-grid grid scroll-mt-20 grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6">
+        <div ref={gridRef} onPointerDown={handlePressStart} onPointerMove={handlePressMove} onPointerUp={soltarPulsacion}
+          onPointerCancel={soltarPulsacion} onPointerLeave={soltarPulsacion} onClickCapture={handleGridClick} onContextMenu={(e) => e.preventDefault()}
+          className="mesa-grid grid select-none [-webkit-touch-callout:none] scroll-mt-20 grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6">
           {mesas.map((m) => {
             const r = m.reserva;
             const agenda = m.agenda ?? [];
@@ -1452,8 +1539,8 @@ ${tabletRules("")}
             const nextBlock = followUps.find(isTableBlockReservation);
             const showBlock = nextBlock && (!nextGuest || nextBlock.hora <= nextGuest.hora);
             return (
-              <button key={m.id} onClick={() => handleMesaClick(m)}
-                className={`mesa-card relative rounded-2xl border-2 p-3.5 text-left transition-all hover:shadow-md active:scale-95 ${st.bg} ${st.border}`}>
+              <button key={m.id} data-mesa={m.id} data-turno={(shownReserva ?? agenda[0])?.id} onClick={() => handleMesaClick(m)}
+                className={`mesa-card ${drag?.mesaIds.includes(m.id) ? "ring-4 ring-karuma-600" : ""} relative rounded-2xl border-2 p-3.5 text-left transition-all hover:shadow-md active:scale-95 ${st.bg} ${st.border}`}>
                 {(visualStatus !== "reserved" || isBlocked) && <span className={`mesa-card-status block w-fit ml-auto mb-1 rounded-full px-2 py-0.5 text-xs font-bold ${st.badge}`}>
                   <span className="mesa-status-full">
                     {proxima ? `${isBlocked ? "Bloq" : "Próx"} ${proxima.hora}` : st.label}
@@ -1466,7 +1553,7 @@ ${tabletRules("")}
                 {turns.length >= 3 ? (
                   <span className="block space-y-1">
                     {turns.map((turn) => (
-                      <span key={turn.id} onClick={(e) => handleTurnoClick(e, m, turn.id)} className={`mesa-card-next block rounded-lg px-1.5 py-0.5 text-sm font-bold tabular-nums [overflow-wrap:anywhere] ${isTableBlockReservation(turn) ? "bg-rose-50 text-rose-950" : "bg-white text-emerald-950"}`}>
+                      <span key={turn.id} data-turno={turn.id} onClick={(e) => handleTurnoClick(e, m, turn.id)} className={`mesa-card-next block rounded-lg px-1.5 py-0.5 text-sm font-bold tabular-nums [overflow-wrap:anywhere] ${isTableBlockReservation(turn) ? "bg-rose-50 text-rose-950" : "bg-white text-emerald-950"}`}>
                         {/* Una sola línea: hora, nombre de pila y personas (nombre completo al tocar la mesa). */}
                         {turn.hora} {isTableBlockReservation(turn) ? "Bloqueada" : <>{nombreDePila(turn.nombre)}{" "}<span className="whitespace-nowrap">{turn.personas}p</span></>}
                         {occupied && r?.id === turn.id && <span className="block text-xs">En mesa · {duracion(r.seatedAt, fecha, horaPlano)}</span>}
@@ -1523,7 +1610,7 @@ ${tabletRules("")}
                 )}
                 {/* Turno siguiente: siempre debajo del actual o primero. */}
                 {nextGuest && (
-                  <span onClick={(e) => handleTurnoClick(e, m, nextGuest.id)}
+                  <span data-turno={nextGuest.id} onClick={(e) => handleTurnoClick(e, m, nextGuest.id)}
                     className={`mesa-card-next relative mt-2 block w-full max-w-full rounded-lg after:absolute after:-inset-1.5 after:content-[''] px-1.5 py-0.5 text-sm font-bold tabular-nums ${occupied ? "bg-white text-emerald-950" : "bg-emerald-50 text-emerald-950 ring-1 ring-emerald-300"}`}
                     title={followUps.filter((a) => !isTableBlockReservation(a)).map((a) => `${a.nombre} · ${a.hora} · ${a.personas} pers.`).join(" / ")}>
                     <span className="block [overflow-wrap:anywhere]">{nextGuest.hora} {nombreDePila(nextGuest.nombre)}{" "}<span className="whitespace-nowrap">{nextGuest.personas}p</span></span>
@@ -1551,6 +1638,44 @@ ${tabletRules("")}
           {toast}
         </div>
       )}
+
+      {/* ── Mover con pulsación larga ─────────────────────────────────────────── */}
+      {(drag || undoMove) && (
+        <div role="status" className="fixed inset-x-3 bottom-20 z-40 mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl bg-gray-900 px-4 py-3 text-white shadow-2xl">
+          {drag ? <>
+            <span className="min-w-0 text-sm">
+              <b className="block">{nombreDePila(drag.nombre)} · {drag.hora} · {drag.personas}p · {mesaLabel(drag.mesaIds)}</b>
+              Toca la mesa nueva
+            </span>
+            <button type="button" onClick={() => setDrag(null)} className="min-h-11 shrink-0 rounded-xl border border-white/40 px-4 text-sm font-bold">Cancelar</button>
+          </> : undoMove && <>
+            <b className="min-w-0 text-sm">{nombreDePila(undoMove.r.nombre)} está en {mesaLabel(undoMove.r.mesaIds)}</b>
+            <button type="button" onClick={() => deshacerMover(undoMove)} className="min-h-11 shrink-0 rounded-xl border border-white/40 px-4 text-sm font-bold">↩ Deshacer</button>
+          </>}
+        </div>
+      )}
+      <Modal open={!!clash} onClose={() => setClash(null)}>
+        {clash && (() => {
+          const { r, mesaId, choques } = clash;
+          const otra = choques.length === 1 && esReservaIntercambiable(r) && esReservaIntercambiable(choques[0]) &&
+            !choques[0].mesaIds.some((id) => r.mesaIds.includes(id)) &&
+            cabeSinChocar(r, choques[0].mesaIds, choques[0].id) && cabeSinChocar(choques[0], r.mesaIds, r.id) ? choques[0] : null;
+          return (
+            <div className="space-y-3">
+              <h2 className="text-lg font-black text-gray-900">{mesaLabel([mesaId])} no está libre a esa hora</h2>
+              <p className="text-sm text-gray-600">Mover: {r.nombre} · {r.hora} · {r.personas}p · {mesaLabel(r.mesaIds)}</p>
+              {choques.map((c) => <p key={c.id} className="rounded-xl bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">
+                {isTableBlockReservation(c) ? "Bloqueo mesa" : `${c.nombre} · ${c.personas}p`} · {c.hora} · {mesaLabel(c.mesaIds)}
+              </p>)}
+              {otra && <button type="button" onClick={() => { setClash(null); void submitSwap(otra, r); }} className="w-full rounded-xl bg-emerald-700 px-3 py-3 font-bold text-white">
+                Intercambiar: {nombreDePila(r.nombre)} a {mesaLabel(otra.mesaIds)}, {nombreDePila(otra.nombre)} a {mesaLabel(r.mesaIds)}
+              </button>}
+              <button type="button" onClick={() => { setClash(null); openMove(r); }} className="w-full rounded-xl border border-gray-200 py-3 text-sm font-semibold text-gray-700">Elegir otras mesas</button>
+              <button type="button" onClick={() => setClash(null)} className="w-full py-2 text-sm font-semibold text-gray-500">Volver</button>
+            </div>
+          );
+        })()}
+      </Modal>
 
       {/* ── Detail modal ──────────────────────────────────────────────────────── */}
       {voiceOpen && !turnoOpen && fecha === hoy() && <VoiceFloat key={servicio} turno={servicio} onExit={() => setVoiceOpen(false)} onList={() => setTurnoOpen(true)} onChanged={reload} onPredict={predict} />}
