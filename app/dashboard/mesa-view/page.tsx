@@ -1,5 +1,5 @@
 "use client";
-import { attendanceLabel } from "@/lib/reservas/attendance-label";
+import { asistenciaTic, attendanceLabel } from "@/lib/reservas/attendance-label";
 import { VoiceMove, type MoveHint, hintKey, readHints } from "@/components/reservas/VoiceMove";
 
 import { PosStrip } from "@/components/reservas/PosStrip";
@@ -351,6 +351,7 @@ export default function MesaViewPage() {
   // Cancel confirm
   const [cancelR, setCancelR] = useState<ReservaLocal | null>(null);
   const [cancelling, setCancelling] = useState(false);
+  const [savingAsistencia, setSavingAsistencia] = useState(false);
   const [cancelError, setCancelError] = useState("");
 
   // Edit (personas + hora + mesa) inline en el modal de detalle
@@ -748,6 +749,28 @@ export default function MesaViewPage() {
       } catch { /* sin red: el local ya está actualizado */ }
     }
     setSel(null); refreshLocal(); void reload(); showToast("Reserva devuelta a confirmada");
+  }
+
+  // ── Asistencia: el cliente ha dicho por teléfono que viene ───────────────────
+  async function handleAsistencia(r: ReservaLocal, confirmada: boolean) {
+    if (savingAsistencia) return;
+    setSavingAsistencia(true);
+    try {
+      const response = await fetchStaffReservation("/api/reservas/actualizar", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "asistencia", id: r.id, confirmada }),
+      });
+      const result = await response.json() as { ok?: boolean; error?: string };
+      if (!response.ok || !result.ok) { showToast(result.error || "No se pudo guardar. Inténtalo otra vez."); return; }
+      setReservas((all) => all.map((x) => x.id === r.id ? { ...x, attendanceConfirmedAt: confirmada ? new Date().toISOString() : null } : x));
+      setSel(null);
+      showToast(confirmada ? `✓ ${r.nombre}: confirmada` : `${r.nombre}: confirmación quitada`);
+      void reload();
+    } catch {
+      showToast("No se pudo guardar. Inténtalo otra vez.");
+    } finally {
+      setSavingAsistencia(false);
+    }
   }
 
   // ── Cancelar ─────────────────────────────────────────────────────────────────
@@ -1555,7 +1578,7 @@ ${tabletRules("")}
                     {turns.map((turn) => (
                       <span key={turn.id} data-turno={turn.id} onClick={(e) => handleTurnoClick(e, m, turn.id)} className={`mesa-card-next block rounded-lg px-1.5 py-0.5 text-sm font-bold tabular-nums [overflow-wrap:anywhere] ${isTableBlockReservation(turn) ? "bg-rose-50 text-rose-950" : "bg-white text-emerald-950"}`}>
                         {/* Una sola línea: hora, nombre de pila y personas (nombre completo al tocar la mesa). */}
-                        {turn.hora} {isTableBlockReservation(turn) ? "Bloqueada" : <>{nombreDePila(turn.nombre)}{" "}<span className="whitespace-nowrap">{turn.personas}p</span></>}
+                        {turn.hora} {isTableBlockReservation(turn) ? "Bloqueada" : <>{asistenciaTic(turn)}{nombreDePila(turn.nombre)}{" "}<span className="whitespace-nowrap">{turn.personas}p</span></>}
                         {occupied && r?.id === turn.id && <span className="block text-xs">En mesa · {duracion(r.seatedAt, fecha, horaPlano)}</span>}
                       </span>
                     ))}
@@ -1587,7 +1610,7 @@ ${tabletRules("")}
                 )}
                 {m.status === "reserved" && r && !isTableBlockReservation(r) && (
                   <div className="mesa-card-detail mt-2 space-y-0.5">
-                    <p className="mesa-card-detail-name truncate text-base font-bold text-emerald-700">{nombreDePila(r.nombre)}</p>
+                    <p className="mesa-card-detail-name truncate text-base font-bold text-emerald-700">{asistenciaTic(r)}{nombreDePila(r.nombre)}</p>
                     <p className="mesa-card-detail-meta text-sm font-semibold text-emerald-600">{r.hora} {r.personas && `· ${r.personas}p`}</p>
                   </div>
                 )}
@@ -1595,7 +1618,7 @@ ${tabletRules("")}
                   proxima
                     ? <div className="mesa-card-detail mt-2 space-y-0.5">
                         <p className={`mesa-card-detail-name truncate text-base font-bold ${isTableBlockReservation(proxima) ? "text-rose-800" : "text-emerald-900"}`}>
-                          {isTableBlockReservation(proxima) ? "Bloqueo mesa" : nombreDePila(proxima.nombre)}
+                          {isTableBlockReservation(proxima) ? "Bloqueo mesa" : asistenciaTic(proxima) + nombreDePila(proxima.nombre)}
                         </p>
                         <p className={`mesa-card-detail-meta truncate text-sm font-semibold ${isTableBlockReservation(proxima) ? "text-rose-700" : "text-emerald-700"}`} title={agenda.map((a) => `${a.hora} ${a.nombre}`).join(" · ")}>
                           {isTableBlockReservation(proxima) ? "Bloqueada · " : ""}{proxima.hora}{!isTableBlockReservation(proxima) && proxima.personas ? ` · ${proxima.personas}p` : ""}
@@ -1613,7 +1636,7 @@ ${tabletRules("")}
                   <span data-turno={nextGuest.id} onClick={(e) => handleTurnoClick(e, m, nextGuest.id)}
                     className={`mesa-card-next relative mt-2 block w-full max-w-full rounded-lg after:absolute after:-inset-1.5 after:content-[''] px-1.5 py-0.5 text-sm font-bold tabular-nums ${occupied ? "bg-white text-emerald-950" : "bg-emerald-50 text-emerald-950 ring-1 ring-emerald-300"}`}
                     title={followUps.filter((a) => !isTableBlockReservation(a)).map((a) => `${a.nombre} · ${a.hora} · ${a.personas} pers.`).join(" / ")}>
-                    <span className="block [overflow-wrap:anywhere]">{nextGuest.hora} {nombreDePila(nextGuest.nombre)}{" "}<span className="whitespace-nowrap">{nextGuest.personas}p</span></span>
+                    <span className="block [overflow-wrap:anywhere]">{nextGuest.hora} {asistenciaTic(nextGuest)}{nombreDePila(nextGuest.nombre)}{" "}<span className="whitespace-nowrap">{nextGuest.personas}p</span></span>
                   </span>
                 )}
                   </>
@@ -1784,6 +1807,13 @@ ${tabletRules("")}
                   <button onClick={() => { openSeat(focusR); setSel(null); }}
                     className="w-full rounded-xl bg-karuma-600 py-3 font-bold text-white hover:bg-karuma-700">
                     → Sentar / Ocupar mesa
+                  </button>
+                )}
+                {!focusBlock && focusR.estado === "confirmada" && (
+                  <button disabled={savingAsistencia} aria-pressed={!!focusR.attendanceConfirmedAt}
+                    onClick={() => void handleAsistencia(focusR, !focusR.attendanceConfirmedAt)}
+                    className={`w-full rounded-xl border py-3 font-bold disabled:opacity-60 ${focusR.attendanceConfirmedAt ? "border-emerald-700 bg-emerald-700 text-white hover:bg-emerald-800" : "border-emerald-700 bg-white text-emerald-800 hover:bg-emerald-50"}`}>
+                    {savingAsistencia ? "Guardando…" : focusR.attendanceConfirmedAt ? "✓ Confirmada · tocar para quitar" : "📞 Confirmada"}
                   </button>
                 )}
                 {focusCanMove && (
