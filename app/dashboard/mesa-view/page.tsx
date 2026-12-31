@@ -339,7 +339,7 @@ export default function MesaViewPage() {
   const press = useRef<{ timer?: ReturnType<typeof setTimeout>; fired: boolean; x: number; y: number }>({ fired: false, x: 0, y: 0 });
   const [drag, setDrag] = useState<ReservaLocal | null>(null);
   const [clash, setClash] = useState<{ r: ReservaLocal; mesaId: string; choques: ReservaLocal[] } | null>(null);
-  const [undoMove, setUndoMove] = useState<{ r: ReservaLocal; volver: string[] } | null>(null);
+  const [undoMove, setUndoMove] = useState<{ r: ReservaLocal; volver: string[]; antes: string[] } | null>(null);
   useEffect(() => { setDrag(null); setClash(null); setUndoMove(null); }, [fecha, servicio]);
   useEffect(() => {
     if (!undoMove) return;
@@ -1083,13 +1083,23 @@ export default function MesaViewPage() {
   }
   async function quickMove(r: ReservaLocal, ids: string[], canUndo: boolean) {
     setUndoMove(null);
+    // Quien ya compartía hora en la mesa de origen antes de mover no impide deshacer.
+    const antes = r.mesaIds.flatMap((id) => choquesAlMover(r.id, id).map((x) => x.id));
     const res = cambiarMesas(r.id, ids);
     if (!res.ok) { showToast(res.error); return; }
     refreshLocal();
     showToast(`${nombreDePila(r.nombre)}: ${mesaLabel(r.mesaIds)} → ${mesaLabel(ids)}`);
     const error = await saveTables([r], r.origen ? { action: "cambiar-mesa", id: r.id, mesaIds: tableNumbers(ids) } : null);
     if (error) { setToast(""); openMove(r); setMoveMesaIds(ids); setMoveError(error); return; }
-    if (canUndo) setUndoMove({ r: { ...r, mesaIds: ids }, volver: r.mesaIds });
+    if (canUndo) setUndoMove({ r: { ...r, mesaIds: ids }, volver: r.mesaIds, antes });
+  }
+  function deshacerMover({ r, volver, antes }: NonNullable<typeof undoMove>) {
+    setUndoMove(null);
+    for (const mesaId of volver) {
+      const nuevos = choquesAlMover(r.id, mesaId).filter((x) => !antes.includes(x.id));
+      if (nuevos.length) { setClash({ r, mesaId, choques: nuevos }); return; }
+    }
+    void quickMove(r, volver, false);
   }
 
   function handleMesaClick(m: MesaConEstado) {
@@ -1640,7 +1650,7 @@ ${tabletRules("")}
             <button type="button" onClick={() => setDrag(null)} className="min-h-11 shrink-0 rounded-xl border border-white/40 px-4 text-sm font-bold">Cancelar</button>
           </> : undoMove && <>
             <b className="min-w-0 text-sm">{nombreDePila(undoMove.r.nombre)} está en {mesaLabel(undoMove.r.mesaIds)}</b>
-            <button type="button" onClick={() => void quickMove(undoMove.r, undoMove.volver, false)} className="min-h-11 shrink-0 rounded-xl border border-white/40 px-4 text-sm font-bold">↩ Deshacer</button>
+            <button type="button" onClick={() => deshacerMover(undoMove)} className="min-h-11 shrink-0 rounded-xl border border-white/40 px-4 text-sm font-bold">↩ Deshacer</button>
           </>}
         </div>
       )}
