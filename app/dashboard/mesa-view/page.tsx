@@ -9,7 +9,7 @@ import { restaurantDate } from "@/lib/reservas/view-time";
 import Link from "next/link";
 import dynamicImport from "next/dynamic";
 import { Mic as VoiceIcon } from "lucide-react";
-import { useMemo, useState, useEffect, useCallback, useRef } from "react";
+import { useMemo, useState, useEffect, useCallback, useRef, type MouseEvent } from "react";
 import { usePathname } from "next/navigation";
 import { X, Users, Clock, Plus, ArrowRightLeft, Lock } from "lucide-react";
 import { ReservasNav } from "@/components/reservas/ReservasNav";
@@ -1027,6 +1027,13 @@ export default function MesaViewPage() {
     setSel(m);
   }
 
+  // Tocar un turno concreto dentro de la tarjeta abre ese turno, no el primero.
+  function handleTurnoClick(e: MouseEvent, m: MesaConEstado, reservaId: string) {
+    e.stopPropagation();
+    handleMesaClick(m);
+    setFocusReservaId(reservaId);
+  }
+
   const mesasList: MesaLocal[] = MESAS_SEED;
 
   // Plazas de las mesas elegidas para el walk-in; el selector de mesas aparece
@@ -1459,7 +1466,7 @@ ${tabletRules("")}
                 {turns.length >= 3 ? (
                   <span className="block space-y-1">
                     {turns.map((turn) => (
-                      <span key={turn.id} className={`mesa-card-next block rounded-lg px-1.5 py-0.5 text-sm font-bold tabular-nums [overflow-wrap:anywhere] ${isTableBlockReservation(turn) ? "bg-rose-50 text-rose-950" : "bg-white text-emerald-950"}`}>
+                      <span key={turn.id} onClick={(e) => handleTurnoClick(e, m, turn.id)} className={`mesa-card-next block rounded-lg px-1.5 py-0.5 text-sm font-bold tabular-nums [overflow-wrap:anywhere] ${isTableBlockReservation(turn) ? "bg-rose-50 text-rose-950" : "bg-white text-emerald-950"}`}>
                         {/* Una sola línea: hora, nombre de pila y personas (nombre completo al tocar la mesa). */}
                         {turn.hora} {isTableBlockReservation(turn) ? "Bloqueada" : <>{nombreDePila(turn.nombre)}{" "}<span className="whitespace-nowrap">{turn.personas}p</span></>}
                         {occupied && r?.id === turn.id && <span className="block text-xs">En mesa · {duracion(r.seatedAt, fecha, horaPlano)}</span>}
@@ -1516,7 +1523,8 @@ ${tabletRules("")}
                 )}
                 {/* Turno siguiente: siempre debajo del actual o primero. */}
                 {nextGuest && (
-                  <span className={`mesa-card-next mt-2 block w-full max-w-full rounded-lg px-1.5 py-0.5 text-sm font-bold tabular-nums ${occupied ? "bg-white text-emerald-950" : "bg-emerald-50 text-emerald-950 ring-1 ring-emerald-300"}`}
+                  <span onClick={(e) => handleTurnoClick(e, m, nextGuest.id)}
+                    className={`mesa-card-next relative mt-2 block w-full max-w-full rounded-lg after:absolute after:-inset-1.5 after:content-[''] px-1.5 py-0.5 text-sm font-bold tabular-nums ${occupied ? "bg-white text-emerald-950" : "bg-emerald-50 text-emerald-950 ring-1 ring-emerald-300"}`}
                     title={followUps.filter((a) => !isTableBlockReservation(a)).map((a) => `${a.nombre} · ${a.hora} · ${a.personas} pers.`).join(" / ")}>
                     <span className="block [overflow-wrap:anywhere]">{nextGuest.hora} {nombreDePila(nextGuest.nombre)}{" "}<span className="whitespace-nowrap">{nextGuest.personas}p</span></span>
                   </span>
