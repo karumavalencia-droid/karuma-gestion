@@ -808,6 +808,18 @@ export function cambiarMesas(
   return { ok: true };
 }
 
+/** Reservas (o bloqueos) que chocarían en `mesaId` si la reserva se mueve allí. */
+export function choquesAlMover(reservaId: string, mesaId: string): ReservaLocal[] {
+  const list = loadReservas();
+  const r = list.find((x) => x.id === reservaId);
+  if (!r) return [];
+  const ini = iniVentana(r), fin = finVentana(r);
+  return list.filter((x) =>
+    x.id !== r.id && x.fecha === r.fecha && x.servicio === r.servicio && isActive(x) &&
+    x.mesaIds.includes(mesaId) && iniVentana(x) < fin && finVentana(x) > ini)
+    .sort((x, y) => x.hora.localeCompare(y.hora));
+}
+
 // ─── Intercambiar mesas entre dos reservas ────────────────────────────────────
 
 // Solo reservas sin sentar (ni walk-ins, ni bloqueos, ni mesas ya ocupadas).
