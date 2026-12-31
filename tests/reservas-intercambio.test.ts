@@ -73,3 +73,19 @@ test("intercambio: rechaza canceladas, otro día y la misma reserva", async () =
   assert.equal((await call({ ...swap, otraId: "a" })).status, 400);
   assert.equal(tables()[0], "5");
 });
+
+test("asistencia: se marca, se quita y queda en el historial", async () => {
+  assert.equal((await call({ action: "asistencia", id: "a", confirmada: true })).status, 200);
+  assert.ok(rows[0].attendance_confirmed_at);
+  assert.equal(rows[0].estado, "Confirmada");
+  assert.equal(rows[1].attendance_confirmed_at, undefined);
+  assert.equal((await call({ action: "asistencia", id: "a", confirmada: false })).status, 200);
+  assert.equal(rows[0].attendance_confirmed_at, null);
+  assert.deepEqual(events.map((e) => e.detalle), ["Asistencia confirmada por teléfono", "Confirmación de asistencia quitada"]);
+});
+test("asistencia: rechaza canceladas y peticiones sin respuesta", async () => {
+  assert.equal((await call({ action: "asistencia", id: "a" })).status, 400);
+  rows[0].estado = "Cancelada";
+  assert.equal((await call({ action: "asistencia", id: "a", confirmada: true })).status, 409);
+  assert.equal(events.length, 0);
+});

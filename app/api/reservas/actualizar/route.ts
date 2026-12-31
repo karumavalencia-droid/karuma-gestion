@@ -9,11 +9,13 @@ import { isReservationStaffRequest } from "@/lib/reservas/security";
 import { actorPersonal, estadoLegible, registrarEvento } from "@/lib/reservas/historial";
 
 type ActualizarReservaBody = {
-  action: "seat" | "liberar" | "estado" | "cambiar-mesa" | "intercambiar" | "editar" | "renombrar";
+  action: "seat" | "liberar" | "estado" | "cambiar-mesa" | "intercambiar" | "editar" | "renombrar" | "asistencia";
   id: string;
   /** Solo en "intercambiar": la otra reserva. */
   otraId?: string;
   estado?: EstadoReserva;
+  /** Solo en "asistencia": true si el cliente ha confirmado por teléfono que viene; false lo quita. */
+  confirmada?: boolean;
   mesaIds?: number[];
   reactivar?: boolean;
   desdeCancelada?: boolean;
@@ -133,6 +135,17 @@ export async function POST(req: NextRequest) {
       if (error) return NextResponse.json({ error: "No se pudo cargar la reserva" }, { status: 500 });
       if (!actual || isTableBlockReservation(actual)) return NextResponse.json({ error: "Reserva no encontrada" }, { status: 404 });
       update = { nombre_reserva: nombre };
+      break;
+    }
+
+    case "asistencia": {
+      if (typeof body.confirmada !== "boolean") return NextResponse.json({ error: "Falta indicar si viene" }, { status: 400 });
+      const { data: actual, error } = await supabase.from("reservas").select("id, notas, estado, updated_at").eq("id", id).maybeSingle();
+      if (error) return NextResponse.json({ error: "No se pudo cargar la reserva" }, { status: 500 });
+      if (!actual || isTableBlockReservation(actual)) return NextResponse.json({ error: "Reserva no encontrada" }, { status: 404 });
+      if (actual.estado !== "Confirmada") return NextResponse.json({ error: "Esta reserva ya no está pendiente de llegar. Actualiza el plano." }, { status: 409 });
+      previousUpdatedAt = actual.updated_at;
+      update = { attendance_confirmed_at: body.confirmada ? new Date().toISOString() : null };
       break;
     }
 
@@ -274,6 +287,7 @@ export async function POST(req: NextRequest) {
   if (update.hora_inicio) partes.push(`hora ${String(update.hora_inicio).slice(0, 5)}`);
   if (update.personas) partes.push(`${update.personas} pers.`);
   if (update.mesa_ids) partes.push(`mesa ${update.mesa_ids.join("+")}`);
+  if (update.attendance_confirmed_at !== undefined) partes.push(update.attendance_confirmed_at ? "Asistencia confirmada por teléfono" : "Confirmación de asistencia quitada");
   if (update.estado) partes.push(estadoLegible(update.estado));
   await registrarEvento(supabase, {
     reservaId: id,
