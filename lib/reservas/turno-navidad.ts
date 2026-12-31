@@ -29,3 +29,18 @@ export function ofertaNavidad(
   }
   return null;
 }
+
+// Excepción única: 31/12/2026 a las 20:00. La cena está completa en la web, pero las mesas 6 y 21
+// quedan libres hasta las 21:30 para 2 personas. El trigger guard_cena_20261231 aplica la misma regla.
+export const NOCHEVIEJA_HASTA = "21:30";
+const NOCHEVIEJA_LIMITE = Date.parse("2026-12-31T20:05:00+01:00");
+
+export function ofertaNochevieja(
+  mesas: Mesa[], reservas: Reserva[], config: ReservasConfig,
+  fecha: string, servicio: string, hora: string, personas: number, ahora = Date.now(),
+): boolean {
+  if (fecha !== "2026-12-31" || servicio !== "cena" || hora.slice(0, 5) !== "20:00" || personas !== 2) return false;
+  if (!config.reservas_online_activas || config.duracion_1_2_min !== 90 || ahora > NOCHEVIEJA_LIMITE) return false;
+  const ids = asignarMesa(mesas, reservas, fecha, "20:00", 90, 2, config, "cena");
+  return ids?.length === 1 && [6, 21].includes(ids[0]);
+}

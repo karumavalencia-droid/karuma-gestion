@@ -4,7 +4,7 @@ import { calcularSlotsDisponibles } from "@/lib/reservas/disponibilidad";
 import type { Mesa, Reserva, ReservasConfig, HorarioDia } from "@/lib/reservas/types";
 import { isValidOnlinePartySize, MAX_ONLINE_PARTY_SIZE } from "@/lib/reservas/config";
 import { horarioEfectivo } from "@/lib/reservas/horario-publico";
-import { ofertaNavidad } from "@/lib/reservas/turno-navidad";
+import { NOCHEVIEJA_HASTA, ofertaNavidad, ofertaNochevieja } from "@/lib/reservas/turno-navidad";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -87,6 +87,10 @@ export async function GET(req: NextRequest) {
     (c) => c.servicio === servicio || c.servicio === "todo",
   );
   if (cerrado) {
+    if (!(cierres ?? []).some((c) => c.servicio === "todo")
+      && ofertaNochevieja(mesas as Mesa[], (reservas ?? []) as Reserva[], configData as ReservasConfig, fecha, servicio, "20:00", personas)) {
+      return NextResponse.json({ slots: [{ hora: "20:00", disponible: true, hasta: NOCHEVIEJA_HASTA }] });
+    }
     return NextResponse.json({ slots: [], cerrado: true });
   }
 

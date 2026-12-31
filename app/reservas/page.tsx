@@ -258,7 +258,7 @@ function Booking() {
   const [hora, setHora] = useState("");
   const [hasta, setHasta] = useState(""); // hora límite si la mesa tiene otra reserva después
   const dinnerEnd = hasta || (personas === 2 ? (hora === "19:00" ? "20:30" : "20:45") : "21:30");
-  const dinnerLength = hasta ? (hasta === "15:00" ? "2 h" : "1 h 45 min") : personas === 2 ? (hora === "19:00" ? "1 h 30 min" : "1 h 15 min") : "2 h";
+  const dinnerLength = hasta ? (hasta === "15:00" ? "2 h" : hasta === "21:30" ? "1 h 30 min" : "1 h 45 min") : personas === 2 ? (hora === "19:00" ? "1 h 30 min" : "1 h 15 min") : "2 h";
   const [acceptedTime,setAcceptedTime] = useState(false);
   const limitedDinner = Boolean(hasta) || (fecha === "2026-12-24" && servicio === "cena");
   const [slots, setSlots] = useState<{ hora: string; disponible: boolean; hasta?: string; servicio: Servicio }[]>([]);
