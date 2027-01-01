@@ -6,6 +6,7 @@ import {
   loadMesas,
   canonicalMesaIds,
   cambiarMesas,
+  choquesAlMover,
   saveReservas,
   createTableBlock,
   createReserva,
@@ -269,4 +270,18 @@ test("las tarjetas del plano muestran solo el nombre de pila", () => {
   assert.equal(nombreDePila("Sr. López Gil"), "Sr. López");
   assert.equal(nombreDePila(""), "Sin nombre");
   assert.equal(nombreDePila(null), "Sin nombre");
+});
+
+test("staff can move a booking onto a table where another party is seated", () => {
+  const fecha = futureDate();
+  const eva = createReserva(reservaInput({ fecha, nombre: "Eva", forceMesaIds: ["T13"] }));
+  const samira = createReserva(reservaInput({ fecha, nombre: "Samira", forceMesaIds: ["T7"] }));
+  assert.ok(eva.ok && samira.ok);
+  updateEstado(eva.reserva.id, "sentada");
+  assert.deepEqual(choquesAlMover(samira.reserva.id, "T13").map((r) => r.nombre), ["Eva"]);
+  assert.ok(cambiarMesas(samira.reserva.id, ["T13"]).ok);
+  const saved = loadReservas();
+  assert.deepEqual(saved.find((r) => r.id === samira.reserva.id)?.mesaIds, ["T13"]);
+  assert.deepEqual(saved.find((r) => r.id === eva.reserva.id)?.mesaIds, ["T13"]);
+  assert.equal(saved.find((r) => r.id === eva.reserva.id)?.estado, "sentada");
 });
