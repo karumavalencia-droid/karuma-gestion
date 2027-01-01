@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { isTableBlockReservation } from "@/lib/reservas/helpers";
 import { mesaLabel, type ReservaLocal } from "@/lib/reservas/local-store";
+import { visitasLabel } from "@/lib/reservas/visitas-label";
 
 type History = { reserva_id: string; visitas: number; anterior: boolean; channel?: string };
 
@@ -49,8 +50,8 @@ export function useGuestHistory(fecha: string, rows: ReservaLocal[]) {
     const h = result?.key === key ? result.map.get(r.id) : undefined;
     if (compact === "details") return bookingDetails(r, h?.channel);
     if (!h && compact) return null;
-    const label = !h ? "Sin verificar" : h.visitas + (h.visitas === 1 ? " visita" : " visitas");
-    return <span title="Visitas registradas por teléfono, incluida la actual si ya está en mesa" className={`inline-block whitespace-nowrap rounded px-1.5 py-0.5 text-xs font-bold leading-tight ${h?.visitas ? "bg-blue-100 text-blue-900" : "bg-stone-100 text-stone-700"}`}>{label}</span>;
+    const { texto, repite } = h ? visitasLabel(h.visitas, r.estado) : { texto: "Sin verificar", repite: false };
+    return <span title="Visitas registradas por teléfono, incluida la actual si ya está en mesa" className={`inline-block whitespace-nowrap rounded px-1.5 py-0.5 text-xs font-bold leading-tight ${repite ? "bg-blue-100 text-blue-900" : "bg-stone-100 text-stone-700"}`}>{texto}</span>;
   };
 }
 
