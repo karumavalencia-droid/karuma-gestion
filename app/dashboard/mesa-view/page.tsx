@@ -1176,10 +1176,34 @@ export default function MesaViewPage() {
 ${tabletRules("")}
         }
         @media (min-width: 768px) and (max-width: 1535px) and (orientation: landscape) {
-          .mesa-grid {
+          .mesa-page { padding: 5px; height: 100%; max-height: 100dvh; }
+          .mesa-page .mesa-tablet-toolbar { gap: 5px; margin-bottom: 5px; padding: 5px; }
+          .mesa-page .mesa-grid {
             grid-template-columns: repeat(7, minmax(0, 1fr));
-            grid-template-rows: repeat(3, minmax(min-content, 1fr));
+            grid-template-rows: repeat(3, minmax(0, 1fr));
+            gap: 5px;
+            flex: 1 1 0px;
           }
+          .mesa-page .mesa-card {
+            min-height: 0;
+            overflow: auto;
+            padding: 5px;
+            border-radius: 12px;
+          }
+          .mesa-page .mesa-card-status { position: absolute; top: 5px; right: 4px; line-height: 14px; padding: 1px 3px; }
+          .mesa-page .mesa-card-number { font-size: 19px; line-height: 22px; }
+          .mesa-page .mesa-card-detail { margin-top: 2px; }
+          .mesa-page .mesa-card-detail-name, .mesa-page .mesa-card-next > span:first-child {
+            display: -webkit-box;
+            -webkit-box-orient: vertical;
+            -webkit-line-clamp: 2;
+            white-space: normal;
+            overflow-wrap: anywhere;
+            overflow: hidden;
+            line-height: 15px;
+          }
+          .mesa-page .mesa-card-detail-meta { gap: 3px; line-height: 14px; flex-wrap: wrap; }
+          .mesa-page .mesa-card-next { margin-top: 3px; padding: 2px 4px; font-size: 13px; line-height: 15px; }
         }
         ${isTablet ? `${tabletRules(".mesa-force-tablet")}
         @media (orientation: landscape) {
